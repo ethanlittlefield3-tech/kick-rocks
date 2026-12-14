@@ -42,6 +42,9 @@ export function createWorld(seed) {
     boulders: [], spawn: { x: 0, y: 0 }, heart: { x: 0, y: 0 }, beacon: { x: 0, y: 0 }, lamps: [], depth0: 0, tick: 0,
   };
   generate(w);
+  // let the sand settle and the pools find their level before anyone arrives (same on every machine)
+  for (let k = 0; k < 900; k++) step(w);
+  w.edited.clear(); w.changed.clear();
   return w;
 }
 export const idx = (x, y) => y * W + x;

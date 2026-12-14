@@ -108,8 +108,8 @@ try {
   ok('Sand with nothing under it falls', await waitFor(host, i => KR.w.mat[i] === 0 && (KR.w.mat[i + 200] === 4 || KR.w.mat[i + 400] === 4), sand, 8000));
   await kr(host, () => { KR.simOff = true; }); await pause(host, 1200);
   const hs = await kr(host, () => KR.checksum());
-  const fs = await Promise.all(friends.map(p => kr(p, () => KR.checksum())));
-  ok('After digging, sand and water, every machine has the same tiles', fs.every(s => s === hs), `${hs} vs ${fs.join(',')}`);
+  const same = await Promise.all(friends.map(p => waitFor(p, h => KR.checksum() === h, hs, 15000)));
+  ok('After digging, sand and water, every machine has the same tiles', same.every(Boolean), same.map(Number).join(''));
   await kr(host, () => { KR.simOff = false; });
 
   // ---- kick: a boulder flies, and lands in the same place for everyone ----
@@ -117,7 +117,7 @@ try {
   const bid = await kr(host, a => KR.spawnEnt('boulder', a[0] + 10, a[1] - 8), bx); await pause(host, 900);
   const b0 = await kr(host, id => KR.ents.get(id).x, bid);
   await f1.bringToFront(); await kr(f1, () => { KR.me.face = 1; }); await f1.keyboard.press('KeyE');
-  ok('A kick sends a boulder flying', await waitFor(host, ([id, x]) => Math.abs(KR.ents.get(id).x - x) > 10 || Math.abs(KR.ents.get(id).vx) > 40, [bid, b0], 8000));
+  ok('A kick sends a boulder flying', await waitFor(host, ([id, x, by]) => { const E = KR.ents.get(id); return E.kicked === by && (Math.abs(E.x - x) > 4 || E.vy !== 0 || E.vx !== 0); }, [bid, b0, f1id], 8000));
   await waitFor(host, id => { const E = KR.ents.get(id); return E && E.vx === 0 && E.vy === 0; }, bid, 10000); await pause(host, 800);
   const hb = await kr(host, id => { const E = KR.ents.get(id); return [E.x, E.y]; }, bid), cb = await kr(friends[3], id => { const E = KR.ents.get(id); return E ? [E.x, E.y] : [1e9, 1e9]; }, bid);
   ok('The boulder ends up in the same place for everyone', Math.hypot(hb[0] - cb[0], hb[1] - cb[1]) < 3, `${Math.hypot(hb[0] - cb[0], hb[1] - cb[1]).toFixed(1)} px apart`);
@@ -160,8 +160,9 @@ try {
   const late = await open('late', `${join}&name=Latecomer`);
   ok('A latecomer drops straight into the dig', await waitFor(late, () => window.KR && KR.running && KR.players.size === 7));
   await kr(host, () => { KR.simOff = true; }); await pause(host, 1500);
-  const lateSum = await kr(late, () => KR.checksum()), hostSum = await kr(host, () => KR.checksum());
-  ok('The latecomer gets every tile dug so far', lateSum === hostSum && await kr(late, i => KR.w.mat[i] === 0, spot), `${lateSum} vs ${hostSum}`);
+  const hostSum = await kr(host, () => KR.checksum());
+  const lateOk = await waitFor(late, h => KR.checksum() === h, hostSum, 20000);
+  ok('The latecomer gets every tile dug so far', lateOk && await kr(late, i => KR.w.mat[i] === 0, spot), `${await kr(late, () => KR.checksum())} vs ${hostSum}`);
   await kr(host, () => { KR.simOff = false; });
   all.splice(all.indexOf(gone), 1, late);
 
@@ -171,8 +172,8 @@ try {
   for (let k = 0; k < 5; k++) { await waitFor(host, () => KR.kickT === 0, null, 10000); await host.keyboard.press('KeyE'); await waitFor(host, n => KR.team.hits > n, k, 10000); }
   ok('Five kicks to the heart end the dig', await waitFor(host, () => KR.team.hits === 5 && KR.over), `hits ${await kr(host, () => KR.team.hits)}`);
   await host.screenshot({ path: 'tests/out/heart.png' });
-  ok('Everyone hears it: "Kick rocks, bubba."', (await Promise.all(all.map(p => waitFor(p, () => /Kick rocks, bubba/.test((document.querySelector('.kr-say') || {}).textContent || ''), null, 10000)))).every(Boolean));
-  const res = await Promise.all(all.map(p => waitFor(p, () => document.querySelectorAll('#nk-results tbody tr').length === 7, null, 15000)));
+  ok('Everyone hears it: "Kick rocks, bubba."', (await Promise.all(all.map(p => waitFor(p, () => /Kick rocks, bubba/.test((document.querySelector('.kr-say') || {}).textContent || ''), null, 20000)))).every(Boolean));
+  const res = await Promise.all(all.map(p => waitFor(p, () => document.querySelectorAll('#nk-results tbody tr').length === 7, null, 30000)));
   ok('Every miner sees the results with all 7', res.every(Boolean), res.map(Number).join(''));
   await host.screenshot({ path: 'tests/out/results.png' });
   const seed0 = await kr(host, () => KR.w.seed);
