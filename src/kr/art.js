@@ -27,7 +27,7 @@ function cells(x, y, cs, s, squash = 1) {
 }
 
 // ---------- the tile atlas: one 128 x 128 texture per material, then 3 crack masks ----------
-export const ATLAS_W = 128, ATLAS_H = NMAT * 128 + 16;
+export const ATLAS_W = 128, ATLAS_H = NMAT * 128;
 const ROCKY = (pal, cs, seed, o = {}) => (x, y) => {
   const { edge, r } = cells(x, y, cs, seed, o.squash || 1), n = vnp(x * 0.25, y * 0.25, seed, 32);
   let c = hx(pal[Math.floor(r * pal.length)]); const k = 0.82 + n * 0.3; c = c.map(v => v * k);
@@ -72,25 +72,24 @@ const GEN = [
   },
   // the heart: wet red tissue with glowing veins (the shader makes them throb)
   (x, y) => { const { edge, r } = cells(x, y, 16, 27); const n = vnp(x * 0.25, y * 0.25, 28, 32); if (edge < 1.6) return [[1, 0.25 + n * 0.2, 0.3], 0.2, 0.7]; const t = clamp(edge / 7); return [[0.35 + t * 0.25 + r * 0.1, 0.07 + t * 0.05, 0.1 + t * 0.05], 0.35 + t * 0.5, 0]; },
+  // soil: loose regolith, every grain its own clod
+  (x, y) => { const g = hp(x >> 2, y >> 2, 30, 32), f = hp(x, y, 31, 128); let c = hx(['#7a4a33', '#8b563a', '#66392a', '#96603f'][Math.floor(g * 4)]); c = c.map(v => v * (0.85 + f * 0.25)); const lx = (x & 3) - 1.5, ly = (y & 3) - 1.5; return [c, 0.75 - (lx * lx + ly * ly) * 0.11, 0]; },
+  // gravel: loose grey stones
+  (x, y) => { const g = hp(x >> 2, y >> 2, 32, 32), f = hp(x, y, 33, 128); let c = hx(['#5f5968', '#6c6675', '#524c5b', '#77717f'][Math.floor(g * 4)]); c = c.map(v => v * (0.85 + f * 0.22)); const lx = (x & 3) - 1.5, ly = (y & 3) - 1.5; return [c, 0.85 - (lx * lx + ly * ly) * 0.13, 0]; },
+  // water: the shader draws it; this is only its colour
+  () => [[0.12, 0.32, 0.5], 0.3, 0],
+  // door: hazard-striped plate (miners walk through; the game draws the open and shut halves)
+  (x, y) => { const st = (((x + y) >> 2) & 1); return [hx(st ? '#e0a020' : '#23211f'), (y & 7) === 0 ? 0.2 : 0.6, 0]; },
 ];
 
 export function makeTileAtlas() {
   const d = new Uint8Array(ATLAS_W * ATLAS_H * 4);
   const put = (x, y, c, a) => { const o = (y * ATLAS_W + x) * 4; d[o] = clamp(c[0]) * 255; d[o + 1] = clamp(c[1]) * 255; d[o + 2] = clamp(c[2]) * 255; d[o + 3] = a; };
   for (let m = 1; m < NMAT; m++) for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const [c, h, e] = GEN[m](x, y); put(x, m * 128 + y, c, ENC(h, e)); }
-  // cracks: three stages, each a few random walks out from the middle of a tile
-  const R = (k => () => (k = (Math.imul(k, 1103515245) + 12345) >>> 0) / 4294967296)(99);
-  for (let st = 0; st < 3; st++) {
-    const ox = st * 16, oy = NMAT * 128;
-    for (let p = 0; p <= st; p++) for (let a = 0; a < 2 + st; a++) {
-      let x = 7 + R() * 2, y = 7 + R() * 2; const ang = R() * 6.283, dx = Math.cos(ang), dy = Math.sin(ang), len = 4 + st * 2 + R() * 3;
-      for (let k = 0; k < len; k++) { x += dx + (R() - 0.5) * 0.9; y += dy + (R() - 0.5) * 0.9; if (x < 0 || y < 0 || x >= 16 || y >= 16) break; put(ox + (x | 0), oy + (y | 0), [0, 0, 0], 255); }
-    }
-  }
   return d;
 }
 // the colour the top edge of each material gets (dust, frost, rust)
-export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25]];
+export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3]];
 
 // ---------- sprites ----------
 export const SPR_W = 512, SPR_H = 256;
@@ -130,7 +129,7 @@ function suitPal(col) {
   const c = [(col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255];
   return { k: hx('#16110e'), G: hx('#b9bfc6'), g: hx('#6d727a'), v: hx('#173247'), V: hx('#8fdcff'), y: hx('#fff2b0'), o: shade(c, 0.78), O: c, d: shade(c, 0.45), s: hx('#e9e1c9'), b: hx('#3a2e27') };
 }
-export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6] };
+export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8] };
 export const pickFrame = i => [144 + (i % 8) * 20, 32 + Math.floor(i / 8) * 20, 20, 20];
 
 export function makeSprites(colors) {
@@ -153,6 +152,8 @@ export function makeSprites(colors) {
     const r = Math.hypot(x - 3.5, y - 3.8); if (r < 3.6) put(SP.ore[0] + x, SP.ore[1] + y, hx(r < 1.5 ? '#ffe39a' : r < 2.6 ? '#e0a040' : '#8a5a24'), r < 1.2 ? ENC(0, 0.8) : ENC(0.9 - r * 0.2));
     const s = Math.abs(x - 3.5) * 1.6 + Math.abs(y - 3.5) * 0.8; if (s < 3.4) put(SP.shard[0] + x, SP.shard[1] + y, s < 1.4 ? [0.9, 1, 1] : [0.35, 0.85, 1], ENC(0, s < 1.4 ? 1 : 0.6));
   }
+  // a lump of ice
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = Math.max(Math.abs(x - 3.5), Math.abs(y - 3.8)) + (hash(x, y, 8) - 0.5); if (q < 3.5) put(SP.ice[0] + x, SP.ice[1] + y, q < 1.4 ? [0.95, 1, 1] : q < 2.6 ? [0.7, 0.9, 1] : [0.45, 0.7, 0.88], q < 1.2 ? ENC(0, 0.45) : ENC(0.9 - q * 0.2)); }
   for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) put(SP.white[0] + x, SP.white[1] + y, [1, 1, 1], 255);
   // aim marker: four corner ticks
   for (let k = 0; k < 4; k++) for (const [x, y] of [[k, 0], [0, k], [15 - k, 0], [15, k], [k, 15], [0, 15 - k], [15 - k, 15], [15, 15 - k]]) put(SP.aim[0] + x, SP.aim[1] + y, [1, 0.95, 0.8], ENC(0, 0.55));

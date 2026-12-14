@@ -10,7 +10,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 ## Phase 1: the dig (this build)
 
 - One cave, made from the match seed: regolith, rock, bedrock, sand, ore, crystal, ice, water pools, boulders, a winding shaft with gaps, and the heartbeat chamber near the bottom.
-- Fully diggable tiles. Sand falls, water flows and fills; the host runs those rules and sends the tiles that change.
+- The ground is fine grains of rock, 4 pixels each. A pick takes a round bite, chips land as loose rubble that falls and piles up, rock cut loose caves in, sand slides, water flows and finds its level. The host runs those rules and sends the grains that change.
 - Hi-bit pixel lighting: every pixel has a height, the light pass turns it into a normal, lights it from a per-tile light map with shadows (helmet lamp cones that follow your aim, crystals, ore, the heart, the wreck's beacon, the sky), then cuts it into bands with a dither.
 - One miner each: run, jump, climb walls with the picks (hold toward the wall and up), wall-jump, swim (air runs out under water), fall damage, the pickaxe (hold to dig what you aim at), the kick (boulders, ore, your friends, the heart) and the lamp.
 - Ore and crystal shards drop when dug and are hauled by touching them (team quota 25).
@@ -46,9 +46,9 @@ In the console: `KR` is the game (`KR.w` the world, `KR.me` your miner, `KR.view
 | File | What |
 | --- | --- |
 | `src/game.js` | The game: actions, players, the host's rules (digging, kicks, ore, hurting, the heart), effects, HUD, POOP |
-| `src/kr/world.js` | The tile world: materials, the seeded cave, falling sand and water, pickaxe hits, sending tiles |
+| `src/kr/world.js` | The world of grains: materials, the seeded cave, pick bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |
-| `src/kr/miner.js` | A miner's body against the tiles |
+| `src/kr/miner.js` | A miner's body against the grains: run, jump, climb, ladders, swim, getting buried |
 | `src/game.css` | The game's page bits on top of the kit's look |
 | `src/kit/` | The shared studio kit (fixes go back to nunchuck-kit) |

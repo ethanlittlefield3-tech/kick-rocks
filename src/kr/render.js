@@ -1,72 +1,91 @@
 // ---------- drawing: hi-bit pixel art with real lighting, on the GPU ----------
-// 1. the world shader paints every pixel of the view (about 480 x 270) from the tile map: rock texture, rounded
-//    corners, dusty top edges, cracks, back walls, water, sky. Each pixel keeps a height in alpha.
+// 1. the world shader paints every pixel of the view (about 480 x 270) from the grain map: rock texture, edges
+//    smoothed between grains, dusty top edges, cracks, back walls, water, sky. Each pixel keeps a height in alpha.
 // 2. sprites (miners, pickaxes, boulders, ore, particles) go on top in one draw call.
 // 3. the light pass turns heights into normals, lights them from a light map (built on the CPU each frame,
 //    one value per tile, with shadows), cuts the light into bands with a dither, and adds glow.
 // 4. a blit scales the small picture up to the screen with hard pixel edges.
 import * as THREE from 'three';
-import { W, H, TILE, NMAT, SOLID, M, crack, inside } from './world.js';
+import { TW, TH, CW, CH, TILE, CELL, NMAT, M, solidTile } from './world.js';
 import { ATLAS_W, ATLAS_H, SPR_W, SPR_H, makeTileAtlas, makeSprites, RIM } from './art.js';
 
+const W = TW, H = TH;
 const VS = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }';
 
 const WORLD_FS = /* glsl */`
 precision highp float; precision highp int;
-uniform sampler2D uTiles, uAtlas; uniform vec2 uCam, uView; uniform float uTime, uPulse; uniform vec3 uRim[${NMAT}];
+uniform sampler2D uCells, uAtlas; uniform vec2 uCam, uView; uniform float uTime, uPulse; uniform vec3 uRim[${NMAT}];
 out vec4 fragColor;
-ivec4 T(ivec2 t){ if(t.x<0||t.y<0||t.x>=${W}||t.y>=${H}) return ivec4(3,3,0,0); return ivec4(texelFetch(uTiles,t,0)*255.0+0.5); }
+ivec4 C(ivec2 c){ if(c.x<0||c.y<0||c.x>=${CW}||c.y>=${CH}) return ivec4(3,3,0,0); return ivec4(texelFetch(uCells,c,0)*255.0+0.5); }
+bool sol(int m){ return m != 0 && m != ${M.WATER}; }
+float so(ivec2 c){ return sol(C(c).r) ? 1.0 : 0.0; }
+// is this pixel rock? The four nearest grains are blended, so edges run smooth and loose grains come out round
+bool S(vec2 p){ vec2 g = p / ${CELL}.0 - 0.5; ivec2 b = ivec2(floor(g)); vec2 f = g - vec2(b);
+  return mix(mix(so(b), so(b + ivec2(1,0)), f.x), mix(so(b + ivec2(0,1)), so(b + ivec2(1,1)), f.x), f.y) > 0.5; }
 vec4 atl(int m, ivec2 p){ return texelFetch(uAtlas, ivec2(p.x & 127, m*128 + (p.y & 127)), 0); }
 float hOf(float a){ return a < 0.74 ? a/0.7 : 0.8; }
 vec4 enc(vec3 c, float h, float e){ return vec4(c, e > 0.0 ? 0.75 + 0.25*min(e,1.0) : max(1.0/255.0, clamp(h,0.0,1.0)*0.7)); }
 float hsh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-void main(){
-  ivec2 wp = ivec2(uCam) + ivec2(int(gl_FragCoord.x), int(uView.y) - 1 - int(gl_FragCoord.y));
-  ivec2 t = ivec2(floor(vec2(wp) / 16.0)); ivec2 l = wp - t * 16;
-  ivec4 c = T(t); int m = c.r;
-  ivec4 U = T(t+ivec2(0,-1)), D = T(t+ivec2(0,1)), L = T(t+ivec2(-1,0)), R = T(t+ivec2(1,0));
-  bool au = U.r==0, ad = D.r==0, al = L.r==0, ar = R.r==0;
-  vec2 lp = vec2(l) + 0.5; const float RR = 5.0;
-  bool solid = m != 0;
-  if (solid) {
-    if (au && al && lp.x < RR && lp.y < RR && length(lp - vec2(RR)) > RR) solid = false;
-    if (au && ar && lp.x > 16.0-RR && lp.y < RR && length(lp - vec2(16.0-RR, RR)) > RR) solid = false;
-    if (ad && al && lp.x < RR && lp.y > 16.0-RR && length(lp - vec2(RR, 16.0-RR)) > RR) solid = false;
-    if (ad && ar && lp.x > 16.0-RR && lp.y > 16.0-RR && length(lp - vec2(16.0-RR)) > RR) solid = false;
-  }
-  if (solid) {
-    vec4 a = atl(m, wp); vec3 col = a.rgb; float h = hOf(a.a), e = a.a >= 0.74 ? (a.a - 0.75) / 0.25 : 0.0;
-    if (au && l.y < 3) { float k = l.y == 0 ? 0.75 : l.y == 1 ? 0.55 : 0.25; if (hsh(vec2(wp.x, 3)) < 0.8 || l.y == 0) { col = mix(col, uRim[m], k); h = 0.85 - float(l.y) * 0.15; } }
-    if ((al && l.x == 1) || (ar && l.x == 14) || (ad && l.y == 14)) { col = mix(col, uRim[m], 0.3); h = 0.8; }
-    if ((al && l.x == 0) || (ar && l.x == 15) || (ad && l.y == 15)) { col *= 0.4; h = 0.05; }
-    if (m == ${M.HEART} && e > 0.0) e *= 0.35 + uPulse * 0.9;
-    if (e > 0.0 && m != ${M.HEART} && !(au || ad || al || ar)) e = m == ${M.CRYST} ? e * 0.3 : 0.0; // buried ore keeps its glint to itself
-    if (m == ${M.HEART}) col *= 0.85 + uPulse * 0.25;
-    int st = c.b; if (st > 0) { vec4 k = texelFetch(uAtlas, ivec2((st-1)*16 + l.x, ${NMAT * 128} + l.y), 0); if (k.a > 0.5) { col *= 0.2; h = 0.0; e = 0.0; } }
-    fragColor = enc(col, h, e); return;
-  }
-  // open space: the back wall (what was dug out, darker), or the sky above the crater
-  int b = c.g; vec3 col; float h, e = 0.0;
+// the back wall (what was dug out, darker), or the sky above the crater. shade: 0 right against rock .. 1 well clear
+vec4 wall(int b, ivec2 wp, float shade){
   if (b == 0) {
     float k = clamp(float(wp.y) / 300.0, 0.0, 1.0);
-    col = mix(vec3(0.05,0.03,0.08), vec3(0.32,0.12,0.12), k*k);
+    vec3 col = mix(vec3(0.05,0.03,0.08), vec3(0.32,0.12,0.12), k*k);
     float s = hsh(vec2(wp)); if (s > 0.9975) col = vec3(0.9,0.85,1.0) * (0.5 + 0.5*hsh(vec2(wp.yx)));
     float ridge = 260.0 + 26.0*sin(float(wp.x)*0.013) + 12.0*sin(float(wp.x)*0.041+1.3);
     if (float(wp.y) > ridge) col = vec3(0.13,0.06,0.07);
-    fragColor = enc(col, 0.0, 0.9);
-  } else {
-    vec4 a = atl(b, wp); col = mix(a.rgb, vec3(dot(a.rgb, vec3(0.33))), 0.55) * vec3(0.36, 0.38, 0.46); h = hOf(a.a) * 0.3;
-    float dl = al ? 99.0 : float(l.x), dr = ar ? 99.0 : float(15 - l.x), du = au ? 99.0 : float(l.y), dd = ad ? 99.0 : float(15 - l.y);
-    float dm = min(min(dl, dr), min(du, dd)); col *= 0.35 + 0.65 * clamp(dm / 6.0, 0.0, 1.0);
-    fragColor = enc(col, h, 0.0);
+    return enc(col, 0.0, 0.9);
   }
-  // water: fills the tile from the bottom; a bright line where the surface is
-  int wv = c.a; if (wv > 0) {
-    int topw = U.a; float wave = (topw == 0) ? floor(sin(uTime*2.6 + float(wp.x)*0.35) * 0.9 + 0.5) : 0.0;
-    float surf = 16.0 - float(wv) + wave;
-    if (lp.y > surf) {
-      bool isTop = topw == 0 && lp.y < surf + 1.0;
-      vec3 wc = isTop ? vec3(0.55,0.85,1.0) : mix(col, vec3(0.1,0.3,0.48), 0.7);
+  vec4 a = atl(b, wp); vec3 col = mix(a.rgb, vec3(dot(a.rgb, vec3(0.33))), 0.55) * vec3(0.36, 0.38, 0.46);
+  return enc(col * (0.35 + 0.65 * shade), hOf(a.a) * 0.3, 0.0);
+}
+void main(){
+  ivec2 wp = ivec2(uCam) + ivec2(int(gl_FragCoord.x), int(uView.y) - 1 - int(gl_FragCoord.y));
+  vec2 p = vec2(wp) + 0.5;
+  ivec2 t = ivec2(floor(vec2(wp) / ${CELL}.0)); ivec2 l = wp - t * ${CELL};
+  ivec4 c = C(t);
+  // most of the picture is deep inside rock or well out in the open: the grain map says so, and those pixels are cheap
+  if (c.a == 1) {
+    int m = c.r; vec4 a = atl(m, wp); vec3 col = a.rgb; float h = hOf(a.a), e = a.a >= 0.74 ? (a.a - 0.75) / 0.25 : 0.0;
+    if (m == ${M.HEART}) { e *= 0.35 + uPulse * 0.9; col *= 0.85 + uPulse * 0.25; } else if (e > 0.0) e = m == ${M.CRYST} ? e * 0.3 : 0.0;
+    if (c.b > 0) { float k = hsh(vec2(wp >> 1) + 7.0); col *= 1.0 - 0.1 * float(c.b); if (k < 0.14 * float(c.b)) { col *= 0.25; h = 0.0; e = 0.0; } }
+    fragColor = enc(col, h, e); return;
+  }
+  if (c.a == 2) { fragColor = wall(c.g, wp, 1.0); return; }
+  ivec4 U = C(t+ivec2(0,-1)), D = C(t+ivec2(0,1)), L = C(t+ivec2(-1,0)), R = C(t+ivec2(1,0));
+  bool sU2 = sol(C(t+ivec2(0,-2)).r), sD2 = sol(C(t+ivec2(0,2)).r), sL2 = sol(C(t+ivec2(-2,0)).r), sR2 = sol(C(t+ivec2(2,0)).r);
+  bool sU = sol(U.r), sD = sol(D.r), sL = sol(L.r), sR = sol(R.r);
+  if (S(p)) {
+    // which grain's rock is this pixel: its own, or the nearest solid one when smoothing pushed the edge out
+    int m = c.r; int st = c.b;
+    if (!sol(m)) { ivec2 o = ivec2(l.x < 2 ? -1 : 1, l.y < 2 ? -1 : 1); ivec4 q = C(t + ivec2(o.x, 0)); if (!sol(q.r)) q = C(t + ivec2(0, o.y)); if (!sol(q.r)) q = C(t + o); m = q.r; st = q.b; }
+    vec4 a = atl(m, wp); vec3 col = a.rgb; float h = hOf(a.a), e = a.a >= 0.74 ? (a.a - 0.75) / 0.25 : 0.0;
+    bool oU = !S(p + vec2(0,-1)), oD = !S(p + vec2(0,1)), oL = !S(p + vec2(-1,0)), oR = !S(p + vec2(1,0));
+    // dust on top: three pixels deep, a little ragged
+    int top = oU ? 0 : !S(p + vec2(0,-2)) ? 1 : !S(p + vec2(0,-3)) ? 2 : 9;
+    if (top < 3 && (top == 0 || hsh(vec2(wp.x, 3)) < 0.8)) { float k = top == 0 ? 0.75 : top == 1 ? 0.5 : 0.22; col = mix(col, uRim[m], k); h = 0.85 - float(top) * 0.15; }
+    else if (oL || oR || oD) { col *= 0.4; h = 0.05; }
+    else if (!S(p + vec2(-2,0)) || !S(p + vec2(2,0)) || !S(p + vec2(0,2))) { col = mix(col, uRim[m], 0.28); h = 0.8; }
+    if (m == ${M.HEART} && e > 0.0) e *= 0.35 + uPulse * 0.9;
+    bool open = !(sU && sD && sL && sR && sU2 && sD2 && sL2 && sR2);
+    if (e > 0.0 && m != ${M.HEART} && !open) e = m == ${M.CRYST} ? e * 0.3 : 0.0; // buried ore keeps its glint to itself
+    if (m == ${M.HEART}) col *= 0.85 + uPulse * 0.25;
+    // cracks: a grain that has taken hits goes dark and pitted before it breaks
+    if (st > 0) { float k = hsh(vec2(wp >> 1) + 7.0); col *= 1.0 - 0.1 * float(st); if (k < 0.14 * float(st)) { col *= 0.25; h = 0.0; e = 0.0; } }
+    fragColor = enc(col, h, e); return;
+  }
+  // open space near rock: darker close to it, the wall sits back in the shade
+  float fx = float(l.x) + 0.5, fy = float(l.y) + 0.5;
+  float dl = sL ? fx : sL2 ? fx + 4.0 : 99.0, dr = sR ? 4.0 - fx : sR2 ? 8.0 - fx : 99.0, du = sU ? fy : sU2 ? fy + 4.0 : 99.0, dd = sD ? 4.0 - fy : sD2 ? 8.0 - fy : 99.0;
+  float dm = sol(c.r) ? 0.0 : min(min(dl, dr), min(du, dd));
+  fragColor = wall(c.g, wp, clamp(dm / 6.0, 0.0, 1.0));
+  // water: a bright line where the surface is, a blue wash under it
+  if (c.r == ${M.WATER}) {
+    bool surface = U.r != ${M.WATER} && !sU;
+    float wave = surface ? floor(sin(uTime*2.6 + float(wp.x)*0.35) * 0.9 + 0.5) : -1.0;
+    if (float(l.y) >= wave) {
+      bool isTop = surface && float(l.y) < wave + 1.0;
+      vec3 wc = isTop ? vec3(0.55,0.85,1.0) : mix(fragColor.rgb, vec3(0.1,0.3,0.48), 0.7);
       fragColor = enc(wc, 0.3, isTop ? 0.35 : 0.0);
     }
   }
@@ -133,7 +152,7 @@ const MAXSPR = 3000;
 export function createView(renderer, colors) {
   const V = { vw: 480, vh: 270, scale: 4, cam: { x: 0, y: 0 }, steps: 6, amb: [0.045, 0.045, 0.06] };
   const tex = (data, w, h, filter = THREE.NearestFilter) => { const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = filter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
-  const tileData = new Uint8Array(W * H * 4), tiles = tex(tileData, W, H);
+  const cellData = new Uint8Array(CW * CH * 4), cells = tex(cellData, CW, CH);
   const lightData = new Uint8Array(W * H * 4), lightTex = tex(lightData, W, H, THREE.LinearFilter);
   const atlas = tex(makeTileAtlas(), ATLAS_W, ATLAS_H), sprites = tex(makeSprites(colors), SPR_W, SPR_H);
   const rt = () => new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
@@ -141,7 +160,7 @@ export function createView(renderer, colors) {
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.PlaneGeometry(1, 1);
   const pass = (fs, uniforms) => { const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending }); const s = new THREE.Scene(); const m = new THREE.Mesh(quad, mat); m.frustumCulled = false; s.add(m); return { s, u: uniforms }; };
   const rim = RIM.map(c => new THREE.Vector3(...c));
-  const world = pass(WORLD_FS, { uTiles: { value: tiles }, uAtlas: { value: atlas }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uTime: { value: 0 }, uPulse: { value: 0 }, uRim: { value: rim } });
+  const world = pass(WORLD_FS, { uCells: { value: cells }, uAtlas: { value: atlas }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uTime: { value: 0 }, uPulse: { value: 0 }, uRim: { value: rim } });
   const light = pass(LIGHT_FS, { uAlb: { value: rtA.texture }, uLight: { value: lightTex }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uWorld: { value: new THREE.Vector2(W * TILE, H * TILE) }, uSteps: { value: 6 }, uAmb: { value: new THREE.Vector3() } });
   const blit = pass(BLIT_FS, { uSrc: { value: rtB.texture }, uScale: { value: 4 }, uOff: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() } });
 
@@ -160,13 +179,40 @@ export function createView(renderer, colors) {
   // a solid block of colour (particles); glow: it lights itself
   V.rect = (x, y, w, h, c, glow = false) => { if (n >= MAXSPR) return; const k = n++ * 4; aRect.array.set([Math.round(x), Math.round(y), w, h], k); aUv.array.set([0, 0, w, h], k); aTint.array.set([c[0], c[1], c[2], glow ? 3 : 1], k); };
 
-  // ---- tiles to the GPU ----
-  let tilesDirty = true;
-  V.syncTiles = (w, list) => {
-    if (list) for (const i of list) { const o = i * 4; tileData[o] = w.mat[i]; tileData[o + 1] = w.back[i]; tileData[o + 2] = crack(w, i); tileData[o + 3] = w.water[i]; }
-    else for (let i = 0; i < W * H; i++) { const o = i * 4; tileData[o] = w.mat[i]; tileData[o + 1] = w.back[i]; tileData[o + 2] = crack(w, i); tileData[o + 3] = w.water[i]; }
-    tilesDirty = true;
+  // ---- grains to the GPU: only the rows that changed are sent ----
+  let dirty0 = 0, dirty1 = CH - 1, first = true;
+  // alpha says where a grain sits: 1 deep in rock, 2 well out in the open (every grain within two is the same), else 0 near an edge
+  const mark = new Uint8Array(CW * CH); let todo = [];
+  const isSol = m => m !== 0 && m !== M.WATER;
+  function flag(w, i) {
+    const x = i % CW, y = (i / CW) | 0, mat = w.mat, m = mat[i]; if (x < 2 || y < 2 || x >= CW - 2 || y >= CH - 2 || m === M.WATER) return 0;
+    const s = isSol(m);
+    for (let j = -2; j <= 2; j++) { const o = i + j * CW; for (let k = -2; k <= 2; k++) { const q = mat[o + k]; if (s ? !isSol(q) : q !== 0) return 0; } }
+    return s ? 1 : 2;
+  }
+  V.syncCells = (w, list) => {
+    const put = i => { const o = i * 4; cellData[o] = w.mat[i]; cellData[o + 1] = w.back[i]; cellData[o + 2] = w.stg[i]; };
+    if (list) {
+      for (const i of list) { put(i); const x = i % CW, y = (i / CW) | 0; for (let j = Math.max(0, y - 2); j <= Math.min(CH - 1, y + 2); j++) for (let k = Math.max(0, x - 2); k <= Math.min(CW - 1, x + 2); k++) { const q = j * CW + k; if (!mark[q]) { mark[q] = 1; todo.push(q); } } }
+      for (const q of todo) { mark[q] = 0; cellData[q * 4 + 3] = flag(w, q); const y = (q / CW) | 0; if (y < dirty0) dirty0 = y; if (y > dirty1) dirty1 = y; }
+      todo.length = 0;
+    } else { for (let i = 0; i < CW * CH; i++) { put(i); cellData[i * 4 + 3] = flag(w, i); } dirty0 = 0; dirty1 = CH - 1; }
   };
+  function uploadCells() {
+    if (dirty1 < dirty0) return;
+    if (first) { cells.needsUpdate = true; first = false; renderer.initTexture(cells); }
+    else {
+      const gl = renderer.getContext(), P = renderer.properties.get(cells);
+      if (!P.__webglTexture) { cells.needsUpdate = true; }
+      else {
+        renderer.state.bindTexture(gl.TEXTURE_2D, P.__webglTexture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, dirty0, CW, dirty1 - dirty0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, cellData, dirty0 * CW * 4);
+        renderer.state.unbindTexture();
+      }
+    }
+    dirty0 = CH; dirty1 = -1;
+  }
 
   // ---- the light map: one RGB value per tile, from every light in or near the view, with shadows ----
   const LR = new Float32Array(W * H), LG = new Float32Array(W * H), LB = new Float32Array(W * H);
@@ -174,13 +220,17 @@ export function createView(renderer, colors) {
   V.lights = [];
   V.light = (x, y, r, c, i = 1, cone = null) => V.lights.push({ x: x / TILE, y: y / TILE, r, c, i, cone });
   function castLights(w) {
-    const mat = w.mat, water = w.water;
+    const fill = w.fill, back = w.back;
     // clear last frame's area, set this frame's (view plus the longest light)
     for (let y = ly0; y < ly1; y++) { const o = y * W; LR.fill(0, o + lx0, o + lx1); LG.fill(0, o + lx0, o + lx1); LB.fill(0, o + lx0, o + lx1); }
     lx0 = Math.max(0, Math.floor(V.cam.x / TILE) - 14); ly0 = Math.max(0, Math.floor(V.cam.y / TILE) - 14);
     lx1 = Math.min(W, Math.ceil((V.cam.x + V.vw) / TILE) + 14); ly1 = Math.min(H, Math.ceil((V.cam.y + V.vh) / TILE) + 14);
     // the sky lights everything open to it
-    for (let x = lx0; x < lx1; x++) for (let y = 0; y < ly1; y++) { const i = y * W + x; if (w.back[i] !== 0 && SOLID[mat[i]]) { LR[i] += 0.55; LG[i] += 0.32; LB[i] += 0.32; const j = i + W; if (y + 1 < H) { LR[j] += 0.22; LG[j] += 0.12; LB[j] += 0.13; } break; } if (w.back[i] !== 0) break; if (y >= ly0) { LR[i] += 0.42; LG[i] += 0.24; LB[i] += 0.26; } }
+    for (let x = lx0; x < lx1; x++) for (let y = 0; y < ly1; y++) {
+      const i = y * W + x, under = back[(y * 4 + 2) * CW + x * 4 + 2] !== 0;
+      if (under && fill[i] >= 7) { LR[i] += 0.55; LG[i] += 0.32; LB[i] += 0.32; const j = i + W; if (y + 1 < H) { LR[j] += 0.22; LG[j] += 0.12; LB[j] += 0.13; } break; }
+      if (under) break; if (y >= ly0) { LR[i] += 0.42; LG[i] += 0.24; LB[i] += 0.26; }
+    }
     for (const L of V.lights) {
       const r = L.r, x0 = Math.max(lx0, Math.floor(L.x - r)), x1 = Math.min(lx1 - 1, Math.ceil(L.x + r)), y0 = Math.max(ly0, Math.floor(L.y - r)), y1 = Math.min(ly1 - 1, Math.ceil(L.y + r));
       const sx = Math.floor(L.x), sy = Math.floor(L.y);
@@ -189,9 +239,9 @@ export function createView(renderer, colors) {
         let att = 1 - d / r; att *= (0.55 + 0.45 * att) * L.i;
         if (L.cone && d > 1.2) { let a = Math.atan2(dy, dx) - L.cone[0]; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); if (a > L.cone[1]) att *= 0.06; else if (a > L.cone[1] * 0.65) att *= 0.45; }
         if (att < 0.01) continue;
-        // walk the line toward the light; a solid tile in between casts a shadow, water dims it
+        // walk the line toward the light; a tile that is mostly rock in between casts a shadow
         const steps = Math.ceil(d * 1.6); let blocked = false;
-        for (let k = 1; k < steps; k++) { const cx = Math.floor(L.x + (dx * k) / steps), cy = Math.floor(L.y + (dy * k) / steps); if (cx === tx && cy === ty) break; if (cx === sx && cy === sy) continue; const j = cy * W + cx; if (SOLID[mat[j]]) { blocked = true; break; } if (water[j] > 8) att *= 0.86; }
+        for (let k = 1; k < steps; k++) { const cx = Math.floor(L.x + (dx * k) / steps), cy = Math.floor(L.y + (dy * k) / steps); if (cx === tx && cy === ty) break; if (cx === sx && cy === sy) continue; if (fill[cy * W + cx] >= 9) { blocked = true; break; } }
         if (blocked) continue;
         const i = ty * W + tx; LR[i] += L.c[0] * att; LG[i] += L.c[1] * att; LB[i] += L.c[2] * att;
       }
@@ -200,7 +250,7 @@ export function createView(renderer, colors) {
     lightTex.needsUpdate = true; V.lights.length = 0;
   }
   // what a tile's light is right now (for tests and for things that react to light)
-  V.lightAt = (tx, ty) => inside(tx, ty) ? LR[ty * W + tx] + LG[ty * W + tx] + LB[ty * W + tx] : 0;
+  V.lightAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H ? LR[ty * W + tx] + LG[ty * W + tx] + LB[ty * W + tx] : 0;
 
   // ---- size: the picture is ~270 px tall, scaled up by a whole number when the screen allows ----
   V.resize = () => {
@@ -215,7 +265,7 @@ export function createView(renderer, colors) {
 
   V.render = (w, t, pulse) => {
     if (V.vw !== rtA.width || V.vh !== rtA.height) V.resize();
-    if (tilesDirty) { tiles.needsUpdate = true; tilesDirty = false; }
+    uploadCells();
     castLights(w);
     const cam = [Math.round(V.cam.x), Math.round(V.cam.y)];
     world.u.uCam.value.set(...cam); world.u.uView.value.set(V.vw, V.vh); world.u.uTime.value = t; world.u.uPulse.value = pulse;

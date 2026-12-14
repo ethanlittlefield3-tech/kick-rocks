@@ -1,26 +1,43 @@
-// ---------- the world: a grid of 16 px tiles, made from the match seed, then dug, flooded and filled ----------
+// ---------- the world: fine grains of rock, 4 px each, made from the seed, then carved, crumbled and flooded ----------
 // Every machine builds the same world from the seed (integer hashes and plain arithmetic only, so every browser
-// gets the same numbers). After that only the host changes it: digging, falling sand and flowing water.
-// The host sends the tiles that changed; a late joiner gets every tile changed since the world was made.
+// gets the same numbers). After that only the host changes it: pick bites, cave-ins, falling rubble, flowing water.
+// The host sends the grains that changed; a late joiner gets every grain changed since the world was made.
+//
+// Two grids share the space: grains (CELL = 4 px, CW x CH) hold the rock, and tiles (TILE = 16 px, TW x TH) are
+// the coarser squares the light map and a few counts use.
 
-export const TILE = 16, W = 200, H = 150, N = W * H;
-export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9 };
-// hard: pickaxe hits to break (0: the pickaxe can't). snd: the sound a hit makes. drop: what breaking it leaves behind
+export const CELL = 4, TILE = 16, CPT = TILE / CELL;
+export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
+export const W = TW, H = TH; // the world in tiles, for things that think in tiles
+export const WPX = CW * CELL, HPX = CH * CELL;
+export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13 };
+// hard: how much a grain takes before it breaks (0: the pickaxe can't). snd: the sound a hit makes.
+// rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
+// fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
 export const MAT = [
-  { n: 'air', solid: 0 },
-  { n: 'regolith', solid: 1, hard: 2, snd: 'soft' },
-  { n: 'rock', solid: 1, hard: 4, snd: 'rock' },
+  { n: 'air' },
+  { n: 'regolith', solid: 1, hard: 2, snd: 'soft', rub: 10, rubP: 0.16 },
+  { n: 'rock', solid: 1, hard: 4, snd: 'rock', rub: 11, rubP: 0.12 },
   { n: 'bedrock', solid: 1, hard: 0, snd: 'metal' },
-  { n: 'sand', solid: 1, hard: 1, snd: 'soft', fall: 1 },
-  { n: 'ore', solid: 1, hard: 4, snd: 'rock', drop: 'ore' },
-  { n: 'crystal', solid: 1, hard: 5, snd: 'glass', drop: 'shard' },
-  { n: 'ice', solid: 1, hard: 3, snd: 'glass' },
+  { n: 'sand', solid: 1, hard: 1, snd: 'soft', fall: 1, rub: 4, rubP: 0.3 },
+  { n: 'ore', solid: 1, hard: 5, snd: 'rock', drop: 'ore', per: 7, rub: 11, rubP: 0.08 },
+  { n: 'crystal', solid: 1, hard: 7, snd: 'glass', drop: 'shard', per: 8 },
+  { n: 'ice', solid: 1, hard: 3, snd: 'glass', drop: 'ice', per: 9 },
   { n: 'hull', solid: 1, hard: 0, snd: 'metal' },
   { n: 'heart', solid: 1, hard: 0, snd: 'flesh' },
+  { n: 'soil', solid: 1, hard: 1, snd: 'soft', fall: 1 },
+  { n: 'gravel', solid: 1, hard: 1, snd: 'rock', fall: 1 },
+  { n: 'water', liquid: 1 },
+  { n: 'door', solid: 1, hard: 0, snd: 'metal', door: 1 },
 ];
 export const NMAT = MAT.length;
-export const SOLID = Uint8Array.from(MAT, m => m.solid);
-export const FULL = 16; // water in a tile: 0..16
+export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
+export const FALLS = Uint8Array.from(MAT, m => m.fall ? 1 : 0);
+export const LIQUID = Uint8Array.from(MAT, m => m.liquid ? 1 : 0);
+export const RIGID = Uint8Array.from(MAT, m => m.solid && !m.fall ? 1 : 0);
+export const BODY = Uint8Array.from(MAT, m => m.solid && !m.door ? 1 : 0); // what stops a miner
+const HP = Uint8Array.from(MAT, m => (m.hard || 0) * 4);
+export const FULL = 16; // what waterPx answers for a grain of water (bodies compare against parts of it)
 
 // ---------- deterministic noise ----------
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -34,178 +51,300 @@ export function vnoise(x, y, s) {
 const fbm = (x, y, s) => vnoise(x, y, s) * 0.65 + vnoise(x * 2.1, y * 2.1, s + 17) * 0.35;
 
 // ---------- the world ----------
+const CS = 16, CXN = Math.ceil(CW / CS), CYN = Math.ceil(CH / CS); // the rules only run in chunks where something moved lately
 export function createWorld(seed) {
   const w = {
-    seed: seed >>> 0, mat: new Uint8Array(N), back: new Uint8Array(N), water: new Uint8Array(N), dmg: new Uint8Array(N),
-    changed: new Set(), // tiles changed since the host last sent them
-    edited: new Set(),  // tiles changed since the world was made (what a late joiner needs)
+    seed: seed >>> 0, mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
+    fill: new Uint8Array(TW * TH),   // solid grains in each tile (16 is full): the light map's walls
+    glow: new Uint8Array(TW * TH * 3), // grains of crystal, ore and ice in each tile: where the glints come from
+    awake: new Uint8Array(CXN * CYN),
+    changed: new Set(), // grains changed since the host last sent them
+    edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
+    sent: null,         // host only: what everyone was last told about each grain
+    chips: [], acc: new Float32Array(NMAT),
     boulders: [], spawn: { x: 0, y: 0 }, heart: { x: 0, y: 0 }, beacon: { x: 0, y: 0 }, lamps: [], depth0: 0, tick: 0,
   };
   generate(w);
-  // let the sand settle and the pools find their level before anyone arrives (same on every machine)
-  for (let k = 0; k < 900; k++) step(w);
-  w.edited.clear(); w.changed.clear();
+  recount(w);
+  // let loose sand slide and the pools find their level before anyone arrives (the same on every machine)
+  w.awake.fill(6); for (let k = 0, still = 0; k < 4000 && still < 8; k++) still = step(w) ? 0 : still + 1;
+  w.tick = 0; w.edited.clear(); w.changed.clear(); w.awake.fill(0);
   return w;
 }
-export const idx = (x, y) => y * W + x;
-export const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-export const matAt = (w, x, y) => inside(x, y) ? w.mat[y * W + x] : M.BED;
-export const solidAt = (w, x, y) => !inside(x, y) || SOLID[w.mat[y * W + x]] === 1;
-// is the pixel (world px) inside a solid tile
-export const solidPx = (w, px, py) => solidAt(w, Math.floor(px / TILE), Math.floor(py / TILE));
-export const waterPx = (w, px, py) => { const x = Math.floor(px / TILE), y = Math.floor(py / TILE); return inside(x, y) ? w.water[y * W + x] : 0; };
+export const cidx = (x, y) => y * CW + x;
+export const inside = (x, y) => x >= 0 && y >= 0 && x < CW && y < CH;
+export const tileOf = i => (((i / CW) | 0) >> 2) * TW + ((i % CW) >> 2);
+export const matPx = (w, px, py) => { const x = Math.floor(px / CELL), y = Math.floor(py / CELL); return inside(x, y) ? w.mat[y * CW + x] : M.BED; };
+// is the pixel (world px) inside something solid
+export const solidPx = (w, px, py) => SOLID[matPx(w, px, py)] === 1;
+export const bodyPx = (w, px, py) => BODY[matPx(w, px, py)] === 1;
+export const waterPx = (w, px, py) => matPx(w, px, py) === M.WATER ? FULL : 0;
+export const solidTile = (w, tx, ty) => tx < 0 || ty < 0 || tx >= TW || ty >= TH || w.fill[ty * TW + tx] >= 7;
 
+const GLOW = new Int8Array(NMAT).fill(-1); GLOW[M.CRYST] = 0; GLOW[M.ORE] = 1; GLOW[M.ICE] = 2;
+function recount(w) {
+  w.fill.fill(0); w.glow.fill(0);
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) { const m = w.mat[y * CW + x], t = (y >> 2) * TW + (x >> 2); if (SOLID[m]) w.fill[t]++; const g = GLOW[m]; if (g >= 0 && w.glow[t * 3 + g] < 255) w.glow[t * 3 + g]++; }
+}
+function wake(w, i) {
+  const cx = ((i % CW) / CS) | 0, cy = (((i / CW) | 0) / CS) | 0;
+  for (let j = cy > 0 ? cy - 1 : 0; j <= cy + 1 && j < CYN; j++) for (let k = cx > 0 ? cx - 1 : 0; k <= cx + 1 && k < CXN; k++) w.awake[j * CXN + k] = 6;
+}
 function mark(w, i) { w.changed.add(i); w.edited.add(i); }
-export function setTile(w, i, mat, water = w.water[i]) { w.mat[i] = mat; w.dmg[i] = 0; w.water[i] = SOLID[mat] ? 0 : water; mark(w, i); }
+// put a material in a grain (host rules, and a client applying what the host sent)
+export function setCell(w, i, m, quiet) {
+  const was = w.mat[i]; if (was === m && !w.dmg[i] && !w.stg[i]) return;
+  const t = (((i / CW) | 0) >> 2) * TW + ((i % CW) >> 2);
+  if (SOLID[was] !== SOLID[m]) w.fill[t] += SOLID[m] ? 1 : -1;
+  const g0 = GLOW[was], g1 = GLOW[m]; if (g0 !== g1) { if (g0 >= 0 && w.glow[t * 3 + g0]) w.glow[t * 3 + g0]--; if (g1 >= 0 && w.glow[t * 3 + g1] < 255) w.glow[t * 3 + g1]++; }
+  w.mat[i] = m; w.dmg[i] = 0; w.stg[i] = 0;
+  if (!quiet) { mark(w, i); wake(w, i); }
+}
+// two grains change places (the rules' only move); keeps the per-tile counts right
+function swap(w, i, j) {
+  const a = w.mat[i], b = w.mat[j];
+  if (SOLID[a] !== SOLID[b]) { const ti = (((i / CW) | 0) >> 2) * TW + ((i % CW) >> 2), tj = (((j / CW) | 0) >> 2) * TW + ((j % CW) >> 2); if (ti !== tj) { w.fill[ti] += SOLID[b] ? 1 : -1; w.fill[tj] += SOLID[a] ? 1 : -1; } }
+  w.mat[i] = b; w.mat[j] = a; w.dmg[i] = w.dmg[j] = 0; w.stg[i] = w.stg[j] = 0;
+  w.changed.add(i); w.changed.add(j); w.edited.add(i); w.edited.add(j);
+}
 
 function generate(w) {
   const R = rng(w.seed), s = w.seed % 100003;
-  const { mat, back, water } = w;
-  const craterX = Math.floor(W / 2 + (R() - 0.5) * 50), ground = 16;
-  const surf = new Int16Array(W);
-  for (let x = 0; x < W; x++) {
-    const bowl = Math.max(0, 9 - Math.abs(x - craterX) * 0.42);
-    surf[x] = ground + Math.floor((vnoise(x * 0.07, 0.5, s) - 0.5) * 7 + bowl);
+  const { mat, back } = w;
+  const craterX = Math.floor(TW / 2 + (R() - 0.5) * 50), ground = 16; // in tiles
+  const surf = new Float32Array(CW); // the surface, in tiles from the top, for every column of grains
+  for (let x = 0; x < CW; x++) {
+    const u = x / CPT, bowl = Math.max(0, 9 - Math.abs(u - craterX) * 0.42);
+    surf[x] = ground + (vnoise(u * 0.07, 0.5, s) - 0.5) * 7 + bowl + (vnoise(u * 0.9, 3.5, s) - 0.5) * 0.5;
   }
   w.depth0 = ground;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, d = y - surf[x];
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+    const i = y * CW + x, u = (x + 0.5) / CPT, v = (y + 0.5) / CPT, d = v - surf[x];
     let m, b;
     if (d < 0) { m = M.AIR; b = 0; }
     else {
       const upper = d < 34;
-      m = upper ? (vnoise(x * 0.08, y * 0.08, s + 1) > 0.7 ? M.ROCK : M.DIRT) : (vnoise(x * 0.07, y * 0.09, s + 2) > 0.74 ? M.DIRT : M.ROCK);
+      m = upper ? (vnoise(u * 0.08, v * 0.08, s + 1) > 0.7 ? M.ROCK : M.DIRT) : (vnoise(u * 0.07, v * 0.09, s + 2) > 0.74 ? M.DIRT : M.ROCK);
       b = m;
-      if (m !== M.AIR && d < 62 && d > 2 && vnoise(x * 0.11, y * 0.13, s + 3) > 0.77) m = M.SAND;
+      if (d < 62 && d > 2 && vnoise(u * 0.11, v * 0.13, s + 3) > 0.77) m = M.SAND;
       if (m === M.ROCK || m === M.DIRT) {
         const deep = Math.min(1, d / 120);
-        if (vnoise(x * 0.19, y * 0.19, s + 4) > 0.8 - deep * 0.06) m = M.ORE;
-        else if (d < 40 && vnoise(x * 0.12, y * 0.12, s + 5) > 0.82) m = M.ICE;
+        if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.79 - deep * 0.06 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
+        else if (d < 40 && vnoise(u * 0.12, v * 0.12, s + 5) > 0.82) m = M.ICE;
       }
-      const cave = fbm(x * 0.05, y * 0.075, s + 6), thr = 0.63 - Math.min(d, 90) * 0.0011;
+      const cave = fbm(u * 0.05, v * 0.075, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035, thr = 0.63 - Math.min(d, 90) * 0.0011;
       if (d > 5 && cave > thr) m = M.AIR;
     }
-    if (x < 2 || x >= W - 2 || y >= H - 2) { m = M.BED; b = M.BED; }
+    if (x < 8 || x >= CW - 8 || y >= CH - 8) { m = M.BED; b = M.BED; }
     mat[i] = m; back[i] = b;
   }
+  const disc = (cx, cy, r, f) => { for (let y = Math.max(1, Math.floor(cy - r)); y <= Math.min(CH - 9, Math.ceil(cy + r)); y++) for (let x = Math.max(8, Math.floor(cx - r)); x <= Math.min(CW - 9, Math.ceil(cx + r)); x++) { const dx = x + 0.5 - cx, dy = y + 0.5 - cy; if (dx * dx + dy * dy <= r * r) f(y * CW + x, x, y); } };
   // a winding shaft from the crater toward the bottom, in pieces: the gaps are for digging
   {
-    let x = craterX + 14, y = surf[craterX] + 6;
-    const goalY = H - 22;
+    let x = (craterX + 14) * CPT, y = (surf[craterX * CPT] + 6) * CPT;
+    const goalY = (TH - 22) * CPT;
     while (y < goalY) {
       const len = 6 + Math.floor(R() * 10), dx = R() < 0.5 ? -1 : 1, carve = R() < 0.62;
       for (let k = 0; k < len; k++) {
-        if (R() < 0.55) y++; else x += dx;
-        x = Math.max(6, Math.min(W - 7, x));
-        if (carve) for (let j = -1; j <= 1; j++) for (let ii = -1; ii <= 1; ii++) { if (Math.abs(ii) + Math.abs(j) > 1 && R() < 0.5) continue; const xx = x + ii, yy = y + j; if (xx > 2 && xx < W - 3 && yy > 0 && yy < H - 3 && back[yy * W + xx]) mat[yy * W + xx] = M.AIR; }
+        if (R() < 0.55) y += CPT; else x += dx * CPT;
+        x = Math.max(6 * CPT, Math.min((TW - 7) * CPT, x));
+        const r = 4.5 + R() * 2.5;
+        if (carve) disc(x + (R() - 0.5) * 3, y + (R() - 0.5) * 3, r, i => { if (back[i]) mat[i] = M.AIR; });
       }
     }
   }
   // the heartbeat chamber, near the bottom
   {
-    const hx = 30 + Math.floor(R() * (W - 60)), hy = H - 16;
+    const hx = 30 + Math.floor(R() * (TW - 60)), hy = TH - 16; // in tiles
     w.heart = { x: hx, y: hy };
-    for (let y = hy - 10; y <= hy + 10; y++) for (let x = hx - 12; x <= hx + 12; x++) {
-      if (!inside(x, y) || x < 2 || x >= W - 2 || y >= H - 2) continue;
-      const dx = (x - hx) / 1.25, dy = y - hy, d = Math.sqrt(dx * dx + dy * dy), i = y * W + x;
-      if (d < 7.2) { mat[i] = M.AIR; back[i] = M.ROCK; water[i] = 0; }
+    for (let y = (hy - 10) * CPT; y <= (hy + 10) * CPT; y++) for (let x = (hx - 12) * CPT; x <= (hx + 12) * CPT; x++) {
+      if (!inside(x, y) || x < 8 || x >= CW - 8 || y >= CH - 8) continue;
+      const dx = ((x + 0.5) / CPT - hx - 0.5) / 1.25, dy = (y + 0.5) / CPT - hy - 0.5, d = Math.sqrt(dx * dx + dy * dy), i = y * CW + x;
+      if (d < 7.2) { mat[i] = M.AIR; back[i] = M.ROCK; }
       else if (d < 9.2) { mat[i] = M.ROCK; back[i] = M.ROCK; }
       if (d < 2.3) mat[i] = M.HEART;
+      if (d < 7.2 && (y + 0.5) / CPT > hy + 3.8 && Math.abs((x + 0.5) / CPT - hx - 0.5) < 8) mat[i] = M.ROCK; // a floor to stand on, close enough to kick from
     }
-    for (let x = hx - 8; x <= hx + 8; x++) { const i = (hy + 7) * W + x; if (inside(x, hy + 7)) mat[i] = M.ROCK; }
   }
   // crystals grow on deep cave walls
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-    const i = y * W + x; if (mat[i] !== M.ROCK || y - surf[x] < 45) continue;
-    const open = !mat[i - 1] || !mat[i + 1] || !mat[i - W] || !mat[i + W];
-    if (open && vnoise(x * 0.33, y * 0.33, s + 7) > 0.68) mat[i] = M.CRYST;
+  for (let y = 3; y < CH - 3; y++) for (let x = 3; x < CW - 3; x++) {
+    const i = y * CW + x; if (mat[i] !== M.ROCK || y / CPT - surf[x] < 45) continue;
+    const u = x / CPT, v = y / CPT; if (vnoise(u * 0.33, v * 0.33, s + 7) <= 0.66) continue;
+    let open = false; for (let k = 1; k <= 3 && !open; k++) open = !mat[i - k] || !mat[i + k] || !mat[i - k * CW] || !mat[i + k * CW];
+    if (open) mat[i] = M.CRYST;
   }
-  // pools of water in cave floors
+  // pools of water in cave floors, filled level
   for (let k = 0; k < 14; k++) {
-    let x = 4 + Math.floor(R() * (W - 8)), y = surf[x] + 18 + Math.floor(R() * (H - surf[x] - 40));
-    if (mat[y * W + x] !== M.AIR) continue;
-    while (y < H - 3 && mat[(y + 1) * W + x] === M.AIR) y++;
-    const level = y - Math.floor(R() * 3);
-    const q = [y * W + x], seen = new Set(q); let n = 0;
-    while (q.length && n < 120) {
-      const i = q.shift(), yy = (i / W) | 0; if (mat[i] !== M.AIR || yy < level) continue;
-      water[i] = FULL; n++;
-      for (const j of [i - 1, i + 1, i + W, i - W]) if (!seen.has(j)) { seen.add(j); q.push(j); }
+    let x = 16 + Math.floor(R() * (CW - 32)), y = Math.floor((surf[x] + 18) * CPT + R() * (CH - surf[x] * CPT - 160));
+    if (mat[y * CW + x] !== M.AIR) continue;
+    while (y < CH - 10 && mat[(y + 1) * CW + x] === M.AIR) y++;
+    const level = y - Math.floor(R() * 11);
+    const q = [y * CW + x], seen = new Set(q); let n = 0, qi = 0;
+    while (qi < q.length && n < 1900) {
+      const i = q[qi++], yy = (i / CW) | 0; if (mat[i] !== M.AIR || yy < level) continue;
+      mat[i] = M.WATER; n++;
+      for (const j of [i - 1, i + 1, i + CW, i - CW]) if (!seen.has(j)) { seen.add(j); q.push(j); }
     }
   }
   // the wreck of the Lucky Strike, half buried at the bottom of the crater
   {
-    const cx = craterX, sy = surf[cx], x0 = cx - 10, x1 = cx + 9, y0 = sy - 6, y1 = sy;
+    const tile = (tx, ty, m, b) => { for (let j = 0; j < CPT; j++) for (let k = 0; k < CPT; k++) { const x = tx * CPT + k, y = ty * CPT + j; if (!inside(x, y)) continue; const i = y * CW + x; if (m >= 0) mat[i] = m; if (b >= 0) back[i] = b; } };
+    const cx = craterX, sy = Math.round(surf[cx * CPT]), x0 = cx - 10, x1 = cx + 9, y0 = sy - 6, y1 = sy;
     for (let y = y0 - 8; y <= y1 + 2; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
-      const i = y * W + x; if (!inside(x, y)) continue;
-      if (y > y1) { if (!SOLID[mat[i]]) mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; continue; }
-      if (y < y0) { mat[i] = M.AIR; water[i] = 0; continue; }
+      if (y > y1) { for (let j = 0; j < CPT; j++) for (let k = 0; k < CPT; k++) { const i = (y * CPT + j) * CW + x * CPT + k; if (!SOLID[mat[i]]) mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; } continue; }
+      if (y < y0) { tile(x, y, M.AIR, -1); continue; }
       const edge = y === y0 || y === y1 || x === x0 || x === x1;
       const torn = (y === y0 && x > cx + 2 && x < cx + 7) || (x === x1 && y > y0 + 1 && y < y1) || (y === y0 && x === x0);
-      mat[i] = edge && !torn ? M.METAL : M.AIR; back[i] = M.METAL; water[i] = 0;
+      tile(x, y, edge && !torn ? M.METAL : M.AIR, M.METAL);
     }
     // a dented nose and a fin, for the silhouette
-    for (let y = y0 + 1; y < y1; y++) { const i = y * W + x0 - 1; if (inside(x0 - 1, y) && y > y0 + 1) { mat[i] = M.METAL; back[i] = M.METAL; } }
-    for (let k = 0; k < 4; k++) { const i = (y0 - 1 - k) * W + x0 + 2 + k; mat[i] = M.METAL; back[i] = 0; }
+    for (let y = y0 + 2; y < y1; y++) tile(x0 - 1, y, M.METAL, M.METAL);
+    for (let k = 0; k < 4; k++) tile(x0 + 2 + k, y0 - 1 - k, M.METAL, 0);
     w.spawn = { x: (cx - 3) * TILE, y: y1 * TILE };
     w.beacon = { x: (x0 + 2.5) * TILE, y: (y0 - 4) * TILE };
     w.lamps = [{ x: (cx - 6) * TILE, y: (y0 + 1.5) * TILE }, { x: (cx + 3) * TILE, y: (y0 + 1.5) * TILE }];
     // a ramp of rubble out of the torn side
-    for (let k = 0; k < 6; k++) for (let j = 0; j <= k; j++) { const x = x1 + 1 + (5 - k), y = y1 - j; const i = y * W + x; if (inside(x, y) && j < 3 && mat[i] === M.AIR && back[i]) mat[i] = M.DIRT; }
+    for (let k = 0; k < 28; k++) for (let j = 0; j < 14 - k * 0.5; j++) { const x = (x1 + 1) * CPT + k, y = y1 * CPT - 1 - j; if (inside(x, y) && mat[y * CW + x] === M.AIR) mat[y * CW + x] = M.DIRT; }
   }
   // boulders sit on cave floors
-  for (let y = 4; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
-    const i = y * W + x;
-    if (mat[i] !== M.AIR || water[i] || !back[i] || !SOLID[mat[i + W]] || mat[i - W] !== M.AIR || y - surf[x] < 8) continue;
-    if (hash(x, y, s + 9) < 0.018) w.boulders.push({ x: (x + 0.5) * TILE, y: (y + 1) * TILE - 7 });
+  for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
+    const i = y * CW + x;
+    if (mat[i] !== M.AIR || !back[i] || !SOLID[mat[i + CW]] || mat[i - CW * 4] !== M.AIR || mat[i - CW * 2] !== M.AIR || y / CPT - surf[x] < 8) continue;
+    if (hash(x, y, s + 9) < 0.035) w.boulders.push({ x: (x + 0.5) * CELL, y: (y + 1) * CELL - 7 });
   }
-  w.edited.clear(); w.changed.clear();
 }
 
-// ---------- the host's rules: falling sand and flowing water, 20 times a second ----------
-// returns tiles a falling sand grain landed in (the host checks them for miners underneath)
+// ---------- the host's rules: loose grains fall and pile, water flows, 30 times a second ----------
+// Only chunks where something changed lately are looked at, so a quiet cave costs nothing.
 export function step(w) {
-  const { mat, water, dmg } = w; const t = ++w.tick, flip = t & 1, landed = [];
-  for (let y = H - 3; y >= 1; y--) for (let k = 2; k < W - 2; k++) {
-    const x = flip ? k : W - 1 - k, i = y * W + x, m = mat[i];
-    if (m === M.SAND) {
-      const b = i + W;
-      if (!SOLID[mat[b]]) { const wb = water[b]; mat[b] = M.SAND; dmg[b] = 0; water[b] = 0; mat[i] = M.AIR; dmg[i] = 0; water[i] = Math.min(FULL, water[i] + wb); mark(w, i); mark(w, b); landed.push(b); continue; }
-      const sd = ((x + y + t) & 1) ? 1 : -1;
-      for (const d of [sd, -sd]) if (!SOLID[mat[i + d]] && !SOLID[mat[b + d]]) { const j = b + d, wj = water[j]; mat[j] = M.SAND; dmg[j] = 0; water[j] = 0; mat[i] = M.AIR; dmg[i] = 0; water[i] = Math.min(FULL, water[i] + wj); mark(w, i); mark(w, j); landed.push(j); break; }
-      continue;
-    }
-    let v = water[i]; if (!v || SOLID[m]) continue;
-    const v0 = v, b = i + W;
-    if (!SOLID[mat[b]] && water[b] < FULL) { const f = Math.min(v, FULL - water[b]); water[b] += f; v -= f; mark(w, b); }
-    if (v > 1) {
-      const sd = ((x * 7 + t) & 1) ? 1 : -1;
-      for (const d of [sd, -sd]) {
-        const n = i + d; if (SOLID[mat[n]]) continue; const wn = water[n];
-        if (v - wn >= 2) { const f = Math.max(1, ((v - wn) / 3) | 0); water[n] += f; v -= f; mark(w, n); }
+  const { mat, awake } = w; const t = ++w.tick, ltr = t & 1;
+  let moved = 0;
+  for (let cy = CYN - 1; cy >= 0; cy--) {
+    let any = false; for (let k = 0; k < CXN; k++) if (awake[cy * CXN + k]) { any = true; break; }
+    if (!any) continue;
+    const yTop = cy * CS, yBot = Math.min(CH - 2, yTop + CS - 1);
+    for (let y = yBot; y >= yTop; y--) for (let kc = 0; kc < CXN; kc++) {
+      const cx = ltr ? kc : CXN - 1 - kc; if (!awake[cy * CXN + cx]) continue;
+      const xa = Math.max(1, cx * CS), xb = Math.min(CW - 2, cx * CS + CS - 1);
+      for (let kx = xa; kx <= xb; kx++) {
+        const x = ltr ? kx : xb - (kx - xa); let i = y * CW + x; const m = mat[i];
+        if (FALLS[m]) {
+          // straight down (through water too), up to two grains a tick; else down a slope
+          let n = 0;
+          while (n < 2) { const b = i + CW, mb = mat[b]; if (mb === M.AIR || mb === M.WATER) { swap(w, i, b); i = b; n++; } else break; }
+          if (!n) { const sd = ((x + y + t) & 1) ? 1 : -1; for (const d of [sd, -sd]) { const sm = mat[i + d], dm = mat[i + CW + d]; if (!SOLID[sm] && !SOLID[dm]) { swap(w, i, i + CW + d); i += CW + d; n = 1; break; } } }
+          if (n) { moved++; wake(w, i); }
+        } else if (m === M.WATER) {
+          let n = 0;
+          while (n < 2 && mat[i + CW] === M.AIR) { swap(w, i, i + CW); i += CW; n++; }
+          if (!n) {
+            const sd = ((x * 7 + y + t) & 1) ? 1 : -1;
+            for (const d of [sd, -sd]) if (mat[i + d] === M.AIR && mat[i + CW + d] === M.AIR) { swap(w, i, i + CW + d); i += CW + d; n = 1; break; }
+            // water with water on top of it is under pressure: it spreads sideways, which is how a pool finds its level
+            if (!n && mat[i - CW] === M.WATER) for (const d of [sd, -sd]) { let j = i, k = 0; while (k < 3 && mat[j + d] === M.AIR) { j += d; k++; if (mat[j + CW] === M.AIR) break; } if (j !== i) { swap(w, i, j); i = j; n = 1; break; } }
+            // a lone drop on dry ground dries up
+            if (!n && mat[i - 1] !== M.WATER && mat[i + 1] !== M.WATER && mat[i - CW] !== M.WATER && mat[i + CW] !== M.WATER && hash(x, y, t) < 0.03) { setCell(w, i, M.AIR); n = 1; }
+          }
+          if (n) { moved++; wake(w, i); }
+        }
       }
     }
-    // thin films dry up, so a spilled pool settles instead of creeping forever
-    if (v === 1 && SOLID[mat[b]] | (water[b] === FULL) && hash(x, y, t) < 0.06) v = 0;
-    if (v !== v0) { water[i] = v; mark(w, i); }
   }
-  return landed;
+  for (let c = 0; c < awake.length; c++) if (awake[c]) awake[c]--;
+  return moved;
 }
 
-// a pickaxe hit (host only). Returns { res: 'hit' | 'break' | 'bounce', m }
-export function hit(w, i, power = 1) {
-  const m = w.mat[i], d = MAT[m];
-  if (!d || !d.solid || !d.hard) return { res: 'bounce', m };
-  w.dmg[i] = Math.min(255, w.dmg[i] + power);
-  if (w.dmg[i] >= d.hard) { w.mat[i] = M.AIR; w.dmg[i] = 0; mark(w, i); return { res: 'break', m }; }
-  mark(w, i); return { res: 'hit', m };
+// ---------- digging ----------
+// A pickaxe swing (host only): an ellipse of damage, long across the swing and short along it.
+// (px, py) is where the pick lands, (ax, ay) the way it was swung, back how far behind that the miner stands.
+// Grains that take enough break; some of the broken rock flies off as chips that land as loose rubble.
+// Returns what happened, for the sounds and the drops.
+export function bite(w, px, py, ax, ay, along, across, power, back = 0, rnd = Math.random) {
+  const out = { n: 0, hit: 0, m: 0, bounce: false, drops: [], fell: 0 };
+  const r = Math.max(along, across) + back, x0 = Math.max(1, Math.floor((px - r) / CELL)), x1 = Math.min(CW - 2, Math.floor((px + r) / CELL)), y0 = Math.max(1, Math.floor((py - r) / CELL)), y1 = Math.min(CH - 2, Math.floor((py + r) / CELL));
+  const count = new Uint16Array(NMAT); let hard0 = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    // the shape: half an ellipse ahead of the pick, and a straight run back toward the miner, so no corners get left behind
+    const dx = (x + 0.5) * CELL - px, dy = (y + 0.5) * CELL - py, v = (-dx * ay + dy * ax) / across; let u = dx * ax + dy * ay;
+    u = u >= 0 ? u / along : u >= -back ? 0 : (u + back) / along; const q = u * u + v * v;
+    if (q > 1) continue;
+    const i = y * CW + x, m = w.mat[i]; if (!SOLID[m]) continue;
+    const hp = HP[m]; if (!hp) { hard0++; continue; }
+    out.hit++; count[m]++;
+    const d = w.dmg[i] + Math.max(1, Math.round(power * 4 * (1 - 0.55 * q) * (0.75 + rnd() * 0.5)));
+    if (d >= hp) {
+      const T = MAT[m]; setCell(w, i, M.AIR); out.n++;
+      if (T.rub && rnd() < T.rubP) w.chips.push({ x: (x + 0.5) * CELL, y: (y + 0.5) * CELL, vx: -ax * (40 + rnd() * 90) + (rnd() - 0.5) * 80, vy: -ay * 60 - 60 - rnd() * 110, m: T.rub, t: 0 });
+      if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } }
+    } else { w.dmg[i] = d; const st = Math.min(3, Math.ceil((d / hp) * 3)); if (st !== w.stg[i]) { w.stg[i] = st; mark(w, i); } }
+  }
+  let best = 0; for (let m = 1; m < NMAT; m++) if (count[m] > best) { best = count[m]; out.m = m; }
+  if (!out.hit && hard0) { out.bounce = true; out.m = matPx(w, px + ax * 2, py + ay * 2) || M.METAL; }
+  if (out.n) out.fell = caveIn(w, x0, y0, x1, y1, out.drops);
+  return out;
 }
-// the crack stage a tile shows: 0 none .. 3 nearly broken
-export const crack = (w, i) => { const d = MAT[w.mat[i]]; return d && d.hard ? Math.min(3, Math.ceil((w.dmg[i] / d.hard) * 3)) : 0; };
+
+// After a bite: rock left hanging in mid-air comes down. Looks at a window around the bite; any lump of rigid rock
+// inside it that reaches neither the window's edge nor bedrock or hull turns to rubble and falls.
+const MARGIN = 22;
+let seenBuf = null, stack = null;
+export function caveIn(w, bx0, by0, bx1, by1, drops) {
+  const x0 = Math.max(1, bx0 - MARGIN), y0 = Math.max(1, by0 - MARGIN), x1 = Math.min(CW - 2, bx1 + MARGIN), y1 = Math.min(CH - 2, by1 + MARGIN), ww = x1 - x0 + 1, hh = y1 - y0 + 1;
+  if (!seenBuf || seenBuf.length < ww * hh) { seenBuf = new Uint8Array(ww * hh); stack = new Int32Array(ww * hh); } else seenBuf.fill(0, 0, ww * hh);
+  const { mat } = w; let sp = 0;
+  const push = (x, y) => { const k = (y - y0) * ww + (x - x0); if (seenBuf[k]) return; if (!RIGID[mat[y * CW + x]]) return; seenBuf[k] = 1; stack[sp++] = k; };
+  for (let x = x0; x <= x1; x++) { push(x, y0); push(x, y1); }
+  for (let y = y0; y <= y1; y++) { push(x0, y); push(x1, y); }
+  // anything fixed inside the window holds too
+  for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) { const m = mat[y * CW + x]; if (m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR) push(x, y); }
+  while (sp) { const k = stack[--sp], x = x0 + k % ww, y = y0 + ((k / ww) | 0); if (x > x0) push(x - 1, y); if (x < x1) push(x + 1, y); if (y > y0) push(x, y - 1); if (y < y1) push(x, y + 1); }
+  let fell = 0;
+  for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) {
+    const k = (y - y0) * ww + (x - x0); if (seenBuf[k]) continue; const i = y * CW + x, m = mat[i]; if (!RIGID[m]) continue;
+    const T = MAT[m]; fell++;
+    if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; drops && drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } }
+    setCell(w, i, T.rub && T.rub !== m ? T.rub : m === M.ICE || m === M.CRYST ? M.AIR : M.GRAVEL);
+  }
+  return fell;
+}
+
+// chips of broken rock in flight (host only): where one lands it becomes a loose grain
+export function stepChips(w, dt) {
+  const { chips, mat } = w;
+  for (let k = chips.length - 1; k >= 0; k--) {
+    const c = chips[k]; c.t += dt; c.vy += 600 * dt;
+    const nx = c.x + c.vx * dt, ny = c.y + c.vy * dt, cx = Math.floor(nx / CELL), cy = Math.floor(ny / CELL);
+    if (!inside(cx, cy) || SOLID[mat[cy * CW + cx]] || c.t > 3) {
+      const ox = Math.floor(c.x / CELL), oy = Math.floor(c.y / CELL);
+      if (inside(ox, oy) && mat[oy * CW + ox] === M.AIR && ox > 0 && ox < CW - 1 && oy > 0 && oy < CH - 1) setCell(w, oy * CW + ox, c.m);
+      chips.splice(k, 1); continue;
+    }
+    c.x = nx; c.y = ny;
+  }
+}
+
+// carve or fill a round patch (blasts, the drill, tests). keep: a function (material) => true to leave a grain alone
+export function fillDisc(w, px, py, r, m, keep) {
+  const x0 = Math.max(1, Math.floor((px - r) / CELL)), x1 = Math.min(CW - 2, Math.floor((px + r) / CELL)), y0 = Math.max(1, Math.floor((py - r) / CELL)), y1 = Math.min(CH - 2, Math.floor((py + r) / CELL)); let n = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = (x + 0.5) * CELL - px, dy = (y + 0.5) * CELL - py; if (dx * dx + dy * dy > r * r) continue; const i = y * CW + x, was = w.mat[i]; if (was === m || was === M.BED || (keep && keep(was))) continue; setCell(w, i, m); n++; }
+  return n;
+}
 
 // ---------- over the network ----------
-// [i, mat, dmg, water, ...] for the given tiles
-export function pack(w, set) { const out = []; for (const i of set) out.push(i, w.mat[i], w.dmg[i], w.water[i]); return out; }
-export function unpack(w, a) { const got = []; for (let k = 0; k + 3 < a.length; k += 4) { const i = a[k]; if (i < 0 || i >= N) continue; const was = w.mat[i]; w.mat[i] = a[k + 1]; w.dmg[i] = a[k + 2]; w.water[i] = a[k + 3]; got.push([i, was]); } return got; }
-// a short fingerprint of the tiles: the tests check every machine has the same world
-export function checksum(w) { let h = 2166136261; for (let i = 0; i < N; i++) { h = Math.imul(h ^ w.mat[i], 16777619); h = Math.imul(h ^ w.water[i], 16777619); } return (h >>> 0).toString(16); }
+// one number for a grain: where it is, what it is, and how cracked
+const code = (w, i) => w.mat[i] | (w.stg[i] << 6);
+// the grains in `set` as numbers; with the host's memory of what was sent, grains that are back as they were are left out
+export function pack(w, set, remember) {
+  const out = [];
+  if (remember) { if (!w.sent) { w.sent = new Uint8Array(NC); for (let i = 0; i < NC; i++) w.sent[i] = w.mat[i]; for (const i of w.edited) w.sent[i] = 255; for (const i of set) w.sent[i] = 255; } for (const i of set) { const c = code(w, i); if (w.sent[i] !== c) { w.sent[i] = c; out.push(i * 256 + c); } } }
+  else for (const i of set) out.push(i * 256 + code(w, i));
+  return out;
+}
+// returns [grain, what it was] for each grain that changed
+export function unpack(w, a) {
+  const got = [];
+  for (let k = 0; k < a.length; k++) { const v = a[k], i = Math.floor(v / 256), c = v & 255; if (!(i >= 0 && i < NC)) continue; const was = w.mat[i], m = c & 63; if (m >= NMAT) continue; setCell(w, i, m, true); w.stg[i] = c >> 6; got.push([i, was]); }
+  return got;
+}
+// a short fingerprint of the grains: the tests check every machine has the same world
+export function checksum(w) { let h = 2166136261; for (let i = 0; i < NC; i++) h = Math.imul(h ^ w.mat[i], 16777619); return (h >>> 0).toString(16); }

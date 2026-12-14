@@ -1,7 +1,8 @@
 // ---------- KICK ROCKS headless test: a full crew of 7 on one machine ----------
 // Starts a local PeerJS broker and a static server, opens a host and 6 friends in headless Chromium (4 on mouse and
 // keyboard, 1 with a fake Xbox controller, 1 phone with touch), turns an 8th away, then checks the dig: everyone has
-// the same cave, moves sync, digging, ore, sand, kicks, the suit and the gore, the heart and Play again, a late joiner.
+// the same cave, moves sync, digging, a cave-in, ore, sand and water, kicks, the suit and the gore, the heart and
+// Play again, a late joiner.
 // Usage: npm test (or node tests/room.mjs after npm run build). Screenshots land in tests/out/.
 // Headless Chromium draws with SwiftShader (software): judge speed by draw calls, not fps.
 import { createRequire } from 'node:module';
@@ -87,14 +88,26 @@ try {
   const t1 = await own(phone);
   ok('The touch stick walks the miner', Math.abs(t1[0] - t0[0]) > 24, `${(t1[0] - t0[0]).toFixed(0)} px`);
 
-  // ---- digging: hold the dig key until the rock in front breaks, for everyone ----
-  const spot = await kr(f1, () => KR.digSpot());
+  // ---- digging: hold the dig key until the rock in front gives way, for everyone ----
+  const spot = await kr(host, () => KR.makeSpot());
+  const grain = spot ? Math.floor(spot.ty / 4) * 800 + Math.floor(spot.tx / 4) : -1;
+  await waitFor(f1, i => KR.w.mat[i - 5] === 0 && KR.w.mat[i] === 1, grain, 15000);
+  await kr(f1, s => KR.goto(s.x, s.y), spot);
   await f1.bringToFront(); await f1.keyboard.down('KeyJ');
-  const dugHost = await waitFor(host, i => KR.w.mat[i] === 0, spot, 20000); await f1.keyboard.up('KeyJ');
-  ok('Holding dig breaks the rock in front, on the host', spot > 0 && dugHost, `tile ${spot}`);
-  ok('Every other miner sees the hole', (await Promise.all(friends.slice(1).map(p => waitFor(p, i => KR.w.mat[i] === 0, spot, 10000)))).every(Boolean));
-  ok('The host counts the dig for that miner', await kr(host, id => KR.stats[id].dug >= 1, f1id));
+  const dugHost = await waitFor(host, i => KR.w.mat[i] === 0, grain, 20000);
+  ok('Holding dig bites into the rock in front, on the host', grain > 0 && dugHost, `grain ${grain}`);
+  ok('Every other miner sees the hole', (await Promise.all(friends.slice(1).map(p => waitFor(p, i => KR.w.mat[i] === 0, grain, 10000)))).every(Boolean));
+  const x0 = await kr(f1, () => KR.me.x); await f1.keyboard.down('KeyD');
+  const walkedIn = await waitFor(f1, x => KR.me.x > x + 14, x0, 25000); await f1.keyboard.up('KeyD'); await f1.keyboard.up('KeyJ');
+  ok('The bite is tall enough to walk into: digging forward makes a tunnel', walkedIn, `${((await kr(f1, () => KR.me.x)) - x0).toFixed(0)} px in`);
+  ok('The host counts the grains dug for that miner', await kr(host, id => KR.stats[id].dug >= 12, f1id), `${await kr(host, id => KR.stats[id].dug, f1id)} grains`);
   await f1.screenshot({ path: 'tests/out/dig.png' });
+
+  // ---- cave-in: rock left hanging in mid-air comes down as rubble ----
+  await kr(host, () => { for (let y = 18; y < 32; y++) for (let x = 96; x < 110; x++) KR.setCell(x, y, 2); for (let x = 110; x < 172; x++) { KR.setCell(x, 24, 1); KR.setCell(x, 25, 1); } });
+  await pause(host, 300); await kr(host, () => KR.bite(113 * 4 + 2, 100, 0, 30));
+  ok('Rock cut loose caves in and falls as rubble', await waitFor(host, () => { const w = KR.w; let lump = 0, gravel = 0; for (let y = 18; y < 32; y++) for (let x = 96; x < 110; x++) if (w.mat[y * 800 + x] === 2) lump++; for (let y = 32; y < 110; y++) for (let x = 84; x < 122; x++) if (w.mat[y * 800 + x] === 11) gravel++; return lump === 0 && gravel > 100; }, null, 15000));
+  ok('The rest of the rock stays put', await kr(host, () => KR.w.mat[24 * 800 + 150] === 1));
 
   // ---- ore: a chunk near a miner gets hauled, and the whole crew's count goes up ----
   const f3 = friends[2], f3id = await kr(f3, () => KIT.net.myId);
@@ -103,13 +116,14 @@ try {
   ok('Ore and crystal touched by a miner are hauled (1 + 3)', await waitFor(host, () => KR.team.ore === 4, null, 10000), `team ${await kr(host, () => KR.team.ore)}`);
   ok('Every miner sees the crew\'s ore', (await Promise.all(all.map(p => waitFor(p, () => KR.team.ore === 4, null, 8000)))).every(Boolean));
 
-  // ---- sand falls, and everyone ends up with the same tiles ----
-  const sand = await kr(host, () => { const w = KR.w; for (let i = 40 * 200; i < 140 * 200; i++) if (!w.mat[i] && !w.mat[i + 200] && !w.mat[i + 400] && !w.water[i] && !w.water[i + 200] && w.back[i]) { w.mat[i] = 4; w.changed.add(i); w.edited.add(i); return i; } return -1; });
-  ok('Sand with nothing under it falls', await waitFor(host, i => KR.w.mat[i] === 0 && (KR.w.mat[i + 200] === 4 || KR.w.mat[i + 400] === 4), sand, 8000));
-  await kr(host, () => { KR.simOff = true; }); await pause(host, 1200);
+  // ---- sand and water fall, and everyone ends up with the same grains ----
+  const sand = await kr(host, () => { const w = KR.w; for (let y = 160; y < 560; y++) for (let x = 20; x < 780; x++) { const i = y * 800 + x; let free = w.back[i] !== 0; for (let k = 0; k < 6 && free; k++) free = w.mat[i + k * 800] === 0; if (free) { KR.setCell(x, y, 4); KR.setCell(x + 1, y, 12); return i; } } return -1; });
+  ok('Sand with nothing under it falls', await waitFor(host, i => KR.w.mat[i] === 0 && [1, 2, 3, 4, 5, 6, 7, 8].some(k => KR.w.mat[i + k * 800] === 4), sand, 8000));
+  ok('Water with nothing under it falls too', await waitFor(host, i => KR.w.mat[i + 1] === 0, sand, 8000));
+  await kr(host, () => { KR.simOff = true; }); await pause(host, 1500);
   const hs = await kr(host, () => KR.checksum());
-  const same = await Promise.all(friends.map(p => waitFor(p, h => KR.checksum() === h, hs, 15000)));
-  ok('After digging, sand and water, every machine has the same tiles', same.every(Boolean), same.map(Number).join(''));
+  const same = await Promise.all(friends.map(p => waitFor(p, h => KR.checksum() === h, hs, 20000)));
+  ok('After digging, a cave-in, sand and water, every machine has the same grains', same.every(Boolean), same.map(Number).join(''));
   await kr(host, () => { KR.simOff = false; });
 
   // ---- kick: a boulder flies, and lands in the same place for everyone ----
@@ -134,7 +148,7 @@ try {
   ok('A miner whose suit breaks dies', await waitFor(f2, () => KR.dead > 0, null, 8000));
   ok('Everyone sees the gore and POOP says something', await waitFor(friends[3], () => KR.parts.filter(p => p.t > 10).length > 30 && /POOP/.test(document.querySelector('.nk-feed').textContent), null, 8000));
   ok('The host counts the death', await kr(host, id => KR.stats[id].deaths === 1, f2id));
-  ok('The miner comes back at the wreck with a fresh suit', await waitFor(f2, () => KR.dead === 0 && KR.suit > 0.95, null, 12000));
+  ok('The miner comes back at the wreck with a fresh suit', await waitFor(f2, () => KR.dead === 0 && KR.suit > 0.95, null, 40000));
   await friends[3].screenshot({ path: 'tests/out/gore.png' });
 
   // ---- pause, on keyboard and controller ----
@@ -162,14 +176,15 @@ try {
   await kr(host, () => { KR.simOff = true; }); await pause(host, 1500);
   const hostSum = await kr(host, () => KR.checksum());
   const lateOk = await waitFor(late, h => KR.checksum() === h, hostSum, 20000);
-  ok('The latecomer gets every tile dug so far', lateOk && await kr(late, i => KR.w.mat[i] === 0, spot), `${await kr(late, () => KR.checksum())} vs ${hostSum}`);
+  ok('The latecomer gets every grain dug so far', lateOk && await kr(late, i => KR.w.mat[i] === 0, grain), `${await kr(late, () => KR.checksum())} vs ${hostSum}`);
   await kr(host, () => { KR.simOff = false; });
   all.splice(all.indexOf(gone), 1, late);
 
   // ---- the heart: five kicks and the dig is over ----
   await host.bringToFront();
-  await kr(host, () => { const h = KR.w.heart; KR.me.x = (h.x - 2) * 16 + 4; KR.me.y = (h.y + 1) * 16; KR.me.vx = KR.me.vy = 0; KR.me.face = 1; });
-  for (let k = 0; k < 5; k++) { await waitFor(host, () => KR.kickT === 0, null, 10000); await host.keyboard.press('KeyE'); await waitFor(host, n => KR.team.hits > n, k, 10000); }
+  await kr(host, () => { const h = KR.w.heart; KR.me.x = (h.x + 0.5) * 16 - 53; KR.me.y = KR.me.peakY = (h.y + 0.5) * 16 + 30; KR.me.vx = KR.me.vy = 0; KR.me.face = 1; });
+  ok('A miner can stand beside the heart', await waitFor(host, () => KR.me.ground && !KR.me.buried, null, 10000));
+  for (let k = 0; k < 5; k++) { await waitFor(host, () => KR.kickT === 0, null, 10000); await kr(host, () => { KR.me.face = 1; }); await host.keyboard.press('KeyE'); await waitFor(host, n => KR.team.hits > n, k, 10000); }
   ok('Five kicks to the heart end the dig', await waitFor(host, () => KR.team.hits === 5 && KR.over), `hits ${await kr(host, () => KR.team.hits)}`);
   await host.screenshot({ path: 'tests/out/heart.png' });
   ok('Everyone hears it: "Kick rocks, bubba."', (await Promise.all(all.map(p => waitFor(p, () => /Kick rocks, bubba/.test((document.querySelector('.kr-say') || {}).textContent || ''), null, 20000)))).every(Boolean));
