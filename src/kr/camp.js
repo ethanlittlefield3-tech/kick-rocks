@@ -130,7 +130,7 @@ export function createCamp(o) {
 }
 
 // what POOP makes of the layer: rows are [{ name, s: that layer's stats }]. Answers lines of text
-export function banter({ name, depth, rows, left, lever, hull, n, mood = 2, logs = 0, logN = 12, vote = null }) {
+export function banter({ name, depth, rows, left, lever, hull, n, mood = 2, logs = 0, logN = 12, vote = null, diary = [] }) {
   const L = [], sum = k => rows.reduce((a, r) => a + (r.s[k] || 0), 0), top = k => rows.reduce((a, r) => (r.s[k] || 0) > (a ? a.s[k] || 0 : 0) ? r : a, null);
   const deaths = sum('deaths'), ore = sum('ore'), pick = a => a[Math.floor(Math.random() * a.length)];
   L.push(pick([`${name} is behind us. ${depth} metres of rock, ${ore} ore through the hopper, ${deaths} dead ${deaths === 1 ? 'miner' : 'miners'}. I have seen worse. Not often.`, `That was ${name}. ${depth} metres down and the hull is at ${Math.round(hull * 100)} percent. Sit. Eat. Try not to bleed on the table.`]));
@@ -141,6 +141,7 @@ export function banter({ name, depth, rows, left, lever, hull, n, mood = 2, logs
   const f = top('fixes'); if (f && f.s.fixes > 2) L.push(`${f.name} fixed ${f.s.fixes} things I broke. We do not talk about who broke them.`);
   if (left && left.length) L.push(pick([`${left.join(' and ')} missed the drop. We scraped what we could off the hull.`, `${lever || 'Somebody'} pulled the lever with ${left.join(' and ')} still outside. Cold. I liked it.`]));
   L.push(['The pulse is fast and hard. It is furious with us, and everything down there is coming for the drill. Proud of yourselves?', 'The pulse is quick. It is angry. That is what the blasting and the killing bought us.', 'The pulse is steady. It is watching us. It has not made its mind up.', 'The pulse has slowed right down. It is calm. I did not know you lot had "gentle" in you.', 'The pulse is slow and soft. I think it is curious about us. I do not like being interesting.'][mood] || 'Something down there is beating.');
+  if (diary.length) { const a = pick(diary), b = pick(diary); L.push(pick([`I keep a diary. Today's page: "${a}."${b !== a ? ` And: "${b}."` : ''} I am not making this up.`, `For the record, and I do keep one: "${a}."${b !== a ? ` Also: "${b}."` : ''}`])); }
   if (logs) L.push(pick([`You have dug up ${logs} of the ${logN} recordings the earlier crews left. Read them in the log book. I have. I did not sleep.`, `${logs} of ${logN} recordings found. Every one is a crew that sat where you are sitting.`]));
   if (vote) L.push(`One thing to settle before we drop. ${vote.text} ${vote.opts[0].name}, or ${vote.opts[1].name.toLowerCase()}? Hands up.`);
   L.push('Vote, pick your dinner, say your piece, and tell me when you are ready. We drill at dawn. There is no dawn.');

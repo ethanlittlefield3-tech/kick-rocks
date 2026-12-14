@@ -46,7 +46,9 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - **The log book** (pause menu, or the hub's line): every recording this browser's crews have found, on any descent, to read again. The ones not found yet show as blanks.
 - **The planet's mood**, from wrath to mercy. Every blast, every kill and every second of the drill at FULL sours it; twenty seconds without a blast or a kill brings it round a little. It sets the heartbeat's pace (a beat every 1.05 s in a fury, 1.9 s at peace) and how often things come for the drill (up to 40% sooner, or 60% later). POOP says when it turns, and the hub shows it as the PULSE. Every twelfth beat stumbles, whatever the mood.
 - **Crew votes.** Every camp night the table has one thing to settle, two ways to go: burn the nest or drill round it, crack the dead crew's locker or leave it shut, patch the hull or reline the coolant, the wide gallery or the narrow crack. Most hands wins and the foreman (whoever plays Dutch, or the host) breaks a tie. The choice changes what the Rig carries down, how soon things come in the layer below, and the planet's mood.
-- The mood, the recordings found and the last vote ride down with the Rig and are in the save.
+- **Calls.** Once a layer, when the Rig is about two fifths of the way down, something comes up and the crew has 25 seconds to settle it: a fat vein, a dead rig in the rock, the planet singing a mayday, a stowaway in the hopper, a pocket of gas. A panel shows the two choices and the clock; a hand goes up with 1 or 2, the d-pad left or right, or a tap on the choice. Most hands wins, the foreman breaks a tie, and the choice acts at once: ore, fuel, hull, air, something coming for the drill, the planet's mood.
+- **The crew's diary.** The host keeps what happens on a descent as it happens: who died and how (the first few of a layer), who found which recording, how every vote went, when the planet's mood turned, when the Rig overheated, who got left behind at a drop. It is the log book's second page, POOP reads from it at the camp table, and it rides in the save.
+- The mood, the recordings found, the diary and the last vote ride down with the Rig and are in the save.
 - Still to come in this phase: the first guardian.
 
 ## Phase 2: the Rig
@@ -109,7 +111,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/build.js` | Building: where a ladder, brace, lamp or air pod may go, what it costs, and what takes it down again |
 | `src/kr/camp.js` | The camp night screen (the galley, POOP's read-back, the crew vote, the dinner vote, the toasts), the meals and what they do |
 | `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
-| `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes |
+| `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, and what the director sends in each layer |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |
 | `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |

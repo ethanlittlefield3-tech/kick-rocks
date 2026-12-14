@@ -69,3 +69,34 @@ const lim = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
 export const cleanMod = o => ({ calm: lim(o && o.calm, 0, 600), meaner: lim(o && o.meaner, 0, 1), vote: o && typeof o.vote === 'string' && voteById(o.vote) ? o.vote : '', pick: o && o.pick === 1 ? 1 : 0 });
 export const cleanLogs = a => Array.isArray(a) ? [...new Set(a.filter(i => Number.isInteger(i) && i >= 0 && i < LOG_N))] : [];
 
+
+// ---- calls: something comes up in the middle of a layer, and the crew has a few seconds to settle it ----
+// Each choice acts at once. rig: added to the Rig's numbers. mood: what the planet makes of it. raid: whatever is
+// near comes for the drill now. calm: seconds in which nothing does. idle: the choice that stands if nobody votes.
+export const CALL_S = 25, CALL_AT = 0.4; // seconds to vote; how far down the layer the Rig is when it comes up
+export const CALLS = [
+  { id: 'vein', title: 'A fat vein', text: 'The drill is about to cut the fattest vein I have ever seen. It is warm, and it is twitching.', idle: 1, opts: [
+    { name: 'Cut it', does: '10 ore in the hopper, now. It is going to feel that.', rig: { ore: 10 }, mood: -0.15, raid: 1 },
+    { name: 'Steer round it', does: 'Costs fuel. The planet notices.', rig: { fuel: -0.1 }, mood: 0.1 }] },
+  { id: 'hulk', title: 'The dead rig', text: 'There is an old drill rig in the rock beside us. She still has pressure in her tanks. She still has her crew in her.', idle: 1, opts: [
+    { name: 'Strip her', does: 'Coolant tanks full, and a fifth of the hull back. It was their grave.', rig: { cool: 1, hull: 0.2 }, mood: -0.12 },
+    { name: 'Leave her be', does: 'We go on without. The planet notices.', mood: 0.1 }] },
+  { id: 'song', title: 'It is singing', text: 'The rock is playing something up the shaft at us. It is a mayday. It is one of ours.', idle: 1, opts: [
+    { name: 'Answer it', does: 'Everything near us hears. So does the planet.', mood: 0.18, raid: 1 },
+    { name: 'Shut the mics off', does: 'Two minutes of nothing coming. Nobody sleeps well tonight.', calm: 120, mood: -0.06 }] },
+  { id: 'stray', title: 'The stowaway', text: 'Something small has got into the hopper and it is eating the ore. It is also purring.', idle: 0, opts: [
+    { name: 'Keep it', does: 'It eats 4 ore. The planet likes that somebody down here is being fed.', rig: { ore: -4 }, mood: 0.15 },
+    { name: 'Airlock it', does: 'The ore is safe. It was only little.', mood: -0.12 }] },
+  { id: 'gas', title: 'A pocket of gas', text: 'Pocket of gas dead ahead, and the drill is making sparks. I can vent it through the Rig or we can light it and hang on.', idle: 0, opts: [
+    { name: 'Vent it through', does: 'Costs a third of the air tank. Nothing blows up.', rig: { air: -0.33 } },
+    { name: 'Light it', does: 'A dent in the hull, 6 ore shaken loose into the hopper, and it will feel that.', rig: { hull: -0.12, ore: 6 }, mood: -0.1, raid: 1 }] },
+];
+export const callById = id => CALLS.find(c => c.id === id) || null;
+export const callFor = (seed, layer) => CALLS[(Math.floor(h(seed, 950) * CALLS.length) + layer * 2) % CALLS.length];
+// how a vote falls: n hands for each choice, the foreman's own (or undefined), and the choice that stands with no hands up
+export const tally = (n, fore, idle = 0) => n[0] === n[1] ? (fore === 0 || fore === 1 ? fore : n[0] ? 0 : idle) : n[1] > n[0] ? 1 : 0;
+
+// ---- the crew's diary: what happened on this descent, in the order it happened. The host writes it; camp nights quote it ----
+export const DIARY_MAX = 40;
+export const HOW = { fall: 'fell a long way', sand: 'was buried alive', boulder: 'was flattened by a boulder', drown: 'drowned', air: 'ran out of air', drill: 'went under the drill', eaten: 'was eaten', mites: 'was nibbled to death by mites', blast: 'was blown to bits', glass: 'was cut to ribbons', left: 'was left behind at the drop', spores: 'breathed in a mushroom' };
+export const cleanDiary = a => Array.isArray(a) ? a.filter(e => e && typeof e === 'object' && typeof e.x === 'string').slice(-DIARY_MAX).map(e => ({ l: lim(e.l, 0, 15) | 0, d: Math.round(lim(e.d, 0, 99999)), x: e.x.slice(0, 140) })) : [];

@@ -24,7 +24,7 @@ import { MEALS, TOASTS, mealOf, createCamp, banter } from './kr/camp.js';
 import { biome, biomeOf, layerName } from './kr/biome.js';
 import { makeSave, writeSave, readSave, clearSave, downloadSave, loadFile, describe } from './kr/save.js';
 import { CREW, crewById, barkLine, barkCount, portrait } from './kr/crew.js';
-import { LOGS, LOG_N, logTitle, logIds, readBook, addToBook, MOOD, clampMood, moodWord, moodStep, raidEvery, beatEvery, voteFor, voteById, cleanMod, cleanLogs } from './kr/story.js';
+import { LOGS, LOG_N, logTitle, logIds, readBook, addToBook, MOOD, clampMood, moodWord, moodStep, raidEvery, beatEvery, voteFor, voteById, cleanMod, cleanLogs, CALL_S, CALL_AT, callFor, callById, tally, DIARY_MAX, HOW, cleanDiary } from './kr/story.js';
 
 export const ACTIONS = {
   jump: { keys: ['Space'], pad: 'A', touch: 'JUMP' },
@@ -34,6 +34,8 @@ export const ACTIONS = {
   use: { keys: ['KeyE'], pad: 'B', touch: 'USE' },
   kick: { keys: ['KeyQ', 'KeyK'], mouse: 2, pad: 'X', touch: 'KICK' },
   lamp: { keys: ['KeyF', 'KeyL'], pad: 'Y', touch: 'LAMP' },
+  aye: { keys: ['Digit1'], pad: 'LEFT' },   // a call put to the crew: the first choice, or the second (on a phone, tap the choice itself)
+  nay: { keys: ['Digit2'], pad: 'RIGHT' },
   hub: { keys: ['Tab', 'KeyH'], pad: 'VIEW', touch: 'HUB' },
   pause: { keys: ['Escape'], pad: 'MENU' },
 };
@@ -61,7 +63,7 @@ const F1 = sq(10), F2 = sq(19), F3 = sq(28), F4 = sq(37);
 export function createGame({ renderer, net, input, quality, hud, settings }) {
   const colors = CONFIG.colors;
   const view = createView(renderer, colors);
-  const G = { running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0, run: { seed: 0, layer: 0, layers: LAYERS, buff: '', depth: 0, mood: 0, logs: [], mod: {}, voted: null }, spots: [], quietT: 0, moodSent: 0, tally: {}, carry: null, campS: null, pending: null, cast: {}, barks: [], barkAt: {}, barkT: -9 };
+  const G = { running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0, run: { seed: 0, layer: 0, layers: LAYERS, buff: '', depth: 0, mood: 0, logs: [], mod: {}, diary: [] }, call: null, callC: null, spots: [], quietT: 0, moodSent: 0, tally: {}, carry: null, campS: null, pending: null, cast: {}, barks: [], barkAt: {}, barkT: -9 };
   window.KR = G; // the console and the tests
   const hub = createHub({ say: t => clean(t, G.gore) }); G.hub = hub;
   G.checksum = () => checksum(G.w);
@@ -169,6 +171,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // shares: picking a crewmate's character trades places with them. Whoever is left over stays aboard, on the radio.
   const castEl = div('kr-cast'), barkEl = div('kr-barks'); castEl.hidden = true;
   const whoOf = id => crewById(G.cast[id]), holderOf = c => Object.keys(G.cast).find(id => G.cast[id] === c && net.players.has(id));
+  // who breaks a tied vote: whoever plays Dutch, the foreman; with nobody in his boots, the host
+  const foreman = () => holderOf('dutch') || net.myId;
   function paintCast() {
     if (!castEl.firstChild) {
       castEl.innerHTML = '<div class="kr-cast-in"><div class="kr-hub-h">THE CREW OF THE LUCKY STRIKE <small>pick who you are · pick a crewmate\'s and you trade places · whoever is left stays on the radio</small></div><div class="kr-cards"></div><div class="kr-locker-f"><button class="kr-close" data-default>Done</button></div></div>';
@@ -222,11 +226,11 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const sendStory = (by, i) => { G.moodSent = G.run.mood; net.broadcast({ t: 'story', mood: +G.run.mood.toFixed(3), logs: G.run.logs, by, i }); };
   function moodBy(d, drift) {
     if (!net.host || !d || G.over) return; const was = moodStep(G.run.mood); G.run.mood = clampMood(G.run.mood + d); if (d < 0 && !drift) G.quietT = 0;
-    const now = moodStep(G.run.mood); if (now !== was) { sendStory(); poop(now < was ? 'moodDown' : 'moodUp', null, true); }
+    const now = moodStep(G.run.mood); if (now !== was) { sendStory(); poop(now < was ? 'moodDown' : 'moodUp', null, true); diary(`The planet turned ${moodWord(G.run.mood).toLowerCase()}`); }
   }
   function hostLog(from, m) {
     const i = m.i | 0, q = posOf(from), L = G.spots.find(s => s.id === i); if (!L || !q || Math.hypot(q.x - L.x, q.y - L.y) > 44 || G.run.logs.includes(i)) return;
-    G.run.logs = [...G.run.logs, i]; sendStory(from, i); if (i) { poop('log', from, true); setTimeout(() => G.running && bark(from, 'log', true), 2500); }
+    G.run.logs = [...G.run.logs, i]; sendStory(from, i); diary(!i ? `${nameOf(from)} played the Lucky Strike's flight recorder` : `${nameOf(from)} found what the ${LOGS[i].ship} left behind`); if (i) { poop('log', from, true); setTimeout(() => G.running && bark(from, 'log', true), 2500); }
   }
   function gotStory(m) {
     G.run.mood = clampMood(m.mood); if (Array.isArray(m.logs)) { G.run.logs = cleanLogs(m.logs); addToBook(G.run.logs); }
@@ -234,15 +238,51 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (G.bookOpen) paintBook();
   }
   G.moodBy = d => moodBy(d);
+  // ---------- the crew's diary (host): what happened on this descent, as it happened. Everyone gets each line; camp nights quote it ----------
+  function diary(x) { if (!net.host || !G.running) return; const e = { l: G.run.layer, d: depthNow(), x: String(x).slice(0, 140) }; G.run.diary = [...G.run.diary, e].slice(-DIARY_MAX); net.broadcast({ t: 'diary', e }); }
+  const BEAST = { eater: 'rock-eater', crawler: 'glass crawler', walker: 'spore walker', mite: 'frost mite' };
+  const firstKill = (by, k) => { const x = `killed the crew's first ${BEAST[k] || k}`; if (!G.run.diary.some(e => e.x.endsWith(x))) diary(`${nameOf(by)} ${x}`); };
+
+  // ---------- a call: something comes up in the middle of a layer, and the crew has 25 s to settle it ----------
+  // The host owns it: who has voted, the clock, and what the choice does. Everyone else only shows it and sends a hand.
+  const callEl = div('kr-call'); callEl.hidden = true;
+  const sendCall = () => net.broadcast({ t: 'call', c: G.call && { id: G.call.id, left: Math.max(0, +G.call.left.toFixed(1)), v: G.call.v, fore: G.call.fore } });
+  function startCall(id) {
+    if (!net.host || G.call || G.over || !G.running) return false; const C = id ? callById(id) : callFor(G.run.seed, G.run.layer); if (!C) return false;
+    G.called = true; G.call = { id: C.id, left: CALL_S, v: {}, fore: foreman() }; sendCall(); return true;
+  }
+  function hostCall(from, m) { const c = G.call; if (!c || !net.players.has(from)) return; c.v[from] = m.i === 1 ? 1 : 0; if ([...net.players.keys()].every(id => c.v[id] != null)) endCall(); else sendCall(); }
+  function endCall() {
+    const c = G.call; if (!c) return; G.call = null; const C = callById(c.id), n = [0, 1].map(i => Object.entries(c.v).filter(([id, v]) => v === i && net.players.has(id)).length), pick = tally(n, c.v[c.fore], C.idle), o = C.opts[pick], R = G.rig;
+    for (const [k, d] of Object.entries(o.rig || {})) R[k] = k === 'ore' ? Math.max(0, Math.round(R[k] + d)) : Math.max(k === 'hull' ? 0.05 : 0, Math.min(1, R[k] + d));
+    sendRig(); if (o.mood) moodBy(o.mood); if (o.raid) { G.dir.t = 0; G.calmT = 0; } if (o.calm) G.calmT = Math.max(G.calmT || 0, o.calm);
+    net.broadcast({ t: 'called', id: c.id, pick, n }); diary(n[0] + n[1] ? `Vote, ${C.title.toLowerCase()}: ${o.name} (${n[pick]} to ${n[1 - pick]})` : `${C.title}: nobody put a hand up, so it was "${o.name}"`);
+  }
+  function paintCall() {
+    const c = G.callC, C = c && callById(c.id); callEl.hidden = !C; if (!C) return; const me = c.v[net.myId], touch = input.device === 'touch';
+    callEl.innerHTML = `<div class="kr-call-h"><b>CREW VOTE</b> ${esc(C.title)}<i></i></div><p>${esc(say(C.text))}</p><div class="kr-call-o">${C.opts.map((o, i) => `<button data-i="${i}" class="${me === i ? 'on' : ''}">${touch ? '' : input.glyph(i ? 'nay' : 'aye')}<b>${esc(o.name)}</b><small>${esc(say(o.does))}</small><span>${[...net.players.values()].filter(p => c.v[p.id] === i).map(p => `<u style="background:#${p.color.toString(16).padStart(6, '0')}"${p.id === c.fore ? ' class="f"' : ''}></u>`).join('')}</span></button>`).join('')}</div>`;
+    for (const b of callEl.querySelectorAll('button')) b.onclick = () => castCall(+b.dataset.i);
+    G.callLeft = -1;
+  }
+  const castCall = i => { if (G.callC && G.callC.v[net.myId] !== i) { net.send({ t: 'hand', i }); sfx('click', 0.5); } };
+  function gotCall(m) { const fresh = m.c && (!G.callC || G.callC.id !== m.c.id); G.callC = m.c ? { ...m.c, v: m.c.v || {}, at: G.t } : null; paintCall(); if (fresh) { sfx('ding', 0.5, 0.7); setTimeout(() => sfx('ding', 0.5, 0.7), 260); } }
+  function gotCalled(m) {
+    G.callC = null; paintCall(); const C = callById(m.id), o = C && C.opts[m.pick === 1 ? 1 : 0]; if (!o) return;
+    feed(`The crew voted · ${esc(C.title)}: <b>${esc(o.name)}</b>${Array.isArray(m.n) ? ` · ${m.n[m.pick] | 0} to ${m.n[1 - m.pick] | 0}` : ''}<br><small>${esc(say(o.does))}</small>`); sfx('ding', 0.4);
+  }
+  G.startCall = id => startCall(id); G.endCall = () => endCall();
 
   // ---------- the log book: every recording this browser's crews have found ----------
   const bookEl = div('kr-cast kr-book'); bookEl.hidden = true;
   function paintBook(sel = G.bookSel) {
-    const have = new Set([...readBook(), ...G.run.logs]); if (sel == null || !have.has(sel)) sel = [...have].sort((a, b) => a - b)[0]; G.bookSel = sel;
+    const have = new Set([...readBook(), ...G.run.logs]); if (sel == null || !have.has(sel)) sel = [...have].sort((a, b) => a - b)[0]; G.bookSel = sel; const tab = G.bookTab === 'diary' ? 'diary' : 'rec';
     const text = sel == null ? '<p class="h">Nothing yet.</p><p>Earlier crews left recordings down here, two to a layer. Find one and play it back.</p>' : logLines(sel).map((t, k) => `<p${k ? '' : ' class="h"'}>${esc(say(t))}</p>`).join('');
-    bookEl.innerHTML = `<div class="kr-cast-in"><div class="kr-hub-h">LOG BOOK <small>${have.size} of ${LOG_N} recordings · found on any descent, by any crew you were in</small></div><div class="kr-book-b"><div class="kr-book-l">${LOGS.map((L, i) => have.has(i) ? `<button data-i="${i}" class="${i === sel ? 'on' : ''}">${esc(L.ship)}<small>${esc(L.when)}</small></button>` : '<button disabled>· · ·<small>not found</small></button>').join('')}</div><div class="kr-book-t">${text}</div></div><div class="kr-locker-f"><button class="kr-close" data-default>Done</button></div></div>`;
+    const recs = `<div class="kr-book-b"><div class="kr-book-l">${LOGS.map((L, i) => have.has(i) ? `<button data-i="${i}" class="${i === sel ? 'on' : ''}">${esc(L.ship)}<small>${esc(L.when)}</small></button>` : '<button disabled>· · ·<small>not found</small></button>').join('')}</div><div class="kr-book-t">${text}</div></div>`;
+    const D = G.run.diary, days = `<div class="kr-book-t kr-diary">${D.length ? D.map((e, k) => `${!k || D[k - 1].l !== e.l ? `<p class="h">${esc(layerName(G.run.seed, e.l, G.run.layers))}</p>` : ''}<p><small>${e.d} m</small> ${esc(say(e.x))}</p>`).join('') : '<p class="h">Nothing worth writing down yet.</p><p>The diary keeps what happens on this descent: who died and how, what was found, how the votes went.</p>'}</div>`;
+    bookEl.innerHTML = `<div class="kr-cast-in"><div class="kr-hub-h">LOG BOOK <small>${tab === 'rec' ? `${have.size} of ${LOG_N} recordings · found on any descent, by any crew you were in` : 'this descent, as it happened'}</small></div><div class="kr-tabs"><button data-tab="rec" class="${tab === 'rec' ? 'on' : ''}">Recordings</button><button data-tab="diary" class="${tab === 'diary' ? 'on' : ''}">Crew diary</button></div>${tab === 'rec' ? recs : days}<div class="kr-locker-f"><button class="kr-close" data-default>Done</button></div></div>`;
     for (const b of bookEl.querySelectorAll('[data-i]')) b.onclick = () => { paintBook(+b.dataset.i); input.menu(bookEl); };
-    bookEl.querySelector('.kr-close').onclick = () => openBook(false);
+    for (const b of bookEl.querySelectorAll('[data-tab]')) b.onclick = () => { G.bookTab = b.dataset.tab; paintBook(); input.menu(bookEl); };
+    bookEl.querySelector('.kr-close').onclick = () => openBook(false); if (tab === 'diary') { const d = bookEl.querySelector('.kr-diary'); d.scrollTop = d.scrollHeight; }
   }
   bookEl.addEventListener('nk-back', () => openBook(false));
   function openBook(on) {
@@ -371,7 +411,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (E.k === 'walker' && how !== 'cut' && how !== 'boom') return burst(E, by); // and the one thing that kills a walker clean
     G.ents.delete(E.id); net.broadcast({ t: 'fx', k: 'splat', x: r1(E.x), y: r1(E.y), c: E.k });
     if (E.k === 'eater') { for (let n = 0; n < 2; n++) spawnEnt('ore', E.x, E.y, (Math.random() - 0.5) * 120, -80 - Math.random() * 80); } else if (E.k === 'crawler') spawnEnt('shard', E.x, E.y, (Math.random() - 0.5) * 120, -90 - Math.random() * 60); else if (Math.random() < 0.35) spawnEnt('ice', E.x, E.y, (Math.random() - 0.5) * 80, -80);
-    if (by != null) { const st = G.stats[by]; st && st.kills++; poop('kill', by); bark(by, 'kill'); moodBy(MOOD.kill); }
+    if (by != null) { const st = G.stats[by]; st && st.kills++; poop('kill', by); bark(by, 'kill'); moodBy(MOOD.kill); firstKill(by, E.k); }
   }
   // a pick swung along a line, or a boot: what it does to any creature in the way
   function hitCritters(by, ax, ay, bx, by2, reach, dmg, vx, vy, stun, kind) {
@@ -477,10 +517,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.t === 'vote' || m.t === 'cvote' || m.t === 'ready' || m.t === 'toast') return campMsg(from, m);
     if (m.t === 'pick') return hostPick(from, m);
     if (m.t === 'log') return hostLog(from, m);
+    if (m.t === 'hand') return hostCall(from, m);
     if (m.t === 'bark') { if (BARK_OWN[m.k] && !G.over) bark(from, m.k); return; } // (what a miner's own machine knows first: it got hurt, it is back, it is in the spores)
     if (m.t === 'line') { const P = G.players.get(from); if (P && Array.isArray(m.p) && m.p.length <= 64) { P.line = m.d >= 0 ? { d: m.d | 0, p: m.p } : null; net.broadcast({ t: 'line', id: from, d: m.d, p: m.p }, { self: false }); } return; }
     if (m.t === 'died') {
       if (m.why !== 'left') G.stats[from] && G.stats[from].deaths++; // (a miner the drop left behind was counted when it went)
+      if (m.why !== 'left' && (G.diedN = (G.diedN || 0) + 1) <= 4) diary(`${nameOf(from)} ${HOW[m.why] || HOW.fall}`); // (the first few of a layer: the tally has the rest)
       net.broadcast({ t: 'gore', id: from, x: m.x, y: m.y, why: m.why }); noise(m.x, m.y - 13, 200); poop(m.why in DEATHS ? m.why : 'fall', from, true);
       { const up = [...G.players.keys()].filter(id => id !== from && posOf(id)); if (!(up.length && bark(up[Math.floor(Math.random() * up.length)], 'mate')) && Math.random() < 0.6) radio('mate'); }
       // what they were carrying spills where they fell
@@ -508,6 +550,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'end': endDig(m); return;
       case 'bark': gotBark(m); return;
       case 'story': gotStory(m); return;
+      case 'call': gotCall(m); return;
+      case 'called': gotCalled(m); return;
+      case 'diary': if (!net.host && m.e) { G.run.diary = cleanDiary([...G.run.diary, m.e]); } if (G.bookOpen) paintBook(); return;
       case 'camp': G.over = true; hub.toggle(false); openLocker(false); openCast(false); if (G.bmode >= 0) { G.bmode = -1; paintBuild(); } camp.show(m.c); return;
     }
   });
@@ -557,10 +602,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'done': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'done' }); poop(R.last ? 'done' : 'floor', null, true); break;
       case 'count': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'count', n: e[1] }); break;
       case 'drop': tell = true; startCamp(); break;
-      case 'dead': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'dead' }); poop('dead', null, true); if (!G.over) { G.over = true; net.broadcast({ t: 'end', lost: 1, rows: rowsNow() }); } break;
-      default: tell = true; net.broadcast({ t: 'fx', k: 'rig', e: e[0] }); poop(e[0], null, true);
+      case 'dead': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'dead' }); poop('dead', null, true); diary('The Rig was lost'); if (!G.over) { G.over = true; net.broadcast({ t: 'end', lost: 1, rows: rowsNow() }); } break;
+      default: tell = true; net.broadcast({ t: 'fx', k: 'rig', e: e[0] }); poop(e[0], null, true); if (e[0] === 'scram') diary('The Rig overheated and shut itself down');
     }
-    if (R.cy !== from) { rigMoved(from); if (BUILD.crush(G.w, G.things)) sendThings(); if (!G.half && RIG.depthFrac(R) >= 0.5) { G.half = true; poop('half', null, true); } }
+    if (R.cy !== from) { rigMoved(from); if (BUILD.crush(G.w, G.things)) sendThings(); if (!G.half && RIG.depthFrac(R) >= 0.5) { G.half = true; poop('half', null, true); } if (!G.called && !TEST && RIG.depthFrac(R) >= CALL_AT) startCall(); }
     if (R.cy !== from || tell) sendRig();
   }
   // a miner's pack: [ore, ice, shards]
@@ -803,12 +848,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // (solo) a saved descent picked on the front page
     if (G.pending) { const S = G.pending; G.pending = null; seed = S.seed; m = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); G.saved = S; }
     const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
-    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod) };
+    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary) };
     if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
     const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last);
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots();
-    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 };
+    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 };
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
     if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); } }
     view.syncCells(w); syncRoster(); if (net.host) castAll(); G.barkAt = {}; G.barkT = -9; for (const b of G.barks) b.el.remove(); G.barks.length = 0;
@@ -827,7 +872,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   };
 
   // ---------- the descent: layer after layer, with a camp night between ----------
-  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod });
+  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary });
   const depthNow = () => G.run.depth + Math.round((G.rig.cy - G.rig.cy0) * 0.5);
   const camp = createCamp({ net, input, pix: view.spritePix, rowOf, say, quick: TEST, on: {
     vote: i => net.send({ t: 'vote', i }), cvote: i => net.send({ t: 'cvote', i }), ready: on => net.send({ t: 'ready', on: on ? 1 : 0 }), toast: i => net.send({ t: 'toast', i }),
@@ -838,7 +883,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // host: the count ran out. Whoever is not aboard stays behind; the layer is counted up; the crew sits down to eat
   function startCamp() {
     if (G.over || G.campS) return;
-    const R = G.rig, run = G.run, left = [];
+    if (G.call) endCall(); // a vote still open is settled as it stands
+    const R = G.rig, run = G.run, left = [], d0 = run.diary.length;
     net.broadcast({ t: 'fx', k: 'rig', e: 'drop' });
     for (const p of net.players.values()) {
       const q = posOf(p.id); if (!q || RIG.insideRig(R, q.x, q.y - 8)) continue;
@@ -848,18 +894,18 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const rows = [...net.players.values()].map(p => ({ name: p.name, s: G.stats[p.id] || newStats() }));
     for (const r of rows) { const T = G.tally[r.name] || (G.tally[r.name] = newStats()); for (const k in r.s) T[k] = (T[k] || 0) + r.s[k]; }
     G.stats = {}; for (const p of net.players.values()) G.stats[p.id] = newStats(); // counted: the next layer starts from nothing
+    if (left.length) diary(`${G.lever ? nameOf(G.lever) : 'Somebody'} pulled the lever with ${left.join(' and ')} still outside`);
     const depth = depthNow(), name = layerName(run.seed, run.layer, run.layers), meals = Object.keys(MEALS).sort(() => Math.random() - 0.5).slice(0, 3);
     G.carry = { seed: run.seed, layer: run.layer + 1, rig: RIG.carryRig(R) };
     const V = voteFor(run.seed, run.layer);
     G.campS = { layer: run.layer, layers: run.layers, name, next: layerName(run.seed, run.layer + 1, run.layers), depth, meals, votes: {}, ready: [], said: [], saved: false, crew: [],
       vote: { id: V.id, title: V.title, text: V.text, opts: V.opts.map(o => ({ name: o.name, does: o.does })) }, cv: {}, fore: foreman(), pulse: moodWord(run.mood),
-      lines: banter({ name, depth, rows, left, lever: G.lever ? nameOf(G.lever) : '', hull: R.hull, n: rows.length, mood: moodStep(run.mood), logs: run.logs.length, logN: LOG_N, vote: V }) };
+      lines: banter({ name, depth, rows, left, lever: G.lever ? nameOf(G.lever) : '', hull: R.hull, n: rows.length, mood: moodStep(run.mood), logs: run.logs.length, logN: LOG_N, vote: V, diary: run.diary.filter(e => e.l === run.layer).map(e => e.x) }) };
     campCrew(); keepSave(''); sendCamp();
   }
   // the descent as it stands at this camp night, kept in the host's browser (and as a file, if the host wants one)
-  function keepSave(buff, mood = G.run.mood, mod = {}) { const S = G.campS, c = G.carry; G.saved = makeSave({ seed: c.seed, layer: c.layer, layers: G.run.layers, depth: S.depth, buff, rig: c.rig, tally: G.tally, hits: 0, mood: +mood.toFixed(3), logs: G.run.logs, mod }); S.saved = writeSave(G.saved); }
-  // who breaks a tied vote: whoever plays Dutch, the foreman; with nobody in his boots, the host
-  const foreman = () => holderOf('dutch') || net.myId;
+  function keepSave(buff, mood = G.run.mood, mod = {}) { const S = G.campS, c = G.carry; G.saved = makeSave({ seed: c.seed, layer: c.layer, layers: G.run.layers, depth: S.depth, buff, rig: c.rig, tally: G.tally, hits: 0, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary }); S.saved = writeSave(G.saved); }
+
   function campMsg(from, m) {
     const S = G.campS; if (!S || !net.players.has(from)) return;
     if (m.t === 'vote') { const i = m.i | 0; if (i < 0 || i >= S.meals.length) return; S.votes[from] = i; }
@@ -875,18 +921,19 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // the crew's vote: most hands wins, the foreman's breaks a tie (and with no hands up at all, the first choice stands)
     let mood = G.run.mood, mod = {}; const V = S.vote && voteById(S.vote.id);
     if (V) {
-      const c = V.opts.map((_, i) => Object.entries(S.cv).filter(([id, v]) => v === i && net.players.has(id)).length), fore = foreman(), pick = c[0] === c[1] ? (S.cv[fore] === 1 ? 1 : 0) : c[1] > c[0] ? 1 : 0, o = V.opts[pick], rig = G.carry.rig;
+      const c = V.opts.map((_, i) => Object.entries(S.cv).filter(([id, v]) => v === i && net.players.has(id)).length), pick = tally(c, S.cv[foreman()], 0), o = V.opts[pick], rig = G.carry.rig;
+      diary(c[0] + c[1] ? `Vote at the camp table, ${V.title.toLowerCase()}: ${o.name} (${c[pick]} to ${c[1 - pick]})` : `${V.title}: nobody put a hand up at the camp table, so it was "${o.name}"`);
       for (const [k, d] of Object.entries(o.rig || {})) rig[k] = k === 'ore' ? Math.max(0, Math.round((rig[k] || 0) + d)) : +Math.max(k === 'hull' ? 0.05 : 0, Math.min(1, (rig[k] || 0) + d)).toFixed(3);
       mood = clampMood(mood + (o.mood || 0)); mod = cleanMod({ calm: o.calm, meaner: o.meaner, vote: V.id, pick });
     }
     keepSave(buff, mood, mod); G.campS = null;
-    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod });
+    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary });
   }
   // host: pick a saved descent up at its camp night. After losing the Rig it costs something: half the hopper, some fuel, some hull
   function resume(S, setback) {
     if (setback) { const rig = { ...S.rig }; rig.ore = Math.floor((rig.ore || 0) * 0.5); rig.fuel = Math.max(0.3, (rig.fuel || 0) * 0.8); rig.hull = Math.max(0.35, (rig.hull || 1) - 0.1); S = { ...S, rig }; writeSave(S); G.wentBack = true; }
     G.saved = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); net.started = true;
-    net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod });
+    net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod, diary: S.diary });
   }
   // the front page and the room: carry on with the descent this browser has saved, or load one from a file
   G.onLobby = () => {
@@ -984,7 +1031,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     else {
       G.aim = aimNow();
       linePull(dt);
-      const sat = camp.open || !!G.castOpen; if (sat) G.menuT = G.t + 0.3; // at the camp table or the roster: the buttons are the menu's
+      const sat = camp.open || !!G.castOpen || !!G.bookOpen; if (sat) G.menuT = G.t + 0.3; // at the camp table, the roster or the log book: the buttons are the menu's
+      if (G.callC && !sat) { if (input.pressed('aye')) castCall(0); else if (input.pressed('nay')) castCall(1); }
       if (G.castWant && !G.intro && !G.over && G.t > 1.5 && logEl.hidden && !G.bookOpen) { G.castWant = false; openCast(true); }
       let jump = input.pressed('jump') && G.t > G.menuT; if (G.hook && hookPre(dt, jump)) jump = false;
       const ev = stepBody(w, B, { mx: sat ? 0 : input.move.x, my: sat ? 0 : input.move.y, jump, jumpHeld: !sat && input.down('jump') }, dt);
@@ -1210,6 +1258,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     hud.bar('air', { label: 'Air', color: '#8fdcff' }).set(G.tank);
     paintAmmo();
     const crew = []; for (const P of G.players.values()) { const me = P.id === net.myId, s = me ? B : P.s; if (!s) continue; const room = RIG.roomAt(R, s.x, s.y - 13), dx = s.x - (rp.x + rp.w / 2), dy = s.y - (rp.y + rp.h / 2); crew.push({ name: P.name, who: G.cast[P.id] ? whoOf(P.id).name : '', color: P.color, x: s.x, y: s.y, me, dead: me ? !!G.dead : !!s.d, air: me ? G.tank : (s.o ?? 100) / 100, suit: me ? G.suit : (s.h ?? 100) / 100, where: room ? room.name : RIG.insideRig(R, s.x, s.y - 13) ? 'Aboard' : `Outside, ${Math.round(Math.hypot(dx, dy) / 32)} m ${Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right')}` }); }
+    if (G.callC) { const left = Math.max(0, Math.ceil(G.callC.left - (G.t - G.callC.at))); if (left !== G.callLeft) { G.callLeft = left; const i = callEl.querySelector('.kr-call-h i'); if (i) i.textContent = left + ' s'; callEl.classList.toggle('late', left <= 5); if (left <= 5 && left > 0) sfx('click', 0.3, 1.4); } }
+    if (net.host && G.call && (G.call.left -= dt) <= 0) endCall();
     // the story on the hub: the planet's pulse, how much of the truth is dug up, and the way to the nearest recorder nobody has played
     let sig = '', sd = 1e9, pingD = 1e9, here = 0; for (const L of G.spots) { if (G.run.logs.includes(L.id)) continue; here++; const dx = L.x - B.x, dy = L.y - B.y, d = Math.hypot(dx, dy); if (d < sd) { sd = d; pingD = scratched(L.id) ? 1e9 : d; sig = d < 28 ? 'right here' : `${Math.round(d / 8)} m${Math.abs(dy) > Math.abs(dx) * 0.4 ? (dy > 0 ? ' down' : ' up') : ''}${Math.abs(dx) > Math.abs(dy) * 0.4 ? (dx > 0 ? ' right' : ' left') : ''}`; } }
     if (pingD < 190 && !G.dead && !G.over && (G.pingT = (G.pingT || 0) + dt) > 0.5 + pingD / 80) { G.pingT = 0; sfx('ding', 0.05 + 0.14 * (1 - pingD / 190), 1.9); } // a recorder still calling: its ping comes quicker the closer you get
