@@ -20,6 +20,8 @@ import { createHub } from './kr/hub.js';
 import { CRITTER, initCritter, stepCritter, director, hear } from './kr/critters.js';
 import * as BUILD from './kr/build.js';
 import { TOOLS, DEFAULT_BELT, fullAmmo, createTools, CUT_REACH, HOOK_RANGE } from './kr/tools.js';
+import { MEALS, TOASTS, mealOf, layerName, createCamp, banter } from './kr/camp.js';
+import { makeSave, writeSave, readSave, clearSave, downloadSave, loadFile, describe } from './kr/save.js';
 
 export const ACTIONS = {
   jump: { keys: ['Space'], pad: 'A', touch: 'JUMP' },
@@ -44,13 +46,15 @@ const r1 = v => Math.round(v * 10) / 10;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const sq = n => n * RIG.SQ * CELL;
 const THR = ['OFF', 'SLOW', 'FULL'];
+const INTRO = /[?&]intro=1/.test(location.search); // tests skip the opening unless they ask for it
+const LAYERS = 2;      // layers in a descent, for now: the Crust, then the one with the heart in it
 // floors, px down from the hull's top: bridge, airlock, reactor and coolant, drill deck
 const F1 = sq(10), F2 = sq(19), F3 = sq(28), F4 = sq(37);
 
 export function createGame({ renderer, net, input, quality, hud, settings }) {
   const colors = CONFIG.colors;
   const view = createView(renderer, colors);
-  const G = { running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0 };
+  const G = { running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0, run: { seed: 0, layer: 0, layers: LAYERS, buff: '', depth: 0 }, tally: {}, carry: null, campS: null, pending: null };
   window.KR = G; // the console and the tests
   const hub = createHub({ say: t => clean(t, G.gore) }); G.hub = hub;
   G.checksum = () => checksum(G.w);
@@ -75,6 +79,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   G.home = () => { const s = bridgeSpot(3); G.goto(s.x, s.y); };
   G.rigSet = o => { Object.assign(G.rig, o); sendRig(); };
   G.todo = () => RIG.todo(G.rig).map(x => x.id);
+  G.campGo = () => campGo(); G.resume = (S, setback) => resume(S, setback); G.readSave = readSave; Object.defineProperty(G, 'camp', { get: () => camp });
   // the belt: which two tools, which is in my hands (0 the pickaxe), and firing one without the buttons
   G.setBelt = (a, b) => { G.belt = [a, b]; G.held = 0; G.hook = null; paintBelt(); };
   G.hold = n => { G.held = n; G.hook = null; paintBelt(); };
@@ -87,7 +92,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
   // ---------- page bits: name tags, speech bubble, death notice ----------
   const div = (cls, parent = document.body) => { const d = document.createElement('div'); d.className = cls; parent.appendChild(d); return d; };
-  const tags = div('kr-tags'), deadEl = div('kr-dead'); deadEl.hidden = true;
+  const tags = div('kr-tags'), deadEl = div('kr-dead'), dropEl = div('kr-drop'), capEl = div('kr-cap'), logEl = div('kr-log'); deadEl.hidden = true; dropEl.hidden = true; capEl.hidden = true; logEl.hidden = true;
+  // the flight recorder in the wreck: its last minute, a line at a time
+  const LOG = ['FLIGHT RECORDER · LUCKY STRIKE', '04:11:52  Orbit is stable. Survey says dead rock: no air, no life, nothing worth the fuel.', '04:12:03  Helm is not answering.', '04:12:07  Helm is NOT answering. We are going down.', '04:12:09  That is not a fault. Something has the stick.', '04:12:31  [end of recording]'];
+  function openLog() { G.logT = 0; G.logN = 0; logEl.innerHTML = ''; logEl.hidden = false; G.menuT = G.t + 0.3; if (!G.logSaid) { G.logSaid = true; net.send({ t: 'say', k: 'box' }); } }
+  function closeLog() { if (logEl.hidden) return; logEl.hidden = true; G.menuT = G.t + 0.3; }
+  logEl.addEventListener('click', closeLog);
   const say = text => clean(text, G.gore);
   const feed = html => hud.feed(html);
   // POOP talks to everyone (host). Chatter waits its turn; the lines that matter cut in
@@ -316,10 +326,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.t === 'tool') { if (!G.over) { tools.use(from, m); const q = posOf(from); if (q) noise(q.x, q.y - 13, LOUD[m.k] || 80); } return; }
     if (m.t === 'build') return hostBuild(from, m);
     if (m.t === 'pod') { const T = G.things.get(m.id); if (T && T.k === BUILD.B.pod && T.a > 0) { T.a = Math.max(0, T.a - 4); G.thingsDirty = true; } return; } // a suit filled up at an air pod
-    if (m.t === 'say') { if (m.k === 'line') poop('line', from); return; }
+    if (m.t === 'say') { if (m.k === 'line') poop('line', from); else if (m.k === 'box') poop('box', from, true); return; }
+    if (m.t === 'vote' || m.t === 'ready' || m.t === 'toast') return campMsg(from, m);
     if (m.t === 'line') { const P = G.players.get(from); if (P && Array.isArray(m.p) && m.p.length <= 64) { P.line = m.d >= 0 ? { d: m.d | 0, p: m.p } : null; net.broadcast({ t: 'line', id: from, d: m.d, p: m.p }, { self: false }); } return; }
     if (m.t === 'died') {
-      G.stats[from] && G.stats[from].deaths++; net.broadcast({ t: 'gore', id: from, x: m.x, y: m.y, why: m.why }); noise(m.x, m.y - 13, 200); poop(m.why in DEATHS ? m.why : 'fall', from, true);
+      if (m.why !== 'left') G.stats[from] && G.stats[from].deaths++; // (a miner the drop left behind was counted when it went)
+      net.broadcast({ t: 'gore', id: from, x: m.x, y: m.y, why: m.why }); noise(m.x, m.y - 13, 200); poop(m.why in DEATHS ? m.why : 'fall', from, true);
       // what they were carrying spills where they fell
       const p = G.packs.get(from); if (p && isFinite(m.x) && isFinite(m.y)) { ['ore', 'ice', 'shard'].forEach((k, s) => { for (let n = 0; n < p[s]; n++) spawnEnt(k, m.x + (Math.random() - 0.5) * 10, m.y - 12, (Math.random() - 0.5) * 160, -80 - Math.random() * 120); }); setPack(from, [0, 0, 0]); }
     }
@@ -342,16 +354,18 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'gore': gore(m); return;
       case 'beat': if (m.big) { G.shake = 1.2; } return;
       case 'end': endDig(m); return;
+      case 'camp': G.over = true; hub.toggle(false); openLocker(false); if (G.bmode >= 0) { G.bmode = -1; paintBuild(); } camp.show(m.c); return;
     }
   });
-  net.on('roster', () => G.running && syncRoster());
+  net.on('roster', () => { if (!G.running) return; syncRoster(); if (net.host && G.campS) { campCrew(); sendCamp(); } });
   net.on('join', id => {
     if (!G.running || !net.host || !net.started) return;
-    net.sendTo(id, { t: 'start', seed: G.w.seed });
+    net.sendTo(id, { ...startMsg(), late: 1 });
     // where the Rig is, then every grain changed since the cave was made, in pieces (one big message can be too big for a data channel)
     const all = pack(G.w, G.w.edited); for (let k = 0; k < all.length || k === 0; k += SYNC_N) net.sendTo(id, { t: 'sync', d: all.slice(k, k + SYNC_N), rig: k ? undefined : RIG.packRig(G.rig), things: k ? undefined : BUILD.packThings(G.things), team: G.team, stats: G.stats });
     for (const P of G.players.values()) if (P.id !== id) { const L = P.id === net.myId ? G.line : P.line; if (L) net.sendTo(id, { t: 'line', id: P.id, d: L.d, p: L.p }); }
     net.broadcast({ t: 'feed', html: `<b>${esc(nameOf(id))}</b> woke up on the bridge` });
+    if (G.campS) { campCrew(); net.sendTo(id, { t: 'camp', c: G.campS }); }
   });
   net.on('leave', id => { if (!G.running || !net.host) return; G.packs.delete(id); net.broadcast({ t: 'feed', html: `${esc(G.players.get(id) ? G.players.get(id).name : 'A miner')} left` }); });
 
@@ -386,6 +400,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (const e of ev) switch (e[0]) {
       case 'grind': RIG.deposit(R, RIG.grindRow(G.w, R, e[1])); break;
       case 'down': R.cy++; break;
+      case 'done': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'done' }); poop(R.last ? 'done' : 'floor', null, true); break;
+      case 'count': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'count', n: e[1] }); break;
+      case 'drop': tell = true; startCamp(); break;
       case 'dead': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'dead' }); poop('dead', null, true); if (!G.over) { G.over = true; net.broadcast({ t: 'end', lost: 1, rows: rowsNow() }); } break;
       default: tell = true; net.broadcast({ t: 'fx', k: 'rig', e: e[0] }); poop(e[0], null, true);
     }
@@ -393,6 +410,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (R.cy !== from || tell) sendRig();
   }
   // a miner's pack: [ore, ice, shards]
+  // dinner at the last camp night changes this layer a little
+  const packMax = () => PACK + (mealOf(G.run.buff).pack || 0), tankS = () => TANK * (mealOf(G.run.buff).air || 1);
   const packOf = id => { let p = G.packs.get(id); if (!p) { p = [0, 0, 0]; G.packs.set(id, p); } return p; };
   const setPack = (id, p) => { G.packs.set(id, p); net.sendTo(id, { t: 'pack', p }); };
   function hostUse(from, m) {
@@ -404,7 +423,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       ok = RIG.patch(R, b[0]); if (ok) { st && st.fixes++; poop('patch', from, true); }
     } else {
       if (!RIG.STATIONS[id]) return; const p = RIG.stationPx(R, id); if (!near(p.x, p.y, 50, 34)) return;
-      if (id === 'throttle') { ok = RIG.setThrottle(R, (R.thr + 1) % 3); if (ok) poop(['stop', 'go', 'full'][R.thr], from); }
+      if (id === 'throttle' && R.done && !R.last) { const k = RIG.dropLever(R); ok = k > 0; if (k === 1) { G.lever = from; poop('lever', from, true); } else if (k === 2) poop('abort', from, true); } // the drop lever
+      else if (id === 'throttle') { ok = RIG.setThrottle(R, (R.thr + 1) % 3); if (ok) poop(['stop', 'go', 'full'][R.thr], from); }
       else if (id === 'chute') { const p = packOf(from), n = p[0] + p[1] + p[2]; if (n) { ok = true; RIG.deposit(R, { ore: p[0], ice: p[1], shard: p[2] }); st && (st.ore += p[0] + p[2] * 3); poop(p[1] > p[0] ? 'ice' : 'haul', from); setPack(from, [0, 0, 0]); } }
       else if (id === 'breaker') { ok = RIG.resetBreaker(R); if (ok) { st && st.fixes++; poop('breaker', from, true); } }
       else if (id === 'reactor') { ok = RIG.stoke(R); if (ok && Math.random() < 0.25) poop('stoke', from); }
@@ -423,7 +443,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const back = Math.hypot(m.x - s.x, m.y - (s.y - 13)); if (back > REACH + 30 && !(m.test && from === net.myId)) return; // only what the pick can reach
     const ax = Math.cos(m.a), ay = Math.sin(m.a);
     // the bite is long across the swing (a miner's height when digging sideways) and reaches back to the miner
-    const r = bite(G.w, m.x, m.y, ax, ay, 7, 9 + 6 * Math.abs(ax), m.test ? m.p : 1, m.test ? 0 : Math.min(back, REACH));
+    const r = bite(G.w, m.x, m.y, ax, ay, 7, 9 + 6 * Math.abs(ax), m.test ? m.p : mealOf(G.run.buff).dig || 1, m.test ? 0 : Math.min(back, REACH));
     net.broadcast({ t: 'fx', k: 'bite', x: m.x, y: m.y, m: r.m, n: r.n, b: r.bounce ? 1 : 0, f: r.fell, by: from });
     // the swing itself: anything alive between the miner and the end of the pick's reach takes it
     if (!m.test) { hitCritters(from, s.x, s.y - 13, s.x + ax * (REACH + 6), s.y - 13 + ay * (REACH + 6), 7, 1, ax * 120, -90, 0.5, 'pick'); noise(s.x, s.y - 13, r.n || r.bounce ? 130 : 60); }
@@ -458,7 +478,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       for (const [id, bx, by] of bodies) {
         const d = Math.hypot(E.x - bx, E.y - (by - 12));
         // a chunk a miner touches goes in their pack, if there's room
-        if (E.k !== 'boulder' && d < 15 && E.age > 0.5) { const pk = packOf(id); if (pk[0] + pk[1] + pk[2] >= PACK) continue; G.ents.delete(E.id); pk[KIND[E.k].slot]++; setPack(id, pk); net.broadcast({ t: 'fx', k: 'pick', x: E.x, y: E.y, e: E.k, by: id }); if (Math.random() < 0.1) poop('ore'); break; }
+        if (E.k !== 'boulder' && d < 15 && E.age > 0.5) { const pk = packOf(id); if (pk[0] + pk[1] + pk[2] >= packMax()) continue; G.ents.delete(E.id); pk[KIND[E.k].slot]++; setPack(id, pk); net.broadcast({ t: 'fx', k: 'pick', x: E.x, y: E.y, e: E.k, by: id }); if (Math.random() < 0.1) poop('ore'); break; }
         // a boulder rolling over a miner hurts
         if (E.k === 'boulder' && d < 14 && Math.hypot(E.vx, E.vy) > 160 && (E.hurtT || 0) < G.t) { E.hurtT = G.t + 0.6; net.sendTo(id, { t: 'hurt', a: 0.4, why: 'boulder' }); }
       }
@@ -476,10 +496,11 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const e = []; for (const E of G.ents.values()) e.push(CRITTER[E.k] ? [E.id, E.k, r1(E.x), r1(E.y), critBits(E)] : E.k === 'charge' ? [E.id, E.k, r1(E.x), r1(E.y), Math.ceil(E.fuse * 10)] : [E.id, E.k, r1(E.x), r1(E.y)]);
     net.broadcast({ t: 'snap', p, e }, { fast: true, self: false });
   }
-  const rowsNow = () => [...net.players.values()].map(p => { const s = G.stats[p.id] || newStats(); return { id: p.id, name: p.name, color: p.color, score: s.ore * 3 + Math.round(s.dug / 16) + s.kicks + s.fixes * 4 + s.kills * 3 + (s.built || 0) * 2, stats: { Hauled: s.ore, Dug: Math.round(s.dug / 16), Fixes: s.fixes, Built: s.built || 0, Kills: s.kills, Kicks: s.kicks, Deaths: s.deaths } }; });
+  const total = p => { const s = { ...(G.stats[p.id] || newStats()) }, T = G.tally[p.name]; if (T) for (const k in s) s[k] += T[k] || 0; return s; }; // with the layers above
+  const rowsNow = () => [...net.players.values()].map(p => { const s = total(p); return { id: p.id, name: p.name, color: p.color, score: s.ore * 3 + Math.round(s.dug / 16) + s.kicks + s.fixes * 4 + s.kills * 3 + (s.built || 0) * 2, stats: { Hauled: s.ore, Dug: Math.round(s.dug / 16), Fixes: s.fixes, Built: s.built || 0, Kills: s.kills, Kicks: s.kicks, Deaths: s.deaths } }; });
 
   // ---------- effects ----------
-  const tileColor = m => ({ [M.DIRT]: [0.5, 0.3, 0.2], [M.SOIL]: [0.5, 0.3, 0.2], [M.ROCK]: [0.38, 0.35, 0.42], [M.GRAVEL]: [0.4, 0.37, 0.44], [M.SAND]: [0.75, 0.6, 0.38], [M.ORE]: [0.85, 0.6, 0.25], [M.CRYST]: [0.4, 0.85, 1], [M.ICE]: [0.75, 0.9, 1], [M.METAL]: [0.6, 0.62, 0.68], [M.HEART]: [0.7, 0.1, 0.15], [M.BED]: [0.2, 0.2, 0.25] }[m] || [0.5, 0.5, 0.5]);
+  const tileColor = m => ({ [M.DIRT]: [0.5, 0.3, 0.2], [M.SOIL]: [0.5, 0.3, 0.2], [M.ROCK]: [0.38, 0.35, 0.42], [M.GRAVEL]: [0.4, 0.37, 0.44], [M.SAND]: [0.75, 0.6, 0.38], [M.ORE]: [0.85, 0.6, 0.25], [M.CRYST]: [0.4, 0.85, 1], [M.ICE]: [0.75, 0.9, 1], [M.METAL]: [0.6, 0.62, 0.68], [M.HEART]: [0.7, 0.1, 0.15], [M.BED]: [0.2, 0.2, 0.25], [M.SCRAP]: [0.55, 0.5, 0.45], [M.BRACE]: [0.6, 0.62, 0.68] }[m] || [0.5, 0.5, 0.5]);
   function part(x, y, vx, vy, c, o = {}) { if (G.parts.length > 900) G.parts.shift(); G.parts.push({ x, y, vx, vy, c, t: o.t ?? 0.6 + Math.random() * 0.5, s: o.s || 1, gl: !!o.gl, stick: !!o.stick, g: o.g ?? 500 }); }
   function debris(x, y, m, n = 6, spread = 6) { const c = tileColor(m); for (let k = 0; k < n; k++) part(x + (Math.random() - 0.5) * spread * 2, y + (Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * 140, -Math.random() * 140, c.map(v => v * (0.7 + Math.random() * 0.5)), { s: Math.random() < 0.4 ? 2 : 1 }); }
   function sparks(x, y, n, c = [1, 0.85, 0.5]) { for (let k = 0; k < n; k++) part(x, y, (Math.random() - 0.5) * 220, -Math.random() * 170, c, { t: 0.25 + Math.random() * 0.25, gl: true, g: 300 }); }
@@ -546,6 +567,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       else if (m.e === 'dark') playAt('field', cx, p.y + F3, 1, 0.35);
       else if (m.e === 'scram') { playAt('boom', cx, p.y + F3, 0.8, 1.6); steam(p.x + 132, p.y + F3 - 30, 40); if (inside) G.shake = Math.max(G.shake, 1); }
       else if (m.e === 'done') { play('boom', 0.9, 0.8); G.shake = Math.max(G.shake, 1.4); }
+      else if (m.e === 'count') { sfx('click', 0.5); if (m.n <= 5) { playAt('metalH', cx, p.y + p.h, 0.5, 0.7 + (5 - m.n) * 0.08); if (inside) G.shake = Math.max(G.shake, 0.25); } }
+      else if (m.e === 'drop') { play('boom', 1, 0.5); G.shake = 2; }
       else if (m.e === 'dead') { play('boom', 1, 0.6); G.shake = 2; for (let k = 0; k < 80; k++) part(p.x + Math.random() * p.w, p.y + Math.random() * p.h, (Math.random() - 0.5) * 300, -Math.random() * 300, [1, 0.6 + Math.random() * 0.3, 0.2], { gl: true, t: 1 + Math.random() }); }
     }
   }
@@ -559,7 +582,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
   // ---------- my suit: hurt, die, come back on the bridge ----------
   function hurt(a, why) {
-    if (G.dead || G.over) return; G.suit -= a; G.shake = Math.max(G.shake, 0.6); input.rumble(0.8, 0.5, 200); play('punch', 0.6, 0.9);
+    if (G.dead || G.over) return; G.suit -= a * (why === 'left' ? 1 : mealOf(G.run.buff).armor || 1); G.shake = Math.max(G.shake, 0.6); input.rumble(0.8, 0.5, 200); play('punch', 0.6, 0.9);
     if (G.suit <= 0) die(why);
   }
   function die(why) {
@@ -600,25 +623,99 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (G.snagT > 0.8 || L.p.length > 48) return unclip();
     if (changed) sendLine();
   }
-  function unclip() { if (!G.line) return; G.line = null; G.snagT = 0; sendLine(); play('pop', 0.6, 0.6); feed('<span class="poop">Air line off.</span> Your suit has about ' + Math.round(G.tank * TANK) + ' s of air'); if (!G.lineSaid) { G.lineSaid = true; net.send({ t: 'say', k: 'line' }); } }
+  function unclip() { if (!G.line) return; G.line = null; G.snagT = 0; sendLine(); play('pop', 0.6, 0.6); feed('<span class="poop">Air line off.</span> Your suit has about ' + Math.round(G.tank * tankS()) + ' s of air'); if (!G.lineSaid) { G.lineSaid = true; net.send({ t: 'say', k: 'line' }); } }
 
   // ---------- start: everyone builds the same world from the seed ----------
-  G.start = ({ seed }) => {
-    showResults.close && showResults.close(); document.querySelectorAll('.kr-say').forEach(e => e.remove());
-    const w = G.w = createWorld(seed), rs = w.rigStart; G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy);
+  G.start = ({ seed, msg }) => {
+    showResults.close && showResults.close(); document.querySelectorAll('.kr-say').forEach(e => e.remove()); camp.close();
+    let m = msg || {};
+    // (solo) a saved descent picked on the front page
+    if (G.pending) { const S = G.pending; G.pending = null; seed = S.seed; m = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); G.saved = S; }
+    const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
+    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)) };
+    if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } G.campS = null; G.lever = null;
+    const w = G.w = createWorld(seed, { layer, last: layer === layers - 1 }), rs = w.rigStart; G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last);
+    if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL;
     G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 };
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
-    if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); if (!TEST) seedCrawlers(); }
+    if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); if (!TEST) seedCrawlers(); }
     view.syncCells(w); syncRoster();
     const seat = Math.max(0, [...net.players.keys()].indexOf(net.myId)), s = bridgeSpot(seat);
     G.me = createBody(s.x, s.y); G.suit = 1; G.tank = 1; G.dead = 0; G.lamp = true; G.aim = 0; G.pack = [0, 0, 0]; G.line = null; G.poopT = -9; G.held = 0; G.ammo = fullAmmo(); G.heat = 0; G.hot = false; G.batt = 1; G.hook = null; G.rope = null; G.toolT = 0; G.flash.length = 0; G.things = new Map(); G.thingId = 1; G.bmode = -1; G.ghost = null; G.thingsDirty = false;
     view.cam.x = G.me.x - view.vw / 2; view.cam.y = G.me.y - view.vh / 2;
     G.running = true; document.body.classList.add('nk-ingame'); input.wantLock = false; input.showTouch(true); hub.show(true); hub.toggle(false); deadEl.hidden = true; G.lockerOpen = true; openLocker(false); beltEl.hidden = false; paintBelt(); paintBuild();
-    if (net.host) { setTimeout(() => G.running && G.w === w && poop('start', null, true), 1200); setTimeout(() => G.running && G.w === w && !G.over && poop('locker', null, true), 16000); }
+    if (net.host) { const hello = !layer ? 'start' : G.wentBack ? 'back' : 'arrive'; G.wentBack = false; setTimeout(() => G.running && G.w === w && poop(hello, null, true), 1200); if (!layer) setTimeout(() => G.running && G.w === w && !G.over && poop('locker', null, true), 16000); }
+    closeLog(); G.intro = !layer && w.site && !m.late && (!TEST || INTRO) ? { t: 0, skip: 0 } : null; if (G.intro) { view.cam.x = w.site.cx - view.vw / 2; view.cam.y = w.site.cy - view.vh / 2 - 20; } capEl.hidden = true;
+    if (layer) feed(`<b>${esc(layerName(layer, layers))}</b> · layer ${layer + 1} of ${layers}${G.run.buff ? ' · ' + esc(mealOf(G.run.buff).name) + ': ' + esc(mealOf(G.run.buff).does.toLowerCase()) : ''}`);
     startMusic();
   };
-  G.stop = () => { G.running = false; document.body.classList.remove('nk-ingame'); input.showTouch(false); hub.show(false); beltEl.hidden = true; buildEl.hidden = true; lockerEl.hidden = true; G.lockerOpen = false; tags.innerHTML = ''; if (music) music.pause(); };
+
+  // ---------- the descent: layer after layer, with a camp night between ----------
+  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth });
+  const depthNow = () => G.run.depth + Math.round((G.rig.cy - G.rig.cy0) * 0.5);
+  const camp = createCamp({ net, input, pix: view.spritePix, rowOf, say, quick: TEST, on: {
+    vote: i => net.send({ t: 'vote', i }), ready: on => net.send({ t: 'ready', on: on ? 1 : 0 }), toast: i => net.send({ t: 'toast', i }),
+    go: () => campGo(), keep: () => { if (G.saved) downloadSave(G.saved); },
+  } });
+  const campCrew = () => { const S = G.campS; S.crew = [...net.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color })); S.ready = S.ready.filter(id => net.players.has(id)); };
+  const sendCamp = () => net.broadcast({ t: 'camp', c: G.campS });
+  // host: the count ran out. Whoever is not aboard stays behind; the layer is counted up; the crew sits down to eat
+  function startCamp() {
+    if (G.over || G.campS) return;
+    const R = G.rig, run = G.run, left = [];
+    net.broadcast({ t: 'fx', k: 'rig', e: 'drop' });
+    for (const p of net.players.values()) {
+      const q = posOf(p.id); if (!q || RIG.insideRig(R, q.x, q.y - 8)) continue;
+      left.push(p.name); const st = G.stats[p.id]; st && st.deaths++; if (p.id === net.myId) hurt(9, 'left'); else net.sendTo(p.id, { t: 'hurt', a: 9, why: 'left' });
+    }
+    G.over = true;
+    const rows = [...net.players.values()].map(p => ({ name: p.name, s: G.stats[p.id] || newStats() }));
+    for (const r of rows) { const T = G.tally[r.name] || (G.tally[r.name] = newStats()); for (const k in r.s) T[k] = (T[k] || 0) + r.s[k]; }
+    G.stats = {}; for (const p of net.players.values()) G.stats[p.id] = newStats(); // counted: the next layer starts from nothing
+    const depth = depthNow(), name = layerName(run.layer, run.layers), meals = Object.keys(MEALS).sort(() => Math.random() - 0.5).slice(0, 3);
+    G.carry = { seed: run.seed, layer: run.layer + 1, rig: RIG.carryRig(R) };
+    G.campS = { layer: run.layer, layers: run.layers, name, next: layerName(run.layer + 1, run.layers), depth, meals, votes: {}, ready: [], said: [], saved: false, crew: [],
+      lines: banter({ name, depth, rows, left, lever: G.lever ? nameOf(G.lever) : '', hull: R.hull, n: rows.length }) };
+    campCrew(); keepSave(''); sendCamp();
+  }
+  // the descent as it stands at this camp night, kept in the host's browser (and as a file, if the host wants one)
+  function keepSave(buff) { const S = G.campS, c = G.carry; G.saved = makeSave({ seed: c.seed, layer: c.layer, layers: G.run.layers, depth: S.depth, buff, rig: c.rig, tally: G.tally, hits: 0 }); S.saved = writeSave(G.saved); }
+  function campMsg(from, m) {
+    const S = G.campS; if (!S || !net.players.has(from)) return;
+    if (m.t === 'vote') { const i = m.i | 0; if (i < 0 || i >= S.meals.length) return; S.votes[from] = i; }
+    else if (m.t === 'ready') { const k = S.ready.indexOf(from); if (m.on && k < 0) S.ready.push(from); else if (!m.on && k >= 0) S.ready.splice(k, 1); }
+    else if (m.t === 'toast') { const i = m.i | 0; if (i < 0 || i >= TOASTS.length || S.said.filter(q => q.id === from).length >= 2) return; S.said.push({ id: from, i }); }
+    sendCamp();
+  }
+  // host: dinner is whatever got the most votes (the first on the list breaks a tie), and the Rig drops into the next layer
+  function campGo() {
+    const S = G.campS; if (!S || !net.host) return;
+    const n = S.meals.map((_, i) => Object.entries(S.votes).filter(([id, v]) => v === i && net.players.has(id)).length), buff = S.meals[n.indexOf(Math.max(...n))];
+    keepSave(buff); G.campS = null;
+    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth });
+  }
+  // host: pick a saved descent up at its camp night. After losing the Rig it costs something: half the hopper, some fuel, some hull
+  function resume(S, setback) {
+    if (setback) { const rig = { ...S.rig }; rig.ore = Math.floor((rig.ore || 0) * 0.5); rig.fuel = Math.max(0.3, (rig.fuel || 0) * 0.8); rig.hull = Math.max(0.35, (rig.hull || 1) - 0.1); S = { ...S, rig }; writeSave(S); G.wentBack = true; }
+    G.saved = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); net.started = true;
+    net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth });
+  }
+  // the front page and the room: carry on with the descent this browser has saved, or load one from a file
+  G.onLobby = () => {
+    const start = document.getElementById('nk-start'), solo = document.getElementById('nk-solo'); if (!start || !solo) return;
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
+    const cont = mk('button', 'kr-continue'), csolo = mk('button', 'kr-continue'), load = mk('button', 'kr-loadsave', 'Load a save file'), file = mk('input', ''), row = mk('div', 'nk-row kr-saves');
+    file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true; cont.id = 'kr-continue'; csolo.id = 'kr-continue-solo';
+    start.parentNode.after(cont); row.append(csolo, load, file); solo.closest('.nk-row').after(row);
+    const paint = () => { const S = readSave(), what = S ? `<small>${esc(describe(S))}</small>` : ''; cont.hidden = !S || !net.host; csolo.hidden = !S; cont.innerHTML = 'Continue the descent' + what; csolo.innerHTML = 'Continue solo' + what; };
+    cont.onclick = () => { const S = readSave(); if (S && net.host) resume(S); };
+    csolo.onclick = () => { const S = readSave(); if (!S) return; G.pending = S; solo.click(); };
+    load.onclick = () => file.click();
+    file.onchange = async () => { const S = await loadFile(file.files[0]); file.value = ''; if (S) writeSave(S); load.textContent = S ? 'Save loaded' : 'That is not a Kick Rocks save'; paint(); setTimeout(() => { load.textContent = 'Load a save file'; }, 2500); };
+    paint(); net.on('roster', paint); G.paintSaves = paint;
+  };
+  G.stop = () => { camp.close(); closeLog(); capEl.hidden = true; G.intro = null; dropEl.hidden = true; G.paintSaves && G.paintSaves(); G.running = false; document.body.classList.remove('nk-ingame'); input.showTouch(false); hub.show(false); beltEl.hidden = true; buildEl.hidden = true; lockerEl.hidden = true; G.lockerOpen = false; tags.innerHTML = ''; if (music) music.pause(); };
 
   async function endDig(m) {
     if (G.ended === G.w.seed) return; G.ended = G.w.seed; G.over = true; hub.toggle(false);
@@ -630,9 +727,14 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     await new Promise(r => setTimeout(r, 2600));
     input.unlockPointer();
-    const R = G.rig, depth = Math.round((R.cy - R.cy0) * 0.5);
-    const pick = await showResults({ title: m.lost ? 'The Rig is scrap.' : 'Kick rocks, bubba.', subtitle: m.lost ? `The hull gave out ${depth} m down · ${R.hauled} ore through the hopper` : `The heart cracked · ${depth} m drilled · ${R.hauled} ore through the hopper`, rows: m.rows, input, canReplay: net.host, you: net.myId, mvpLabel: 'Miner of the dig' });
-    if (pick === 'again' && net.host) net.broadcast({ t: 'start', seed: Math.floor(Math.random() * 1e9) });
+    const R = G.rig, depth = depthNow();
+    // the heart is cracked: that descent is over, and so is its save. A Rig lost below the first layer goes back to its last camp night
+    if (net.host && !m.lost) { clearSave(); G.saved = null; }
+    const sv = net.host && m.lost && G.run.layer > 0 ? (G.saved && G.saved.seed === G.run.seed && G.saved.layer === G.run.layer ? G.saved : readSave()) : null, back = sv && sv.seed === G.run.seed && sv.layer === G.run.layer ? sv : null;
+    const shown = showResults({ title: m.lost ? 'The Rig is scrap.' : 'Kick rocks, bubba.', subtitle: m.lost ? `The hull gave out ${depth} m down · ${R.hauled} ore through the hopper` : `The heart cracked · ${depth} m drilled · ${R.hauled} ore through the hopper`, rows: m.rows, input, canReplay: net.host, you: net.myId, mvpLabel: G.run.layers > 1 ? 'Miner of the descent' : 'Miner of the dig' });
+    if (back) { const b = document.querySelector('#nk-results [data-v="again"]'); if (b) b.textContent = 'Back to the last camp night'; }
+    const pick = await shown;
+    if (pick === 'again' && net.host) { if (back) resume(back, true); else net.broadcast({ t: 'start', seed: Math.floor(Math.random() * 1e9) }); }
     else if (pick === 'leave') { net.leave(); location.href = location.pathname; }
   }
 
@@ -659,10 +761,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (const id in RIG.STATIONS) { const s = RIG.stationPx(R, id), dx = Math.abs(B.x - s.x); if (dx < s.w / 2 + 8 && Math.abs(B.y - s.y) < 14 && dx < bd) { bd = dx; best = { id, x: s.x, y: s.y }; } }
     return best;
   }
+  const nearBox = () => { const s = G.w.site, B = G.me; return !!(s && s.box && !G.over && Math.abs(B.x - s.box.x) < 16 && Math.abs(B.y - s.box.y) < 20); };
   function promptFor(T) {
     const R = G.rig, n = G.pack[0] + G.pack[1] + G.pack[2];
     switch (T.id) {
-      case 'throttle': return ['use', `Throttle is ${THR[R.thr]}: set it to ${THR[(R.thr + 1) % 3]}`];
+      case 'throttle': if (R.done && !R.last) return ['use', R.drop > 0 ? `Call off the drop (${Math.ceil(R.drop)} s)` : 'Pull the drop lever: down to the next layer'];
+        return ['use', `Throttle is ${THR[R.thr]}: set it to ${THR[(R.thr + 1) % 3]}`];
       case 'screen': return ['use', hub.open ? 'Close the hub' : 'Open the hub'];
       case 'locker': return ['use', G.lockerOpen ? 'Close the locker' : 'Tool locker: change your belt and restock'];
       case 'chute': return ['use', n ? `Empty your pack down the chute (${n})` : 'Ore chute: your pack is empty'];
@@ -689,8 +793,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     else {
       G.aim = aimNow();
       linePull(dt);
+      const sat = camp.open; if (sat) G.menuT = G.t + 0.3; // at the camp table: the buttons are the menu's
       let jump = input.pressed('jump') && G.t > G.menuT; if (G.hook && hookPre(dt, jump)) jump = false;
-      const ev = stepBody(w, B, { mx: input.move.x, my: input.move.y, jump, jumpHeld: input.down('jump') }, dt);
+      const ev = stepBody(w, B, { mx: sat ? 0 : input.move.x, my: sat ? 0 : input.move.y, jump, jumpHeld: !sat && input.down('jump') }, dt);
       if (G.hook) hookPost();
       lineStep(dt);
       // pinned under rubble: the first load hurts, then the suit gives a little at a time until someone digs
@@ -702,14 +807,14 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (!rigAir) for (const T of G.things.values()) if (T.k === BUILD.B.pod && T.a > 0 && Math.abs(T.x - B.x) < BUILD.POD_R && Math.abs(T.y - B.y) < BUILD.POD_R) { pod = T; break; }
       if (pod && G.tank < 0.995) { if ((G.podT = (G.podT || 0) + dt) > 0.5) { G.podT = 0; net.send({ t: 'pod', id: pod.id }); } }
       const fed = rigAir || !!pod;
-      G.tank = fed ? Math.min(1, G.tank + dt * 0.3) : Math.max(0, G.tank - dt * (B.under ? 5.5 : 1) / TANK);
+      G.tank = fed ? Math.min(1, G.tank + dt * 0.3) : Math.max(0, G.tank - dt * (B.under ? 5.5 : 1) / tankS());
       if (G.tank <= 0 && !G.dead) { G.suit -= dt * 0.2; if (G.suit <= 0) die(B.under ? 'drown' : 'air'); }
       if (!G.dead && !G.pinned && G.tank > 0) G.suit = Math.min(1, G.suit + dt * (aboard ? 0.1 : 0.006));
       if (B.y > HPX || B.x < 0 || B.x > WPX) respawn();
       // walk sound and frames
       if (B.ground && Math.abs(B.vx) > 20) { G.walkT += Math.abs(B.vx) * dt; if (G.walkT > 26) { G.walkT = 0; play('step', 0.22, aboard ? 1.3 : 1); } }
-      if (input.pressed('lamp')) { G.lamp = !G.lamp; sfx('click', 0.4); }
-      if (input.pressed('hub')) { hub.toggle(); sfx('click', 0.4); }
+      if (input.pressed('lamp') && !sat) { G.lamp = !G.lamp; sfx('click', 0.4); }
+      if (input.pressed('hub') && !sat) { hub.toggle(); sfx('click', 0.4); }
       // the belt: swap what's in my hands, then use it
       if (input.pressed('build') && !G.over) { G.bmode = G.bmode + 1 >= BUILD.BUILDS.length ? -1 : G.bmode + 1; G.hook = null; G.toolT = Math.max(G.toolT, 0.15); sfx('click', 0.4); paintBuild(); }
       if (input.pressed('swap') && !G.over) { if (G.bmode >= 0) G.bmode = -1; else G.held = (G.held + 1) % 3; G.hook = null; G.toolT = Math.max(G.toolT, 0.15); sfx('click', 0.4); paintBelt(); paintBuild(); }
@@ -721,7 +826,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       const T = G.near = G.over ? null : nearThing();
       if (T && T.hold) { if (input.down('use')) { G.holdT += dt; if (G.holdT >= (heldId() === 'cutter' ? 0.5 : 1.2)) { G.holdT = 0; net.send({ t: 'use', s: T.id }); } } else G.holdT = 0; }
       else if (T && T.id === 'reactor' && input.down('use') && !input.pressed('use')) { G.holdT += dt; if (G.holdT > 0.22) { G.holdT = 0; if (R.ore > 0 && R.fuel < 0.98) net.send({ t: 'use', s: 'reactor' }); } }
-      else { G.holdT = 0; if (input.pressed('use') && G.t > G.menuT) { if (!T) { if (G.line && G.taut > 2) unclip(); } else if (T.id === 'screen') { hub.toggle(); sfx('click', 0.4); } else if (T.id === 'locker') openLocker(!G.lockerOpen); else net.send({ t: 'use', s: T.id }); } }
+      else { G.holdT = 0; if (input.pressed('use') && G.t > G.menuT) { if (!logEl.hidden) closeLog(); else if (!T && nearBox()) openLog(); else if (!T) { if (G.line && G.taut > 2) unclip(); } else if (T.id === 'screen') { hub.toggle(); sfx('click', 0.4); } else if (T.id === 'locker') openLocker(!G.lockerOpen); else net.send({ t: 'use', s: T.id }); } }
       if (G.lockerOpen && (!T || T.id !== 'locker')) openLocker(false);
       G.anim = G.kickT > 0.1 ? 4 : B.cling || B.climb ? 5 : !B.ground && !B.swim ? 3 : Math.abs(B.vx) > 12 ? ((Math.floor(G.t * 7) & 1) ? 1 : 2) : 0;
     }
@@ -762,7 +867,18 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // ---- camera ----
     const fx0 = B.x, fy0 = B.y - 20 + B.lift;
     const look = input.device === 'kbm' && mouse.seen ? (() => { const p = view.toWorld(mouse.x, mouse.y); return [(p.x - B.x) * 0.18, (p.y - B.y) * 0.18]; })() : [Math.cos(G.aim) * 24, Math.sin(G.aim) * 16];
-    const tx = fx0 + look[0] - view.vw / 2, ty = fy0 + look[1] - view.vh / 2, k = 1 - Math.exp(-dt * 8);
+    let tx = fx0 + look[0] - view.vw / 2, ty = fy0 + look[1] - view.vh / 2, k = 1 - Math.exp(-dt * 8);
+    // the opening: a look at the wreck, three lines, then the camera comes home to the bridge. Any button cuts it short
+    if (G.intro) {
+      const I = G.intro, S = w.site; I.t += dt;
+      if (!I.skip && I.t > 0.6 && (Math.hypot(input.move.x, input.move.y) > 0.5 || ['jump', 'dig', 'use', 'kick'].some(a => input.pressed(a)))) I.skip = I.t;
+      const home = I.skip ? Math.min(1, (I.t - I.skip) / 0.8) : Math.max(0, Math.min(1, (I.t - 7.5) / 3.5)), e = home * home * (3 - 2 * home);
+      const wx = S.cx - view.vw / 2 + Math.min(I.t, 8) * 5 * -S.side, wy = S.cy - view.vh / 2 - 20;
+      tx = wx + (tx - wx) * e; ty = wy + (ty - wy) * e; k = 1;
+      const n = I.skip ? -1 : I.t < 0.8 ? -1 : I.t < 3.6 ? 0 : I.t < 6.4 ? 1 : I.t < 9.6 ? 2 : -1;
+      if (n !== I.n) { I.n = n; capEl.hidden = n < 0; if (n >= 0) { capEl.textContent = say(['The Lucky Strike came down at 04:12.', 'The survey said the planet was dead.', 'This rock owes us a ship.'][n]); capEl.style.animation = 'none'; void capEl.offsetWidth; capEl.style.animation = ''; } }
+      if (home >= 1) { G.intro = null; capEl.hidden = true; }
+    }
     view.cam.x += (tx - view.cam.x) * k; view.cam.y += (ty - view.cam.y) * k;
     view.cam.x = Math.max(0, Math.min(WPX - view.vw, view.cam.x)); view.cam.y = Math.max(-40, Math.min(HPX - view.vh, view.cam.y));
     const camX = view.cam.x, camY = view.cam.y;
@@ -806,6 +922,18 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // ---- sprites: the Rig's fittings, loose things, air lines, miners, particles ----
     if (rigSeen) drawRig(rp, on, turning, blink, flick);
     for (const T of G.things.values()) drawThing(T, null);
+    // the crash site: the recorder's light blinks, and what is left of the fires
+    if (w.site) {
+      const S = w.site, blinkB = (G.t * 1.4) % 1 < 0.25;
+      if (S.box) { view.sprite(S.box.x - 6, S.box.y - 9, SP.box[blinkB ? 1 : 0]); if (blinkB) view.light(S.box.x + 3, S.box.y - 5, 2.5, [1, 0.25, 0.2], 0.7); }
+      for (const [k, L] of (S.lamps || []).entries()) view.light(L.x, L.y, 7, [1, 0.42, 0.22], Math.sin(G.t * 23 + k * 2) > 0.92 || Math.sin(G.t * 1.7 + k) > 0.985 ? 0.1 : 0.5); // emergency lights, on their last legs
+      for (const F of S.fires) {
+        if (Math.abs(F.x - B.x) > 420) continue;
+        const fl = 0.75 + Math.sin(G.t * 11 + F.x) * 0.12 + Math.random() * 0.14; view.light(F.x, F.y - 4, 8, [1, 0.55, 0.2], fl);
+        if (Math.random() < dt * 22) part(F.x + (Math.random() - 0.5) * 8, F.y, (Math.random() - 0.5) * 14, -22 - Math.random() * 26, Math.random() < 0.5 ? [1, 0.62, 0.18] : [1, 0.85, 0.4], { t: 0.3 + Math.random() * 0.35, g: -40, gl: true, s: Math.random() < 0.35 ? 2 : 1 });
+        if (Math.random() < dt * 7) part(F.x + (Math.random() - 0.5) * 6, F.y - 10, (Math.random() - 0.5) * 10 + 6, -16 - Math.random() * 14, [0.24, 0.22, 0.22], { t: 1.6 + Math.random() * 1.6, g: -14, s: 2 });
+      }
+    }
     if (G.ghost && G.bmode >= 0 && !G.dead) { const k = 0.75 + 0.25 * Math.sin(G.t * 12), good = G.ghost.ok && BUILD.canPay(G.pack, BUILD.BUILDS[G.ghost.k].cost); drawThing(G.ghost, good ? [0.45 * k, 1 * k, 0.55 * k] : [1 * k, 0.35 * k, 0.3 * k]); }
     for (const E of G.ents.values()) {
       const K = KIND[E.k];
@@ -857,10 +985,16 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     hud.bar('air', { label: 'Air', color: '#8fdcff' }).set(G.tank);
     paintAmmo();
     const crew = []; for (const P of G.players.values()) { const me = P.id === net.myId, s = me ? B : P.s; if (!s) continue; const room = RIG.roomAt(R, s.x, s.y - 13), dx = s.x - (rp.x + rp.w / 2), dy = s.y - (rp.y + rp.h / 2); crew.push({ name: P.name, color: P.color, x: s.x, y: s.y, me, dead: me ? !!G.dead : !!s.d, air: me ? G.tank : (s.o ?? 100) / 100, suit: me ? G.suit : (s.h ?? 100) / 100, where: room ? room.name : RIG.insideRig(R, s.x, s.y - 13) ? 'Aboard' : `Outside, ${Math.round(Math.hypot(dx, dy) / 32)} m ${Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right')}` }); }
-    hub.update(R, { t: G.t, pack: G.pack[0] + G.pack[1] + G.pack[2], packMax: PACK, crew }, dt);
+    hub.update(R, { t: G.t, pack: G.pack[0] + G.pack[1] + G.pack[2], packMax: packMax(), crew, depth0: G.run.depth, layer: G.run.layers > 1 ? `L${G.run.layer + 1}/${G.run.layers} · ` : '' }, dt);
+    if (!logEl.hidden) { G.logT += dt; const n = Math.min(LOG.length, 1 + Math.floor(G.logT / 1.5)); if (n !== G.logN) { for (let i = G.logN; i < n; i++) { const e = document.createElement('p'); if (!i) e.className = 'h'; e.textContent = LOG[i]; logEl.appendChild(e); } if (n >= LOG.length) { const e = document.createElement('small'); e.textContent = 'Use to close'; logEl.appendChild(e); } G.logN = n; if (n > 1) sfx('click', 0.25); } if (!nearBox()) closeLog(); }
+    // the drop is counting: everyone gets told, and told again if they are not aboard
+    if (R.drop > 0 && !G.over) { const out = !aboard && !G.dead, n = Math.ceil(R.drop), key = n + (out ? 'o' : 'i'); if (dropEl._k !== key) { dropEl._k = key; dropEl.className = 'kr-drop' + (out ? ' out' : ''); dropEl.innerHTML = `DROP IN ${n}<small>${out ? 'You are outside. Get aboard or get left behind' : 'Aboard. Hold on to something'}</small>`; } dropEl.hidden = false; } else if (!dropEl.hidden) { dropEl.hidden = true; dropEl._k = ''; }
     const T = G.dead ? null : G.near, nearHeart = hd < 4.5, nearRock = [...G.ents.values()].some(E => E.k === 'boulder' && Math.hypot(E.x - B.x, E.y - B.y + 10) < 26);
-    if (T) hud.prompt(...promptFor(T));
+    if (G.intro) hud.prompt(null);
+    else if (T) hud.prompt(...promptFor(T));
     else if (G.dead) hud.prompt(null);
+    else if (!logEl.hidden) hud.prompt('use', 'Stop the recording');
+    else if (nearBox()) hud.prompt('use', 'Flight recorder: play it back');
     else if (G.line && G.taut > 2) hud.prompt('use', 'The air line is at full stretch: unclip it');
     else if (nearHeart) hud.prompt('kick', R.done ? 'Kick the heart' : 'The heart (the drill has to pin it first)');
     else if (nearRock) hud.prompt('kick', 'Kick the boulder');

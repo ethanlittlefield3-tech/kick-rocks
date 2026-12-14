@@ -84,6 +84,17 @@ const GEN = [
   (x, y) => { const { edge, r } = cells(x, y, 8, 50), n = vnp(x * 0.5, y * 0.5, 51, 64); if (edge < 0.9) return [hx('#8c9c64'), 0.15, 0]; const c = hx(['#d6e6a4', '#c6da8e', '#e4eebc'][Math.floor(r * 3)]).map(v => v * (0.9 + n * 0.15)); return [c, 0.4 + clamp(edge / 4) * 0.5, 0]; },
   // brace: a steel beam, one grain tall: a bright top flange, a web with rivets, a dark bottom flange
   (x, y) => { const v = y & 3, u = x & 15; let c = hx('#7d848e'), h = 0.7; if (v === 0) { c = hx('#b9bfc8'); h = 0.92; } else if (v === 3) { c = hx('#3a3e46'); h = 0.3; } else if (u === 4 || u === 12) { c = hx('#d5dae0'); h = 0.98; } if (u === 0) { c = hx('#2a2d33'); h = 0.2; } return [c, h, 0]; },
+  // scrap: the wreck's skin. Scorched, dented plates with torn seams and a stripe of the old paint
+  (x, y) => {
+    const u = x % 24, v = y % 12; let c = hx('#5a5148'), h = 0.5; const n = vnp(x * 0.25, y * 0.25, 60, 32), burn = vnp(x * 0.0625, y * 0.0625, 61, 8);
+    c = c.map(q => q * (0.8 + n * 0.35));
+    if (u === 0 || v === 0) { c = hx('#1f1c1a'); h = 0.1; } else if (u === 1 || v === 1) { c = hx('#8a8076'); h = 0.72; }
+    if ((u === 4 || u === 20) && (v === 3 || v === 9)) { c = hx('#a59a8c'); h = 0.9; }
+    if (y >= 60 && y < 66 && v > 1) { c = hx('#b5402c').map(q => q * (0.8 + n * 0.3)); h = 0.55; }
+    if (burn > 0.6) { const k = 1 - Math.min(1, (burn - 0.6) * 4) * 0.7; c = c.map(q => q * k); }
+    if (hp(x, y, 62, 128) < 0.012) { c = hx('#c9722e'); h = 0.6; }
+    return [c, h, 0];
+  },
 ];
 
 export function makeTileAtlas() {
@@ -93,7 +104,7 @@ export function makeTileAtlas() {
   return d;
 }
 // the colour the top edge of each material gets (dust, frost, rust)
-export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9]];
+export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5]];
 
 // ---------- sprites ----------
 export const SPR_W = 512, SPR_H = 768;
@@ -133,7 +144,7 @@ function suitPal(col) {
   const c = [(col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255];
   return { k: hx('#16110e'), G: hx('#b9bfc6'), g: hx('#6d727a'), v: hx('#173247'), V: hx('#8fdcff'), y: hx('#fff2b0'), o: shade(c, 0.78), O: c, d: shade(c, 0.45), s: hx('#e9e1c9'), b: hx('#3a2e27') };
 }
-export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8] };
+export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8], box: [[272, 0, 12, 9], [288, 0, 12, 9]] };
 export const pickFrame = i => [144 + (i % 8) * 20, 32 + Math.floor(i / 8) * 20, 20, 20];
 // the Rig's machines and fittings
 export const RG = {
@@ -268,6 +279,16 @@ export function makeSprites(colors) {
   for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) { const q = Math.hypot(x - 3, y - 3); if (q < 3.4) put(SP.foam[0] + x, SP.foam[1] + y, q > 2.5 ? hx('#8c9c64') : q < 1.3 ? hx('#f2f8d8') : hx('#d6e6a4'), ENC(0.9 - q * 0.2)); }
   for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) { const q = Math.hypot(x - 3, y - 3); if ((q > 1.9 && q < 3.3 && x >= 2) || (y === 3 && x < 4)) put(SP.hook[0] + x, SP.hook[1] + y, hx('#e3e7ec'), ENC(0.9)); }
   // a work lamp the crew sticks to the rock: a bright bulb in a cage
+  // the flight recorder: an orange box with a handle, a scorched corner and a light (two frames: off, on)
+  for (let f = 0; f < 2; f++) for (let y = 0; y < 9; y++) for (let x = 0; x < 12; x++) {
+    const X = SP.box[f][0] + x, Y = SP.box[f][1] + y;
+    if (y < 2) { if ((y === 0 && x >= 4 && x <= 7) || (y === 1 && (x === 4 || x === 7))) put(X, Y, hx('#3a3530'), ENC(0.8)); continue; }
+    const edge = x === 0 || x === 11 || y === 2 || y === 8; let c = hx(edge ? '#8a3d12' : '#e8791e'), h = edge ? 0.35 : 0.7;
+    if (!edge && (y === 4 || y === 6) && x >= 2 && x <= 6) { c = hx('#2a2420'); h = 0.5; }
+    if (x >= 9 && y >= 6 && !edge) { c = hx('#3b2a20'); h = 0.4; }
+    if (x === 9 && y === 4) { put(X, Y, f ? [1, 0.25, 0.2] : hx('#5a1a14'), f ? ENC(0, 1) : ENC(0.6)); continue; }
+    put(X, Y, c, ENC(h));
+  }
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = Math.hypot(x - 3.5, y - 3.5); if (q > 4.2) continue; const cage = q > 3.1 || x === 0 || y === 0; put(SP.blamp[0] + x, SP.blamp[1] + y, cage ? hx('#3a2e27') : q < 1.6 ? [1, 1, 0.9] : [1, 0.85, 0.5], cage ? ENC(0.3) : ENC(0, 1)); }
   drawRig(put);
   drawCritters(put);

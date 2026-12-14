@@ -25,7 +25,15 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   - What the crew built goes when its rock goes, when a blast reaches it or when the Rig comes down on it.
 - Glass crawlers, the third creature family. They sleep in the caves beside the crystal, blind, under a shell of grown glass. They hunt by sound: a pick, a tool, a blast, a cave-in, a kick or boots at a run all carry (a jackhammer much further than a pick). One that hears something goes to where the sound was, jumps the last stretch, cuts whoever it finds and, with nothing more to hear, settles back to sleep. Standing still or walking slowly is safe. The shell turns picks, the lance, the cutter and launched chunks; a jackhammer cracks it off (so does the edge of a blast, and the middle of a blast just kills it), and then it dies like anything else and drops a crystal.
 - Long messages. The network library refuses a message of 16 KB or more, which dropped anyone who joined a dig that was well under way. The kit now sends long messages in pieces (fixed in `src/kit/net.js`, and sent back to nunchuck-kit).
-- Still to come in this phase: layers with a camp night and saving between them, the crash site, the first guardian.
+- The grapple could not lift a standing miner on a slow machine (under about 22 frames a second the boots were put back on the floor every frame). Fixed, and the rope now pulls as far as there is room for.
+- Layers. A descent is a stack of layers, each a cave of its own made from the planet's seed and the layer's number (two for now: the Crust, then the one with the heart in it). The first has the sky and the crater; the ones under it are sealed rock that the Rig breaks into from above. Only the last one holds the heart.
+- The drop. When the drill reaches the floor of a layer the throttle becomes the drop lever. Pulling it starts a count of 15 seconds that everyone sees (pull it again to call it off); when it runs out the Rig goes down, and anyone who is not aboard is left behind.
+- Camp night. Between two layers the crew sits in the galley. POOP reads the layer back to them (who died, who hauled, who built, who got left outside), everyone votes on dinner (it changes the next layer a little: harder picks, tougher suits, bigger tanks or bigger packs), anyone can say something from a short list, and when the crew is ready the host drills on.
+- Saving. Every camp night saves the descent in the host's browser: the planet's seed, the layer that comes next, what the Rig is carrying, dinner, and each miner's running tally by name. The host can keep it as a file too, and load that file on another machine. The front page and the room offer "Continue" when there is a save. Cracking the heart ends the descent and its save.
+- Losing the Rig below the first layer puts the crew back at the last camp night with half the hopper, less fuel and a dent in the hull, instead of ending the descent.
+- The crash site. The wreck of the Lucky Strike lies on the surface beside the crater, broken in two, with a couple of fires still going. Its plating is scrap: a pick breaks it up and it comes away as ore for the reactor, so stripping the ship is the crew's first fuel. There are a few chunks of ore and ice left in the hold, and the flight recorder in the nose plays back the last minute of the flight.
+- The opening. A new descent starts with a look at the wreck and three lines, then the camera comes home to the bridge. Any button cuts it short, and someone who joins a dig under way does not get it.
+- Still to come in this phase: the first guardian.
 
 ## Phase 2: the Rig
 
@@ -67,10 +75,10 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole dig: 118 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 142 checks
 ```
 
-Test switches: `?nosplash=1`, `?test=1` (no sounds or music), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`.
+Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`.
 In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up), `KIT` the kit.
 
 ## Where things are
@@ -83,6 +91,8 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/poop.js` | POOP's lines, and the mild versions |
 | `src/kr/tools.js` | The tool belt: the seven tools, and what the host makes of each (bores, cuts, charges and blasts, foam, launched chunks, the hook) |
 | `src/kr/build.js` | Building: where a ladder, brace, lamp or air pod may go, what it costs, and what takes it down again |
+| `src/kr/camp.js` | The camp night screen (the galley, POOP's read-back, the dinner vote, the toasts), the meals and what they do |
+| `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites and glass crawlers (and what they can hear) |
 | `src/kr/world.js` | The world of grains: materials, the seeded cave, pick bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |

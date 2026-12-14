@@ -26,8 +26,8 @@ export function createHub({ say = t => t } = {}) {
   H.update = (R, info, dt) => {
     acc += dt; if (acc < 0.16) return; acc = 0;
     const L = H.list = todo(R), top = L[0];
-    const m = Math.round((R.cy - R.cy0) * 0.5), total = Math.round((R.stopCy - R.cy0) * 0.5);
-    set(depthEl, 'depth', `DEPTH <b>${m}</b> / ${total} m <i><u style="width:${(depthFrac(R) * 100).toFixed(1)}%"></u></i> <em class="t${R.thr}">${R.dead ? 'SCRAP' : R.done ? 'THROUGH' : R.jam ? 'JAMMED' : R.scram ? 'TOO HOT' : THR[R.thr]}</em>`);
+    const d0 = info.depth0 || 0, m = d0 + Math.round((R.cy - R.cy0) * 0.5), total = d0 + Math.round((R.stopCy - R.cy0) * 0.5); // metres, counting the layers above
+    set(depthEl, 'depth', `${info.layer || ''}DEPTH <b>${m}</b> / ${total} m <i><u style="width:${(depthFrac(R) * 100).toFixed(1)}%"></u></i> <em class="t${R.thr}">${R.dead ? 'SCRAP' : R.drop > 0 ? 'DROP ' + Math.ceil(R.drop) : R.done ? (R.last ? 'THROUGH' : 'FLOOR') : R.jam ? 'JAMMED' : R.scram ? 'TOO HOT' : THR[R.thr]}</em>`);
     for (const [k, , , high] of GAUGES) { const v = Math.max(0, Math.min(1, R[k])), b = bars[k], w = Math.round(v * 100); if (b._w !== w) { b._w = w; b.querySelector('u').style.width = w + '%'; b.classList.toggle('warn', high ? v > 0.72 : v < 0.25); b.classList.toggle('bad', high ? v > 0.88 : v < 0.1); } }
     set(hopEl, 'hop', `HOPPER <b>${R.ore}</b> ore · PACK <b>${info.pack}</b>/${info.packMax}${R.shards ? ` · SHARDS <b>${R.shards}</b>` : ''}`);
     set(todoEl, 'todo', top ? `<span class="s${top.sev}">${top.sev >= 3 ? '!!' : top.sev === 2 ? '!' : '&gt;'} ${esc(say(top.text))}</span>${L.length > 1 ? ` <small>+${L.length - 1}</small>` : ''}` : '<span class="s0">All good. Keep digging.</span>');

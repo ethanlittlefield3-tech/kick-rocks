@@ -10,7 +10,7 @@ export const CELL = 4, TILE = 16, CPT = TILE / CELL;
 export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
 export const W = TW, H = TH; // the world in tiles, for things that think in tiles
 export const WPX = CW * CELL, HPX = CH * CELL;
-export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15 };
+export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16 };
 // hard: how much a grain takes before it breaks (0: the pickaxe can't). snd: the sound a hit makes.
 // rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
@@ -31,6 +31,7 @@ export const MAT = [
   { n: 'door', solid: 1, hard: 0, snd: 'metal', door: 1 },
   { n: 'foam', solid: 1, hard: 1, snd: 'soft' }, // sprayed from the foam gun: sets where it lands, holds a roof, picks off easily
   { n: 'brace', solid: 1, hard: 9, snd: 'metal' }, // a steel beam the crew built: holds whatever rock touches it
+  { n: 'scrap', solid: 1, hard: 6, snd: 'metal', drop: 'ore', per: 12, rub: 11, rubP: 0.05 }, // the wreck of the Lucky Strike: plating a pick can break up, and the reactor will burn
 ];
 export const NMAT = MAT.length;
 export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
@@ -53,11 +54,41 @@ export function vnoise(x, y, s) {
 }
 const fbm = (x, y, s) => vnoise(x, y, s) * 0.65 + vnoise(x * 2.1, y * 2.1, s + 17) * 0.35;
 
+// ---------- the wreck of the Lucky Strike, on the surface beside the crater ----------
+// One grain a character. # plating (scrap: a pick breaks it up, and the reactor burns it), . the inside, c something
+// left in the hold, x the flight recorder. The middle is torn open, so the crew can walk in off the ground.
+const WRECK = [
+  '         ###                                                ',
+  '        ####                                                ',
+  '       #####                                                ',
+  '      ######            ####                                ',
+  '   ###########################        #################     ',
+  '  ##############################    #####################   ',
+  ' ###.....#........#.........#.##    ##....#........#.....## ',
+  '###......#........#.........#..#    #.....#........#......##',
+  '###............................      ......................#',
+  '###............................      ......................#',
+  '###............................      ......................#',
+  '###............................      ......................#',
+  '###............................      .....................##',
+  ' ##............................#    #....................## ',
+  ' ##...c..c...........c.....c...##  ##......c....x........## ',
+  ' ################################  ######################   ',
+  '  ##############################    ####################    ',
+  '     #########################        ###############       ',
+];
+const WRECK_FLOOR = 15; // the row of the plan that lies on the ground
+
 // ---------- the world ----------
 const CS = 16, CXN = Math.ceil(CW / CS), CYN = Math.ceil(CH / CS); // the rules only run in chunks where something moved lately
-export function createWorld(seed) {
+// A descent is a stack of layers, each a world of its own made from the planet's seed and the layer's number. The top
+// one has the sky and the crater; the ones under it are sealed rock that the Rig breaks into from above. Only the last
+// one holds the heart: in the others the Rig drills to the bottom, and the crew drops through to the next.
+export const layerSeed = (seed, layer) => (layer ? Math.floor(hash(seed | 0, layer, 77) * 4294967296) : seed) >>> 0;
+export function createWorld(seed, opt = {}) {
+  const layer = Math.max(0, opt.layer | 0), last = opt.last !== false;
   const w = {
-    seed: seed >>> 0, mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
+    seed: layerSeed(seed, layer), planet: seed >>> 0, layer, last, mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
     fill: new Uint8Array(TW * TH),   // solid grains in each tile (16 is full): the light map's walls
     glow: new Uint8Array(TW * TH * 3), // grains of crystal, ore and ice in each tile: where the glints come from
     awake: new Uint8Array(CXN * CYN),
@@ -65,7 +96,7 @@ export function createWorld(seed) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT),
-    boulders: [], heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], site: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -115,13 +146,14 @@ function swap(w, i, j) {
 function generate(w) {
   const R = rng(w.seed), s = w.seed % 100003;
   const { mat, back } = w;
+  const sealed = w.layer > 0; // no sky: rock to the top, and the Rig comes in through the roof
   const craterX = Math.floor(TW / 2 + (R() - 0.5) * 50), ground = 16; // in tiles
   const surf = new Float32Array(CW); // the surface, in tiles from the top, for every column of grains
   for (let x = 0; x < CW; x++) {
     const u = x / CPT, bowl = Math.max(0, 9 - Math.abs(u - craterX) * 0.42);
-    surf[x] = ground + (vnoise(u * 0.07, 0.5, s) - 0.5) * 7 + bowl + (vnoise(u * 0.9, 3.5, s) - 0.5) * 0.5;
+    surf[x] = sealed ? -46 : ground + (vnoise(u * 0.07, 0.5, s) - 0.5) * 7 + bowl + (vnoise(u * 0.9, 3.5, s) - 0.5) * 0.5;
   }
-  w.depth0 = ground;
+  w.depth0 = sealed ? 0 : ground;
   for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
     const i = y * CW + x, u = (x + 0.5) / CPT, v = (y + 0.5) / CPT, d = v - surf[x];
     let m, b;
@@ -139,13 +171,14 @@ function generate(w) {
       const cave = fbm(u * 0.05, v * 0.075, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035, thr = 0.63 - Math.min(d, 90) * 0.0011;
       if (d > 5 && cave > thr) m = M.AIR;
     }
-    if (x < 8 || x >= CW - 8 || y >= CH - 8) { m = M.BED; b = M.BED; }
+    if (x < 8 || x >= CW - 8 || y >= CH - 8 || (sealed && y < 8)) { m = M.BED; b = M.BED; }
     mat[i] = m; back[i] = b;
   }
   const disc = (cx, cy, r, f) => { for (let y = Math.max(1, Math.floor(cy - r)); y <= Math.min(CH - 9, Math.ceil(cy + r)); y++) for (let x = Math.max(8, Math.floor(cx - r)); x <= Math.min(CW - 9, Math.ceil(cx + r)); x++) { const dx = x + 0.5 - cx, dy = y + 0.5 - cy; if (dx * dx + dy * dy <= r * r) f(y * CW + x, x, y); } };
+  const rigCx = Math.round((craterX * CPT - RIG_W / 2) / CPT) * CPT, rigCy = sealed ? 24 : Math.round(surf[craterX * CPT] * CPT); // the Rig's top-left grain
   // a winding shaft from the crater toward the bottom, in pieces: the gaps are for digging
   {
-    let x = (craterX + 14) * CPT, y = (surf[craterX * CPT] + 6) * CPT;
+    let x = (craterX + 14) * CPT, y = sealed ? rigCy + 60 : (surf[craterX * CPT] + 6) * CPT;
     const goalY = (TH - 22) * CPT;
     while (y < goalY) {
       const len = 6 + Math.floor(R() * 10), dx = R() < 0.5 ? -1 : 1, carve = R() < 0.62;
@@ -157,8 +190,9 @@ function generate(w) {
       }
     }
   }
-  // the heartbeat chamber, near the bottom
-  {
+  // the heartbeat chamber, near the bottom of the last layer. Above that it is only something beating, far below
+  if (!w.last) w.heart = { x: craterX, y: TH + 30 };
+  else {
     const hx = craterX, hy = TH - 16; // in tiles: straight down from the crater, where the Rig is headed
     w.heart = { x: hx, y: hy };
     for (let y = (hy - 10) * CPT; y <= (hy + 10) * CPT; y++) for (let x = (hx - 12) * CPT; x <= (hx + 12) * CPT; x++) {
@@ -179,7 +213,7 @@ function generate(w) {
   }
   // pools of water in cave floors, filled level
   for (let k = 0; k < 14; k++) {
-    let x = 16 + Math.floor(R() * (CW - 32)), y = Math.floor((surf[x] + 18) * CPT + R() * (CH - surf[x] * CPT - 160));
+    let x = 16 + Math.floor(R() * (CW - 32)), top = sealed ? 2 : surf[x], y = Math.floor((top + 18) * CPT + R() * (CH - top * CPT - 160));
     if (mat[y * CW + x] !== M.AIR) continue;
     while (y < CH - 10 && mat[(y + 1) * CW + x] === M.AIR) y++;
     const level = y - Math.floor(R() * 11);
@@ -192,19 +226,67 @@ function generate(w) {
   }
   // where the Rig starts: sunk into the bottom of the crater, its roof level with the ground, open sky above it
   {
-    const cx = Math.round((craterX * CPT - RIG_W / 2) / CPT) * CPT, cy = Math.round(surf[craterX * CPT] * CPT);
-    for (let y = cy - 44; y < cy; y++) for (let x = cx - 10; x < cx + RIG_W + 10; x++) { if (!inside(x, y)) continue; const lip = Math.max(0, cx - x, x - (cx + RIG_W - 1)); if (y < cy - lip * 2) { mat[y * CW + x] = M.AIR; back[y * CW + x] = 0; } }
-    for (let y = cy; y < cy + 12; y++) for (let x = cx - 10; x < cx + RIG_W + 10; x++) if (x < cx || x >= cx + RIG_W) { const i = y * CW + x; if (!SOLID[mat[i]] || mat[i] === M.SAND) mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; }
-    // it stops with the drill just through the roof of the heart's chamber
-    const stopCy = Math.floor((w.heart.y - 6.7) * CPT) + 2 - RIG_H - RIG_BIT;
+    const cx = rigCx, cy = rigCy;
+    if (sealed) {
+      // it came through the roof: the hole it made above it, and a cavern it has dropped into, with the rubble it brought down
+      for (let y = 8; y < cy; y++) for (let x = cx; x < cx + RIG_W; x++) mat[y * CW + x] = M.AIR;
+      const mx = cx + RIG_W / 2, my = cy + 16, rx = RIG_W / 2 + 30, ry = 30; // its floor is about level with the side doors
+      for (let y = cy - 8; y <= my + ry; y++) for (let x = Math.max(9, Math.floor(mx - rx)); x <= Math.min(CW - 10, Math.ceil(mx + rx)); x++) {
+        const dx = (x + 0.5 - mx) / rx, dy = (y + 0.5 - my) / ry, e = dx * dx + dy * dy + (vnoise(x * 0.11, y * 0.11, s + 43) - 0.5) * 0.3; if (e > 1 || y < 9) continue;
+        const i = y * CW + x; mat[i] = y > my + ry - 7 - hash(x, 1, s + 44) * 5 && (x < cx - 1 || x > cx + RIG_W) ? M.GRAVEL : M.AIR;
+      }
+    }
+    else {
+      for (let y = cy - 44; y < cy; y++) for (let x = cx - 10; x < cx + RIG_W + 10; x++) { if (!inside(x, y)) continue; const lip = Math.max(0, cx - x, x - (cx + RIG_W - 1)); if (y < cy - lip * 2) { mat[y * CW + x] = M.AIR; back[y * CW + x] = 0; } }
+      for (let y = cy; y < cy + 12; y++) for (let x = cx - 10; x < cx + RIG_W + 10; x++) if (x < cx || x >= cx + RIG_W) { const i = y * CW + x; if (!SOLID[mat[i]] || mat[i] === M.SAND) mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; }
+    }
+    // it stops with the drill just through the roof of the heart's chamber, or on the layer's floor when there is another one under it
+    const stopCy = w.last ? Math.floor((w.heart.y - 6.7) * CPT) + 2 - RIG_H - RIG_BIT : CH - 12 - RIG_H - RIG_BIT;
     w.rigStart = { cx, cy, stopCy };
   }
+  if (!sealed) wreck(w, surf, craterX);
   // boulders sit on cave floors
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
     const i = y * CW + x;
     if (mat[i] !== M.AIR || !back[i] || !SOLID[mat[i + CW]] || mat[i - CW * 4] !== M.AIR || mat[i - CW * 2] !== M.AIR || y / CPT - surf[x] < 8) continue;
     if (hash(x, y, s + 9) < 0.035) w.boulders.push({ x: (x + 0.5) * CELL, y: (y + 1) * CELL - 7 });
   }
+}
+
+// The ship came down beside the crater, nose first, and broke its back. It lies on the side of the crater with more
+// room, its tail toward the Rig. Sets w.site (where it is, the flight recorder, the fires) and w.loot (what is in the hold).
+function wreck(w, surf, craterX) {
+  const { mat, back } = w, W = WRECK[0].length, H = WRECK.length, side = craterX < TW / 2 ? 1 : -1;
+  const x0 = (craterX + side * 30) * CPT - (W >> 1), mid = x0 + (W >> 1), gy0 = Math.round(surf[mid] * CPT) - WRECK_FLOOR;
+  const col = px => x0 + (side > 0 ? px : W - 1 - px), row = (px, py) => gy0 + py + Math.round((px - W / 2) * 0.07); // nose down a little
+  const at = (px, py) => row(px, py) * CW + col(px);
+  w.loot = []; const fires = [];
+  for (let px = 0; px < W; px++) {
+    const x = col(px), floor = row(px, WRECK_FLOOR); if (x < 9 || x >= CW - 9) continue;
+    // open sky over it and firm ground under it, whatever the land was doing here
+    for (let y = Math.max(1, row(px, 0) - 6); y < floor; y++) { const i = y * CW + x; mat[i] = M.AIR; back[i] = 0; }
+    for (let y = floor; y < floor + 24 && y < CH - 9; y++) { const i = y * CW + x; if (SOLID[mat[i]] && !FALLS[mat[i]] && y > floor + 3) break; mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; }
+    for (let py = 0; py < H; py++) {
+      const ch = WRECK[py][px]; if (ch === ' ') continue; const i = at(px, py);
+      mat[i] = ch === '#' ? M.SCRAP : M.AIR; back[i] = M.METAL;
+      if (ch === 'c') w.loot.push({ k: w.loot.length % 3 === 2 ? 'ice' : 'ore', x: (x + 0.5) * CELL, y: (row(px, py) + 1) * CELL - 3 });
+      if (ch === 'x') w.site = { box: { x: (x + 0.5) * CELL, y: (row(px, py) + 1) * CELL } };
+    }
+  }
+  // the earth it pushed up: a bank falling away from each end, so nobody has to climb a cliff to get to it
+  for (const end of [0, W - 1]) for (let k = 1; k <= 26; k++) {
+    const x = col(end) + (end ? side : -side) * k; if (x < 9 || x >= CW - 9) break;
+    const top = row(end, WRECK_FLOOR) + Math.floor(k * 0.7) + (hash(x, 3, w.seed % 1009) < 0.3 ? 1 : 0);
+    for (let y = top; y < top + 30 && y < CH - 9; y++) { const i = y * CW + x; if (SOLID[mat[i]] && !FALLS[mat[i]]) break; mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; }
+  }
+  // bits of it lie about, and two of them are still burning
+  for (const [px, n] of [[-12, 3], [-7, 2], [33, 2], [34, 3], [W + 5, 3], [W + 10, 2], [W + 17, 2]]) {
+    const x = col(px); if (x < 10 || x >= CW - 12) continue; let y = 2; while (y < CH - 10 && !SOLID[mat[y * CW + x]]) y++;
+    for (let k = 0; k < n; k++) for (let j = 0; j < (k === 1 ? 2 : 1); j++) { const i = (y - 1 - j) * CW + x + k * side; if (!mat[i]) { mat[i] = M.SCRAP; back[i] = back[i] || 0; } }
+    if (px === 33 || px === -12) fires.push({ x: (x + 1.5 * side) * CELL, y: (y - 2) * CELL });
+  }
+  const bx = Math.min(col(0), col(W - 1)) * CELL, by = row(0, 0) * CELL;
+  w.site = { ...(w.site || {}), x: bx, y: by, w: W * CELL, h: H * CELL, cx: mid * CELL, cy: row(W >> 1, 9) * CELL, fires, side, lamps: [[15, 8], [46, 8]].map(([px, py]) => ({ x: (col(px) + 0.5) * CELL, y: row(px, py) * CELL })) };
 }
 
 // ---------- the host's rules: loose grains fall and pile, water flows, 30 times a second ----------

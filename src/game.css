@@ -71,3 +71,51 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 #nk-touch .tb[data-act="hub"], #nk-touch .tb[data-act="build"] { width: auto; height: 30px; border-radius: 15px; }
 #nk-touch .tb[data-act="hub"] { order: 1; } #nk-touch .tb[data-act="build"] { order: 2; } #nk-touch .tb[data-act="lamp"] { order: 3; } #nk-touch .tb[data-act="swap"] { order: 4; } #nk-touch .tb[data-act="use"] { order: 5; } #nk-touch .tb[data-act="kick"] { order: 6; } #nk-touch .tb[data-act="dig"] { order: 7; } #nk-touch .tb[data-act="jump"] { order: 8; }
 @media (max-height: 480px) { #nk-touch .btns { grid-template-columns: repeat(2, 62px); gap: 8px; } #nk-touch .tb { width: 62px; height: 62px; } }
+
+/* ---------- camp night ---------- */
+.kr-camp { position: fixed; inset: 0; z-index: 28; background: radial-gradient(ellipse at 50% 30%, #1a130c 0%, #0a0705 70%); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; touch-action: pan-y; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); animation: kr-campin .9s ease-out; }
+@keyframes kr-campin { from { opacity: 0; } to { opacity: 1; } }
+.kr-camp-in { width: min(1040px, 100%); display: flex; flex-direction: column; gap: 10px; margin: auto 0; }
+.kr-camp-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; font-family: KPixel, monospace; }
+.kr-camp-head b { font-size: clamp(20px, 3.4vw, 34px); letter-spacing: .14em; color: #ffcf6a; text-shadow: 0 2px 0 #3a2208; }
+.kr-camp-head span { color: #cdbfa6; font-size: 13px; letter-spacing: .04em; flex: 1; }
+.kr-camp-head i { font-style: normal; font-size: 12px; color: #9dff5a; letter-spacing: .06em; }
+.kr-camp-scene { width: 100%; aspect-ratio: 256 / 88; image-rendering: pixelated; border: 2px solid #3a2a1e; border-radius: 6px; background: #12151a; }
+.kr-camp-cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; align-items: start; }
+.kr-camp-talk { background: #0c0f0b; border: 2px solid #1f3a28; border-radius: 8px; padding: 10px 12px; height: clamp(150px, 30vh, 300px); overflow-y: auto; touch-action: pan-y; font-size: 14px; line-height: 1.45; }
+.kr-camp-talk p { margin: 0 0 8px; color: #e9e1c9; animation: kr-campin .5s ease-out; }
+.kr-camp-talk p.poop { color: #b9f5c8; } .kr-camp-talk p.poop b { color: #58e08a; }
+.kr-camp-side { display: flex; flex-direction: column; gap: 8px; }
+.kr-camp-side h4 { margin: 2px 0 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #ffcf6a; } .kr-camp-side h4 small { text-transform: none; letter-spacing: .02em; color: #9a8f7c; font-size: 11px; margin-left: 6px; }
+.kr-meals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.kr-meals button { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; padding: 8px 10px; min-height: 76px; }
+.kr-meals button b { font-size: 13px; } .kr-meals button small { font-size: 11px; color: #cdbfa6; letter-spacing: 0; line-height: 1.25; }
+.kr-meals button span { display: flex; gap: 3px; min-height: 9px; margin-top: auto; } .kr-meals button span i { width: 9px; height: 9px; border-radius: 2px; display: block; }
+.kr-meals button.on, .kr-ready.on { border-color: #ffcf6a; background: #2a2010; }
+.kr-toasts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.kr-toasts button { min-height: 34px; padding: 5px 8px; font-size: 11.5px; letter-spacing: 0; text-align: left; line-height: 1.25; }
+.kr-camp-row { display: flex; gap: 8px; margin-top: 4px; } .kr-camp-row > * { flex: 1; }
+.kr-camp-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #9a8f7c; font-size: 12px; }
+.kr-camp-foot button { min-height: 30px; padding: 4px 10px; font-size: 11px; }
+@media (max-height: 560px), (max-width: 760px) {
+  .kr-camp-in { gap: 6px; } .kr-camp-scene { max-height: 30vh; width: auto; align-self: center; max-width: 100%; }
+  .kr-camp-cols { grid-template-columns: 1fr 1fr; gap: 8px; } .kr-camp-talk { height: 46vh; font-size: 12.5px; }
+  .kr-meals { grid-template-columns: 1fr; gap: 5px; } .kr-meals button { min-height: 44px; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; } .kr-meals button span { margin: 0 0 0 auto; }
+  .kr-toasts { grid-template-columns: 1fr; max-height: 22vh; overflow-y: auto; }
+}
+/* the saved descent, in the lobby */
+.kr-continue { border-color: #ffcf6a; color: #ffe9b0; }
+.kr-loadsave { min-height: 32px; padding: 4px 10px; font-size: 12px; opacity: .8; }
+.kr-drop { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 12; font-family: KPixel, monospace; font-size: clamp(18px, 3.2vw, 30px); letter-spacing: .12em; color: #ffcf6a; text-shadow: 0 2px 0 #000, 0 0 18px rgba(255, 140, 40, .6); pointer-events: none; text-align: center; }
+.kr-drop small { display: block; font-size: .5em; color: #e9e1c9; letter-spacing: .06em; margin-top: 4px; }
+
+.kr-continue small { display: block; font-size: 11px; letter-spacing: .02em; color: #cdbfa6; text-transform: none; margin-top: 2px; }
+.kr-saves { flex-wrap: wrap; } .kr-saves:not(:has(button:not([hidden]))) { display: none; }
+.kr-drop.out { color: #ff5a4a; }
+/* ---------- the crash site: the opening's lines, and the flight recorder ---------- */
+.kr-cap { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 9; pointer-events: none; font: clamp(16px, 2.6vw, 26px) KPixel, monospace; letter-spacing: .08em; color: #f4ecd8; text-shadow: 0 2px 0 #000, 0 0 14px rgba(0, 0, 0, .9); text-align: center; width: min(90vw, 900px); animation: kr-cap 2.9s ease-in-out both; }
+@keyframes kr-cap { 0% { opacity: 0; } 14% { opacity: 1; } 84% { opacity: 1; } 100% { opacity: 0; } }
+.kr-log { position: fixed; left: 50%; top: 16%; transform: translateX(-50%); z-index: 11; width: min(560px, 92vw); background: rgba(8, 12, 9, .94); border: 2px solid #e8791e; border-radius: 6px; padding: 12px 16px 10px; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; color: #b9f5c8; cursor: pointer; }
+.kr-log p { margin: 0 0 6px; animation: kr-campin .4s ease-out; } .kr-log p.h { font: 14px KPixel, monospace; letter-spacing: .12em; color: #e8791e; margin-bottom: 9px; }
+.kr-log small { display: block; text-align: right; color: #7d8a80; font-size: 11px; }
+

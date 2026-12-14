@@ -58,9 +58,16 @@ export const LINES = {
   built: ['{n} is building things. Look at us, civilised.', 'Construction, on a planet that eats ships. Carry on, {n}.', '{n} put something up. Try not to blow it down.'],
   locker: ['Tool locker is in the airlock. Two tools each. Try not to blow yourselves up.'],
   dead: ['Hull is gone. That is it. I am scrap. You are all fired.', 'Well. Shit. The Rig is done. So are we.'],
+  box: ['{n} played the flight recorder. "Something has the stick." I was asleep. Do not look at me.', 'That recording again. For the record, {n}: it was not me flying.'],
+  floor: ['Bottom of the layer. The rock under us is thin. Everybody aboard, then somebody pull the drop lever on the bridge.', 'That is the floor. There is more planet under it. All aboard, then the lever. I am not waiting forever.'],
+  lever: ['{n} pulled the lever. Fifteen seconds. If you are outside, you are staying outside.', 'Drop in fifteen. {n} says so. Get your asses in here.'],
+  abort: ['{n} called it off. Make up your minds.', 'Drop cancelled. {n} lost their nerve.'],
+  left: ['{n} missed the drop. We will scrape them off the hull later.', '{n} got left behind. The lever does not care, {n}.'],
+  arrive: ['New layer. Older rock, worse smell. The thumping is louder. Start the drill.', 'We are through into the next layer. Something down here knows we are coming. Throttle.', 'Welcome to the basement. Same job: keep me fed, keep me cool, keep me in one piece.'],
+  back: ['Right. Pretend that never happened. Same layer, fewer supplies. Do better.', 'Back at the last camp. I patched what I could. We lost ore. Do not lose me again.'],
 };
 const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'heck'], [/shit/gi, 'crud'], [/bitch/gi, 'jerk'], [/bastards?/gi, 'pals'], [/dumbass/gi, 'genius'], [/ass\b/gi, 'butt'], [/damn /gi, ''], [/pissing/gi, 'a rest stop'], [/pissed/gi, 'cross']];
 export const clean = (text, full) => full ? text : MILD.reduce((s, [a, b]) => s.replace(a, b), text);
 export function line(k, n = '') { const l = LINES[k] || LINES.ore; return l[Math.floor(Math.random() * l.length)].replace(/\{n\}/g, n); }
 // what the death notice says for each way to go
-export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS' };
+export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND' };

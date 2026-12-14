@@ -46,6 +46,7 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
   game.onQuality(quality.level, quality.L(), true); game.onSettings(settings.get()); fit();
   const hint = document.getElementById('nk-hud');
   const lobby = createLobby({ net, input, settings, onStart: opts => { game.start(opts); fit(); hint.classList.remove('hide'); hud.show(true); }, onLeave: why => { if (!game.running) return; if (!why) { location.href = location.pathname; return; } lostScreen(why); } });
+  game.onLobby && game.onLobby(lobby);
   // the host left or the link dropped mid-match: say so, and go back to the menu only when the player presses the button
   function lostScreen(why) {
     game.stop(); hud.show(false); hint.classList.add('hide'); lobby.hide();

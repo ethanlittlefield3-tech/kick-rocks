@@ -160,7 +160,7 @@ export function createView(renderer, colors) {
   const tex = (data, w, h, filter = THREE.NearestFilter) => { const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = filter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
   const cellData = new Uint8Array(CW * CH * 4), cells = tex(cellData, CW, CH);
   const lightData = new Uint8Array(W * H * 4), lightTex = tex(lightData, W, H, THREE.LinearFilter);
-  const atlas = tex(makeTileAtlas(), ATLAS_W, ATLAS_H), sprites = tex(makeSprites(colors), SPR_W, SPR_H);
+  const sprPix = makeSprites(colors), atlas = tex(makeTileAtlas(), ATLAS_W, ATLAS_H), sprites = tex(sprPix, SPR_W, SPR_H);
   const rt = () => new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
   const rtA = rt(), rtB = rt();
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.PlaneGeometry(1, 1);
@@ -274,6 +274,7 @@ export function createView(renderer, colors) {
     blit.u.uOff.value.set((V.vw * s - bw) / 2, (V.vh * s - bh) / 2);
   };
   // screen (CSS px) to world px
+  V.spritePix = sprPix; // the sprite sheet's pixels, for the screens that draw miners outside the game's picture
   V.toWorld = (cx, cy) => { const r = renderer.domElement.getBoundingClientRect(), k = renderer.domElement.width / r.width; return { x: V.cam.x + ((cx - r.left) * k + blit.u.uOff.value.x) / V.scale, y: V.cam.y + ((cy - r.top) * k + blit.u.uOff.value.y) / V.scale }; };
   V.toScreen = (x, y) => { const r = renderer.domElement.getBoundingClientRect(), k = renderer.domElement.width / r.width; return { x: r.left + ((x - V.cam.x) * V.scale - blit.u.uOff.value.x) / k, y: r.top + ((y - V.cam.y) * V.scale - blit.u.uOff.value.y) / k }; };
 

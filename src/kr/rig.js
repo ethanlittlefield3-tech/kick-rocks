@@ -89,9 +89,11 @@ export const TUNE = {
 };
 const HARD = Uint8Array.from(MAT, m => m.solid ? (m.hard || (m.door ? 0 : 14)) : 0); // what the drill makes of each material
 
-export function createRig(cx, cy, stopCy) {
+export const DROP_T = 15; // seconds from the drop lever to the drop
+export function createRig(cx, cy, stopCy, last = true) {
   return {
     cx, cy, cy0: cy, stopCy,            // where the hull's top-left grain is; where it started; where it stops
+    last: last ? 1 : 0, drop: 0,       // is the heart under this layer; the drop to the next one: seconds left, 0 not started, -1 gone
     thr: 0,                            // throttle: 0 off, 1 slow, 2 full
     fuel: 0.7, ore: 4, heat: 0.15, cool: 0.7, air: 1, hull: 1,
     jam: 0, brk: 0, scram: 0,           // drill jammed (kicks left); breaker tripped; shut down from overheating
@@ -139,6 +141,8 @@ export const inBit = (R, x, y) => { const p = rigPx(R); return x > p.x && x < p.
 export function stepRig(w, R, dt, env) {
   const ev = [], rnd = env.rnd || Math.random, T = TUNE;
   if (R.dead) return ev;
+  if (R.drop > 0) { const was = Math.ceil(R.drop); R.drop = Math.max(0, R.drop - dt); if (R.drop <= 0) { R.drop = -1; ev.push(['drop']); return ev; } if (Math.ceil(R.drop) !== was) ev.push(['count', Math.ceil(R.drop)]); }
+  if (R.drop < 0) return ev;
   const on = R.fuel > 0;
   // fuel
   const burning = drilling(R) ? R.thr : 0;
@@ -185,6 +189,8 @@ export function stoke(R) { if (R.ore <= 0 || R.fuel > 0.98) return false; R.ore-
 export function flush(R) { if (R.cool < TUNE.flushCool * 0.5 || R.heat < 0.05) return false; R.cool = Math.max(0, R.cool - TUNE.flushCool); R.heat = Math.max(0, R.heat - TUNE.flushHeat); return true; }
 export function resetBreaker(R) { if (!R.brk) return false; R.brk = 0; return true; }
 export function setThrottle(R, n) { if (R.done || R.dead) return false; R.thr = Math.max(0, Math.min(2, n | 0)); return true; }
+// the drop lever (the throttle, once the drill is on the layer's floor): pull it to start the count, pull it again to call it off
+export function dropLever(R) { if (!R.done || R.last || R.dead || R.drop < 0) return 0; if (R.drop > 0) { R.drop = 0; return 2; } R.drop = DROP_T; return 1; }
 export function kickMotor(R) { if (!R.jam) return 0; R.jam--; return R.jam ? 1 : 2; } // 1: a kick landed, 2: that freed it
 export function breach(R, side, y) { if (R.breaches.length >= 6) { R.hull = Math.max(0, R.hull - TUNE.bite); return null; } const b = [R.nid++, side, Math.max(24, Math.min(RH * CELL - 40, Math.round(y)))]; R.breaches.push(b); R.hull = Math.max(0, R.hull - TUNE.bite); return b; }
 export function gnaw(R) { R.hull = Math.max(0, R.hull - TUNE.bite * 0.6); } // something is still chewing at a hole
@@ -196,6 +202,7 @@ export const breachPx = (R, b) => ({ x: R.cx * CELL + (b[1] < 0 ? 16 : RW * CELL
 export function todo(R) {
   const L = [], add = (id, sev, text, where) => L.push({ id, sev, text, where });
   if (R.dead) return L;
+  if (R.done && !R.last) { if (R.drop) add('drop', 3, R.drop > 0 ? `Dropping in ${Math.ceil(R.drop)}. Get inside` : 'Dropping', 'bridge'); else add('drop', 1, 'This layer is done. Get everyone aboard, then pull the drop lever', 'throttle'); return L; }
   if (R.done) { add('heart', 1, 'We are through. Go down and kick the heart', 'drill'); return L; }
   if (R.scram) add('scram', 3, 'Overheated: the drill is shut down. Flush the coolant', 'valve');
   if (R.fuel <= 0) add('dark', 3, R.ore > 0 ? 'Reactor is out. Stoke it' : 'Reactor is out and the hopper is empty. Bring ore', R.ore > 0 ? 'reactor' : 'chute');
@@ -224,6 +231,11 @@ export function roomState(R, id) {
   return 0;
 }
 
+// ---------- from one layer to the next ----------
+// what the Rig takes with it: its stores and its hull. The drill has cooled over the camp night and the holes are patched
+export const carryRig = R => ({ fuel: +R.fuel.toFixed(3), ore: R.ore, cool: +R.cool.toFixed(3), air: +Math.max(0.6, R.air).toFixed(3), hull: +Math.min(1, R.hull + 0.03 * R.breaches.length).toFixed(3), shards: R.shards, hauled: R.hauled });
+export function applyCarry(R, c) { if (!c) return; for (const k of ['fuel', 'cool', 'air', 'hull']) if (typeof c[k] === 'number' && isFinite(c[k])) R[k] = Math.max(k === 'hull' ? 0.05 : 0, Math.min(1, c[k])); for (const k of ['ore', 'shards', 'hauled']) if (typeof c[k] === 'number' && isFinite(c[k])) R[k] = Math.max(0, Math.round(c[k])); R.heat = 0.15; }
+
 // ---------- over the network: the numbers, small ----------
-export const packRig = R => [R.cy, R.thr, Math.round(R.fuel * 1000), R.ore, Math.round(R.heat * 1000), Math.round(R.cool * 1000), Math.round(R.air * 1000), Math.round(R.hull * 1000), R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches];
-export function unpackRig(R, a) { [, R.thr, R.fuel, R.ore, R.heat, R.cool, R.air, R.hull, R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches] = a; R.fuel /= 1000; R.heat /= 1000; R.cool /= 1000; R.air /= 1000; R.hull /= 1000; return a[0]; }
+export const packRig = R => [R.cy, R.thr, Math.round(R.fuel * 1000), R.ore, Math.round(R.heat * 1000), Math.round(R.cool * 1000), Math.round(R.air * 1000), Math.round(R.hull * 1000), R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches, Math.ceil(R.drop)];
+export function unpackRig(R, a) { [, R.thr, R.fuel, R.ore, R.heat, R.cool, R.air, R.hull, R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches, R.drop] = a; R.drop = R.drop || 0; R.fuel /= 1000; R.heat /= 1000; R.cool /= 1000; R.air /= 1000; R.hull /= 1000; return a[0]; }
