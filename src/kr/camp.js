@@ -2,6 +2,7 @@
 // The Rig has stopped and the crew is in the galley. POOP reads the layer back to them, everyone votes on dinner (it
 // changes the next layer a little), anyone can say something, the host's browser saves the descent, and when the crew
 // is ready the host drills on. The host owns all of it and sends the state whole; this file is only the screen.
+import { crewById } from './crew.js';
 import { MINER } from './art.js';
 
 // dinner: what it does all through the next layer. dig: pick power, armor: suit damage, air: tank size, pack: pack size
@@ -102,7 +103,7 @@ export function createCamp(o) {
     const want = o.quick ? S.lines.length : Math.min(S.lines.length, 1 + Math.floor(t / 2.4));
     const box = $('.kr-camp-talk'); let added = false;
     while (shown < want) { const L = S.lines[shown++]; line(box, 'POOP', null, o.say(L), true); added = true; }
-    while (lastSaid < S.said.length) { const q = S.said[lastSaid++], c = S.crew.find(c => c.id === q.id); if (!c) continue; line(box, c.name, c.color, o.say(TOASTS[q.i] || ''), false); talker = c.id; talkT = t; added = true; }
+    while (lastSaid < S.said.length) { const q = S.said[lastSaid++], c = S.crew.find(c => c.id === q.id); if (!c) continue; line(box, c.who ? `${crewById(c.who).name} (${c.name})` : c.name, c.color, o.say(TOASTS[q.i] || ''), false); talker = c.id; talkT = t; added = true; }
     if (added) box.scrollTop = box.scrollHeight;
   }
   function line(box, who, color, text, poop) { const p = document.createElement('p'); p.className = poop ? 'poop' : ''; p.innerHTML = `<b${color != null ? ` style="color:${hex(color)}"` : ''}>${esc(who)}:</b> ${esc(text)}`; box.appendChild(p); }

@@ -122,3 +122,25 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 
 /* inside a spore cloud: a green murk with a small clear patch round the miner */
 .kr-spore { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+/* the crew: the roster, the name under a tag, speech bubbles */
+.kr-tags div i { display: block; font-style: normal; font-size: 12px; line-height: 10px; color: #d8d2c0; opacity: .85; text-align: center; }
+.kr-barks { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+.kr-bark { position: absolute; transform: translate(-50%, -100%); max-width: min(300px, 60vw); font: 19px/1.05 KPixel, monospace; color: #16110e; background: #f4ecd8; border: 2px solid #16110e; box-shadow: 0 0 0 1px #16110e; padding: 2px 8px 4px; text-align: center; }
+.kr-bark::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -4px; border: 4px solid transparent; border-top-color: #16110e; }
+.kr-bark[hidden] { display: none; }
+.kr-cast { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 4, .55); }
+.kr-cast[hidden] { display: none; }
+.kr-cast-in { font: 18px/1.15 KPixel, monospace; color: #b9f5cf; background: rgba(6, 16, 11, .97); border: 3px solid #2c5a41; box-shadow: 0 0 0 3px #06100b, 0 0 40px rgba(95, 208, 138, .18); padding: 10px 14px 12px; width: min(96vw, 860px); max-height: 96vh; overflow: auto; text-shadow: 0 1px 0 #000; }
+.kr-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.kr-card { display: flex; gap: 10px; align-items: center; text-align: left; font: inherit; color: inherit; background: #0b2016; border: 2px solid #1d3d2c; border-left: 6px solid var(--c); padding: 5px 8px; cursor: pointer; min-height: 84px; }
+.kr-card img { flex: none; width: 72px; height: 72px; image-rendering: pixelated; border: 2px solid #06100b; }
+.kr-card div { min-width: 0; } .kr-card b { color: #ffe9a8; font-weight: 400; font-size: 21px; } .kr-card i { font-style: normal; color: var(--c); margin-left: 8px; }
+.kr-card em { font-style: normal; font-size: 13px; color: #06100b; background: #5f7a6b; padding: 0 4px; margin-left: 8px; white-space: nowrap; }
+.kr-card.on em { background: #ffd23f; } .kr-card.taken em { background: #8fdcff; }
+.kr-card span { display: block; font-size: 16px; color: #9fd9b8; } .kr-card small { display: block; font-size: 14px; color: #5fa880; }
+.kr-card.on { border-color: #ffd23f; border-left-color: var(--c); background: #18260f; } .kr-card:hover, .kr-card.nk-foc { border-color: #5fd08a; border-left-color: var(--c); }
+.kr-who { font: 16px KPixel, monospace; color: #b9f5cf; background: #0b2016; border: 2px solid #2c5a41; padding: 3px 10px 5px; cursor: pointer; float: left; }
+.kr-who:hover, .kr-who.nk-foc { border-color: #5fd08a; }
+.kr-crew small { color: #5fa880; font-size: .85em; }
+@media (max-width: 700px) { .kr-cards { grid-template-columns: 1fr; } }
+@media (max-height: 480px) { .kr-cast-in { font-size: 14px; padding: 6px 10px; } .kr-cards { grid-template-columns: 1fr 1fr 1fr; gap: 4px; } .kr-card { min-height: 0; padding: 3px 5px; gap: 6px; } .kr-card img { width: 40px; height: 40px; } .kr-card b { font-size: 15px; } .kr-card i { display: block; margin: 0; } .kr-card span, .kr-card small { display: none; } .kr-bark { font-size: 13px; } }

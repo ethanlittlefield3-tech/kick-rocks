@@ -22,7 +22,7 @@ export function createHub({ say = t => t } = {}) {
   H.show = on => { strip.hidden = !on; if (!on) { hub.hidden = true; H.open = false; } };
   H.toggle = (on = !H.open) => { H.open = on; hub.hidden = !on; acc = 1; };
 
-  // info: { t, pack, packMax, crew: [{ name, color, x, y, air, suit, dead, me, where }] }
+  // info: { t, pack, packMax, crew: [{ name, who (which of the seven), color, x, y, air, suit, dead, me, where }] }
   H.update = (R, info, dt) => {
     acc += dt; if (acc < 0.16) return; acc = 0;
     const L = H.list = todo(R), top = L[0];
@@ -34,7 +34,7 @@ export function createHub({ say = t => t } = {}) {
     if (!H.open) return;
     set(vit, 'vit', GAUGES.map(([k, l, c, high]) => { const v = Math.max(0, Math.min(1, R[k])); return `<div class="kr-g big${(high ? v > 0.72 : v < 0.25) ? ' warn' : ''}${(high ? v > 0.88 : v < 0.1) ? ' bad' : ''}" style="--c:${c}"><span>${l}</span><i><u style="width:${Math.round(v * 100)}%"></u></i><b>${Math.round(v * 100)}</b></div>`; }).join('') + `<p>THROTTLE <b>${THR[R.thr]}</b> · HOPPER <b>${R.ore}</b> ore · LIGHTS <b>${lit(R) ? 'ON' : 'OFF'}</b> · DRILL <b>${R.done ? 'THROUGH' : R.jam ? 'JAMMED' : R.scram ? 'SHUT DOWN' : drilling(R) ? 'TURNING' : 'STOPPED'}</b></p>`);
     set(list, 'list', L.length ? L.map(x => `<li class="s${x.sev}">${esc(say(x.text))}</li>`).join('') : '<li class="s0">Nothing. Suspicious.</li>');
-    set(crewEl, 'crew', info.crew.map(p => `<div${p.dead ? ' class="dead"' : ''}><i style="background:#${p.color.toString(16).padStart(6, '0')}"></i><span>${esc(p.name)}${p.me ? ' (you)' : ''}</span><em>${p.dead ? 'DOWN' : esc(p.where)}</em><b class="${p.air < 0.3 ? 'bad' : ''}">AIR ${Math.round(p.air * 100)}</b><b class="${p.suit < 0.3 ? 'bad' : ''}">SUIT ${Math.round(p.suit * 100)}</b></div>`).join(''));
+    set(crewEl, 'crew', info.crew.map(p => `<div${p.dead ? ' class="dead"' : ''}><i style="background:#${p.color.toString(16).padStart(6, '0')}"></i><span>${esc(p.name)}${p.me ? ' (you)' : ''}${p.who ? ` <small>${esc(p.who)}</small>` : ''}</span><em>${p.dead ? 'DOWN' : esc(p.where)}</em><b class="${p.air < 0.3 ? 'bad' : ''}">AIR ${Math.round(p.air * 100)}</b><b class="${p.suit < 0.3 ? 'bad' : ''}">SUIT ${Math.round(p.suit * 100)}</b></div>`).join(''));
     // ---- the blueprint ----
     const blink = Math.floor(info.t * 3) & 1, ox = 8, oy = 6, W = cv.width, Hh = cv.height;
     c2.fillStyle = '#06100b'; c2.fillRect(0, 0, W, Hh);

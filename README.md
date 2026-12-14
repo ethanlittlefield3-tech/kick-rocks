@@ -39,6 +39,8 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   - **The Heart's layer**: the planet's shell thins into flesh. It is soft, it bleeds where it is cut (and the blood stays on the walls), its veins throb with the heartbeat and the whole layer brightens with each beat. Ribs of bone arch over the heart, through the caves, and the drill jams on them.
 - **Spore walkers** (the Bloom's own). Fat mushrooms on two legs that amble about the caves. One waddles up to the nearest miner, swells for a breath and bursts into a cloud: inside it a miner sees about as far as their own hands, and the suit's air goes three times as fast. Hitting one sets it off. Fire is the only clean answer: the plasma cutter or a charge kills a walker with no cloud and burns a cloud off.
 - What turns up while the drill runs depends on the layer: rock-eaters everywhere, walkers in the Bloom, crawlers that heard the drill in the Glass and the Heart's layer.
+- **The crew of the Lucky Strike.** Every miner plays one of seven people: Dutch Varga the foreman, Mo Okafor the driller, Pip Rasku the engineer, Juno Kale the scout, Doc Halloran the medic, Boom Santos the blaster, Ada Wren the geologist. Each has a face, a role, and a belt they start with (anyone can still swap tools at the locker). The roster is at the tool locker and in the pause menu, and opens by itself the first time someone plays. Nobody shares: pick a crewmate's character and the two of you trade places. Your browser remembers who you were and asks for them back next time, if they are free.
+- **They talk.** Short speech bubbles over a miner's head, in that character's voice: Boom cheers a blast, Doc counts body bags, Mo talks to the drill, Ada apologises to the rock. They remark on ore, hauls, kills, knocks, deaths, fixes, each new layer and the heart. The host picks who speaks and which line, so the whole crew sees the same bubble. Whoever of the seven nobody is playing stays aboard and comes in on the radio. The gore and language switch tones their lines down too.
 - Still to come in this phase: the first guardian.
 
 ## Phase 2: the Rig
@@ -81,11 +83,12 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 156 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 163 checks
 ```
 
-Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's).
-In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up), `KIT` the kit.
+Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
+The crew test plays a new planet each run and prints its seed; `TEST_SEED=N npm test` plays that planet again. `TEST_SLOW=3` stretches its waits for a slow machine.
+In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up; `KR.openCast(true)` opens the roster, `KR.pickCrew('boom')` picks, `KR.bark(id, 'blast')` and `KR.radio('hi')` make the crew talk), `KIT` the kit.
 
 ## Where things are
 
@@ -100,6 +103,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/camp.js` | The camp night screen (the galley, POOP's read-back, the dinner vote, the toasts), the meals and what they do |
 | `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, and what the director sends in each layer |
+| `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |
 | `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |
 | `src/kr/world.js` | The world of grains: materials, the seeded cave, pick bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
