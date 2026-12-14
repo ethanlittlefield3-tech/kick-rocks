@@ -99,15 +99,39 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT),
-    boulders: [], loot: [], geodes: [], site: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], site: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
   recount(w);
   // let loose sand slide and the pools find their level before anyone arrives (the same on every machine)
   w.awake.fill(6); for (let k = 0, still = 0; k < 4000 && still < 8; k++) still = step(w) ? 0 : still + 1;
+  placeLogs(w); recount(w);
   w.tick = 0; w.edited.clear(); w.changed.clear(); w.awake.fill(0);
   return w;
+}
+// what earlier crews left: a recorder in a dry niche on a cave floor, and what is left of whoever carried it. Two to a layer,
+// one each side of the Rig's way down more or less, out of the heart's own chamber. Done once the sand and the pools have
+// settled, so nothing floods it, and with a dice of its own, so the cave is the cave it was before there were any.
+function placeLogs(w) {
+  const { mat, back } = w, R = rng((w.seed ^ 0x5bd1e995) >>> 0), sealed = w.layer > 0, mid = w.rigStart.cx + RIG_W / 2;
+  w.logs = [];
+  for (let k = 0; k < 900 && w.logs.length < 2; k++) {
+    const x = 24 + Math.floor(R() * (CW - 48)), y0 = (sealed ? 50 : 170) + Math.floor(R() * (CH - (sealed ? 110 : 240)));
+    if (mat[y0 * CW + x] !== M.AIR || !back[y0 * CW + x] || Math.abs(x - mid) < RIG_W / 2 + 36) continue;
+    let fy = y0; while (fy < CH - 24 && mat[(fy + 1) * CW + x] === M.AIR) fy++;
+    if (fy >= CH - 24 || !RIGID[mat[(fy + 1) * CW + x]]) continue;
+    if (Math.hypot(x / CPT - w.heart.x, fy / CPT - w.heart.y) < 22 || w.logs.some(L => Math.abs(L.x / CELL - x) < 150)) continue;
+    if (w.site && Math.abs((x + 0.5) * CELL - w.site.cx) < w.site.w) continue; // not in the wreck
+    let dry = true; for (let dy = -16; dy <= 3 && dry; dy++) for (let dx = -14; dx <= 14; dx++) { const m = mat[(fy + dy) * CW + x + dx]; if (m === M.WATER || m === M.SAND || m === M.GRAVEL) { dry = false; break; } }
+    if (!dry) continue;
+    for (let dy = -9; dy <= 1; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const i = (fy + dy) * CW + x + dx, m = mat[i]; if (m === M.BED || m === M.METAL || m === M.HEART) continue;
+      if (dy === 1) { if (!RIGID[m]) mat[i] = M.ROCK; } else if (m !== M.AIR && (Math.abs(dx) < 4 || dy > -7)) { mat[i] = M.AIR; if (!back[i]) back[i] = w.back0[i] = M.ROCK; }
+    }
+    for (const [dx, dy] of [[-3, 0], [-2, 0], [3, 0], [-3, -1], [2, 0]]) mat[(fy + dy) * CW + x + dx] = M.BONE;
+    w.logs.push({ x: (x + 0.5) * CELL, y: (fy + 1) * CELL });
+  }
 }
 export const cidx = (x, y) => y * CW + x;
 export const inside = (x, y) => x >= 0 && y >= 0 && x < CW && y < CH;

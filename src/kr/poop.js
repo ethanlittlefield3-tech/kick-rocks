@@ -66,6 +66,9 @@ export const LINES = {
   abort: ['{n} called it off. Make up your minds.', 'Drop cancelled. {n} lost their nerve.'],
   left: ['{n} missed the drop. We will scrape them off the hull later.', '{n} got left behind. The lever does not care, {n}.'],
   arrive: ['New layer. Older rock, worse smell. The thumping is louder. Start the drill.', 'We are through into the next layer. Something down here knows we are coming. Throttle.', 'Welcome to the basement. Same job: keep me fed, keep me cool, keep me in one piece.'],
+  moodDown: ['Feel that? The pulse just picked up. It did not like that. Expect company.', 'The thumping is faster. You are pissing it off. Carry on, see what happens.', 'Pulse is up. Every bang and every dead bug, it feels. Just so you know.'],
+  moodUp: ['The pulse is easing off. Whatever you are doing, it has stopped hating it.', 'It has gone quieter down there. Do not get used to it.', 'Pulse is slowing. I think it likes you better when you are not exploding things.'],
+  log: ['{n} found a recording. Somebody was down here before us. It is in the log book now.', 'Another dead crew\'s diary, {n}? Lovely. Filed in the log book.', 'A recording. {n} keeps digging up the last lot. I am keeping count.'],
   back: ['Right. Pretend that never happened. Same layer, fewer supplies. Do better.', 'Back at the last camp. I patched what I could. We lost ore. Do not lose me again.'],
 };
 const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'heck'], [/shit/gi, 'crud'], [/bitch/gi, 'jerk'], [/bastards?/gi, 'pals'], [/dumbass/gi, 'genius'], [/ass\b/gi, 'butt'], [/damn /gi, ''], [/pissing/gi, 'a rest stop'], [/pissed/gi, 'cross']];

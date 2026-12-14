@@ -80,7 +80,7 @@ export function createCamp(o) {
       <div class="kr-camp-head"><b>CAMP NIGHT</b><span class="kr-camp-where"></span><i class="kr-camp-saved"></i></div>
       <canvas class="kr-camp-scene" width="${SW}" height="${SH}"></canvas>
       <div class="kr-camp-cols">
-        <div class="kr-camp-talk" aria-live="polite"></div>
+        <div class="kr-camp-left"><div class="kr-camp-talk" aria-live="polite"></div><div class="kr-cv"></div></div>
         <div class="kr-camp-side">
           <h4>Dinner <small>most votes wins, and lasts the next layer</small></h4><div class="kr-meals"></div>
           <h4>Say something</h4><div class="kr-toasts"></div>
@@ -90,7 +90,7 @@ export function createCamp(o) {
       </div></div>`;
     root.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
-      if (b.dataset.meal !== undefined) o.on.vote(+b.dataset.meal); else if (b.dataset.toast !== undefined) o.on.toast(+b.dataset.toast);
+      if (b.dataset.cv !== undefined) o.on.cvote(+b.dataset.cv); else if (b.dataset.meal !== undefined) o.on.vote(+b.dataset.meal); else if (b.dataset.toast !== undefined) o.on.toast(+b.dataset.toast);
       else if (b.classList.contains('kr-ready')) o.on.ready(!(S.ready || []).includes(o.net.myId)); else if (b.classList.contains('kr-go')) o.on.go(); else if (b.classList.contains('kr-keep')) o.on.keep();
     });
     document.body.appendChild(root);
@@ -109,8 +109,11 @@ export function createCamp(o) {
   function line(box, who, color, text, poop) { const p = document.createElement('p'); p.className = poop ? 'poop' : ''; p.innerHTML = `<b${color != null ? ` style="color:${hex(color)}"` : ''}>${esc(who)}:</b> ${esc(text)}`; box.appendChild(p); }
   function paint() {
     const me = o.net.myId, host = o.net.host, votes = S.votes || {}, ready = S.ready || [], mine = votes[me];
-    $('.kr-camp-where').textContent = `${S.name} is behind you · ${S.depth} m down · next: ${S.next} (layer ${S.layer + 2} of ${S.layers})`;
+    $('.kr-camp-where').textContent = `${S.name} is behind you · ${S.depth} m down · next: ${S.next} (layer ${S.layer + 2} of ${S.layers})${S.pulse ? ' · the planet is ' + S.pulse.toLowerCase() : ''}`;
     $('.kr-camp-saved').textContent = S.saved ? 'Saved on the host’s machine' : 'Not saved';
+    // the crew's vote: two ways to go, a dot for every hand up, a star on the foreman's (it breaks a tie)
+    const V = S.vote, cv = S.cv || {}, fore = S.crew.find(c => c.id === S.fore);
+    $('.kr-cv').innerHTML = !V ? '' : `<h4>Crew vote: ${esc(V.title)} <small>most hands wins${fore ? `, ${esc(fore.who ? crewById(fore.who).name : fore.name)} breaks a tie` : ''}</small></h4><p>${esc(o.say(V.text))}</p><div class="kr-cv-o">` + V.opts.map((q, i) => { const who = S.crew.filter(c => cv[c.id] === i); return `<button data-cv="${i}" class="${cv[me] === i ? 'on' : ''}"><b>${esc(q.name)}</b><small>${esc(o.say(q.does))}</small><span>${who.map(c => `<i style="background:${hex(c.color)}"${c.id === S.fore ? ' class="f"' : ''}></i>`).join('')}</span></button>`; }).join('') + '</div>';
     $('.kr-meals').innerHTML = S.meals.map((id, i) => { const M = mealOf(id), who = S.crew.filter(c => votes[c.id] === i); return `<button data-meal="${i}" class="${mine === i ? 'on' : ''}"><b>${esc(M.name)}</b><small>${esc(M.does)}</small><span>${who.map(c => `<i style="background:${hex(c.color)}"></i>`).join('')}</span></button>`; }).join('');
     const used = S.said.filter(q => q.id === me).length;
     $('.kr-toasts').innerHTML = TOASTS.map((tx, i) => `<button data-toast="${i}"${used >= 2 ? ' disabled' : ''}>${esc(o.say(tx))}</button>`).join('');
@@ -127,7 +130,7 @@ export function createCamp(o) {
 }
 
 // what POOP makes of the layer: rows are [{ name, s: that layer's stats }]. Answers lines of text
-export function banter({ name, depth, rows, left, lever, hull, n }) {
+export function banter({ name, depth, rows, left, lever, hull, n, mood = 2, logs = 0, logN = 12, vote = null }) {
   const L = [], sum = k => rows.reduce((a, r) => a + (r.s[k] || 0), 0), top = k => rows.reduce((a, r) => (r.s[k] || 0) > (a ? a.s[k] || 0 : 0) ? r : a, null);
   const deaths = sum('deaths'), ore = sum('ore'), pick = a => a[Math.floor(Math.random() * a.length)];
   L.push(pick([`${name} is behind us. ${depth} metres of rock, ${ore} ore through the hopper, ${deaths} dead ${deaths === 1 ? 'miner' : 'miners'}. I have seen worse. Not often.`, `That was ${name}. ${depth} metres down and the hull is at ${Math.round(hull * 100)} percent. Sit. Eat. Try not to bleed on the table.`]));
@@ -137,7 +140,9 @@ export function banter({ name, depth, rows, left, lever, hull, n }) {
   const k = top('kills'); if (k && k.s.kills > 0) L.push(pick([`${k.name} killed ${k.s.kills} of the locals. They will remember that.`, `${k.name}: ${k.s.kills} kills. Wash before you sit down.`]));
   const f = top('fixes'); if (f && f.s.fixes > 2) L.push(`${f.name} fixed ${f.s.fixes} things I broke. We do not talk about who broke them.`);
   if (left && left.length) L.push(pick([`${left.join(' and ')} missed the drop. We scraped what we could off the hull.`, `${lever || 'Somebody'} pulled the lever with ${left.join(' and ')} still outside. Cold. I liked it.`]));
-  L.push(pick(['It gets warmer from here. And that noise is not the drill. Something down there is beating.', 'Below us the rock is older and it hums. I do not like things that hum. Pick your dinner.']));
-  L.push('Vote on dinner, say your piece, and tell me when you are ready. We drill at dawn. There is no dawn.');
+  L.push(['The pulse is fast and hard. It is furious with us, and everything down there is coming for the drill. Proud of yourselves?', 'The pulse is quick. It is angry. That is what the blasting and the killing bought us.', 'The pulse is steady. It is watching us. It has not made its mind up.', 'The pulse has slowed right down. It is calm. I did not know you lot had "gentle" in you.', 'The pulse is slow and soft. I think it is curious about us. I do not like being interesting.'][mood] || 'Something down there is beating.');
+  if (logs) L.push(pick([`You have dug up ${logs} of the ${logN} recordings the earlier crews left. Read them in the log book. I have. I did not sleep.`, `${logs} of ${logN} recordings found. Every one is a crew that sat where you are sitting.`]));
+  if (vote) L.push(`One thing to settle before we drop. ${vote.text} ${vote.opts[0].name}, or ${vote.opts[1].name.toLowerCase()}? Hands up.`);
+  L.push('Vote, pick your dinner, say your piece, and tell me when you are ready. We drill at dawn. There is no dawn.');
   return L;
 }

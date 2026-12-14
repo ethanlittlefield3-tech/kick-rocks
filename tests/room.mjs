@@ -54,6 +54,15 @@ try {
     const orders = new Set(); let ends = true;
     for (let seed = 1; seed <= 40; seed++) { const o = [0, 1, 2, 3].map(i => BIO.biomeOf(seed, i, 4)); ends = ends && o[0] === 'crust' && o[3] === 'living' && o.slice(1, 3).sort().join() === 'crystal,fungal'; orders.add(o.join('>')); }
     ok('A descent is the Crust, then the Bloom and the Glass in the order the planet\'s seed picks, then the Heart', ends && orders.size === 2, [...orders].join(' | '));
+    // ---- what earlier crews left: two recordings to a layer ----
+    const ST = await import('../src/kr/story.js'), crust = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' }), crust2 = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' });
+    const room = w => w.logs.length === 2 && w.logs.every(L => { const x = Math.floor(L.x / WD.CELL), fy = Math.round(L.y / WD.CELL) - 1; for (let d = 0; d < 6; d++) if (w.mat[(fy - d) * WD.CW + x] !== M.AIR) return false; return w.mat[(fy + 1) * WD.CW + x] !== M.AIR; });
+    ok('Every kind of layer hides two recordings, each in a dry niche a miner can stand in, the same every time', [crust, bloom, glass, heart].every(room) && JSON.stringify(crust.logs) === JSON.stringify(crust2.logs), [crust, bloom, glass, heart].map(w => w.logs.length).join());
+    let sorted = true; const firsts = new Set();
+    for (let seed = 1; seed <= 40; seed++) { const ids = [0, 1, 2, 3].map(l => ST.logIds(seed, l, 4)), flat = ids.flat(); sorted = sorted && new Set(flat).size === 8 && flat.every(i => i >= 1 && i < ST.LOG_N) && ids[0].every(i => ST.LOGS[i].deep === 0) && ids[3].every(i => ST.LOGS[i].deep === 2) && flat.every((i, k) => !k || ST.LOGS[flat[k - 1]].deep <= ST.LOGS[i].deep); firsts.add(ids[0].join()); }
+    ok('Which recordings a descent holds is the seed\'s pick: eight of the eleven, none twice, the crews that got deepest at the bottom', sorted && firsts.size > 4, `${firsts.size} different first layers in 40 planets`);
+    const sv = await import('../src/kr/save.js'), bad = sv.check({ v: 1, game: 'kick-rocks', seed: 5, layer: 1, layers: 4, rig: { ore: 3 }, mood: -9, logs: [1, 1, 'x', 99, 4], mod: { calm: 1e9, meaner: 'lots', vote: 'nope', pick: 7 } });
+    ok('A save file\'s story is checked like the rest of it: a mood out of range, recordings that do not exist and a made-up vote are put right', !!bad && bad.mood === -1 && bad.logs.join() === '1,4' && bad.mod.calm === 600 && bad.mod.meaner === 0 && bad.mod.vote === '' && bad.mod.pick === 0, JSON.stringify(bad && [bad.mood, bad.logs, bad.mod]));
   }
   const host = await open('host', `${BASE}&autohost=1&name=Host&code=${CODE}${+process.env.TEST_SEED ? '&seed=' + +process.env.TEST_SEED : ''}`); // TEST_SEED=N: the planet of an earlier run
   ok('The host opens a room with a code', await waitFor(host, c => window.KIT && KIT.net.code === c, CODE), CODE);
@@ -151,7 +160,8 @@ try {
 
   // ---- sand and water fall, and everyone ends up with the same grains ----
   const sand = await kr(host, () => { const w = KR.w; for (let y = 160; y < 560; y++) for (let x = 20; x < 780; x++) { const i = y * 800 + x; let free = w.back[i] !== 0 && w.back[i] !== 8; for (let k = 0; k < 6 && free; k++) free = w.mat[i + k * 800] === 0; if (free) { KR.setCell(x, y, 4); KR.setCell(x + 1, y, 12); return i; } } return -1; });
-  ok('Sand with nothing under it falls', await waitFor(host, i => KR.w.mat[i] === 0 && [1, 2, 3, 4, 5, 6, 7, 8].some(k => KR.w.mat[i + k * 800] === 4), sand, 8000));
+  // (wherever it has got to: the first thing under where it was is the sand itself, still falling or landed. A fixed few cells below only caught it while the game ran slow)
+  ok('Sand with nothing under it falls', await waitFor(host, i => { const m = KR.w.mat; if (m[i] !== 0) return false; for (let j = i + 800; j < m.length; j += 800) { if (m[j] === 4) return true; if (m[j] !== 0 && m[j] !== 12) return false; } return false; }, sand, 8000));
   ok('Water with nothing under it falls too', await waitFor(host, i => KR.w.mat[i + 1] === 0, sand, 8000));
   await kr(host, () => { KR.simOff = true; }); await pause(host, 1500);
   const hs = await kr(host, () => KR.checksum());
@@ -271,9 +281,11 @@ try {
   await f4.keyboard.up('KeyJ');
   // charges
   const airB = await countIn(host, 0, spot2); await kr(f4, () => KR.hold(2)); await waitFor(f4, () => KR.toolT === 0, null, 8000); await f4.keyboard.press('KeyJ');
+  const mood0 = await kr(host, () => KR.run.mood);
   ok('A thrown charge sticks to the rock, and everyone sees it', await waitFor(host, () => [...KR.ents.values()].some(E => E.k === 'charge' && E.stuck), null, 8000) && (await Promise.all(friends.map(p => waitFor(p, () => [...KR.ents.values()].some(E => E.k === 'charge'), null, 8000)))).every(Boolean), `${await kr(f4, () => KR.ammo.charge)} left`);
   await f4.screenshot({ path: 'tests/out/charge.png' });
   ok('It goes off and leaves a hole in the rock', await waitFor(host, ([s, a]) => { const w = KR.w, cx = Math.floor(s.x / 4), cy = Math.floor(s.y / 4); let n = 0; for (let y = cy - 20; y <= cy + 20; y++) for (let x = cx - 20; x <= cx + 20; x++) if (w.mat[y * 800 + x] === 0) n++; return n > a + 120; }, [spot2, airB], 40000), `${(await countIn(host, 0, spot2)) - airB} grains gone`);
+  ok('The planet feels a blast: its mood sours', await waitFor(host, m => KR.run.mood < m - 0.02, mood0, 8000), `${mood0.toFixed(3)} to ${(await kr(host, () => KR.run.mood)).toFixed(3)}`);
   ok('Standing next to your own charge kills you: the world hurts everyone', await waitFor(f4, () => KR.dead > 0 && /BLOWN/.test(document.querySelector('.kr-dead').textContent), null, 15000) && await waitFor(host, id => KR.stats[id].deaths === 1, f4id, 8000));
   await waitFor(f4, () => !KR.dead, null, 40000);
   // drill lance
@@ -492,6 +504,27 @@ try {
   await waitFor(f2, () => KR.t > KR.menuT, null, 8000); await f2.keyboard.press('KeyE');
   ok('Use again stops the recording', await waitFor(f2, () => document.querySelector('.kr-log').hidden, null, 8000));
 
+  // ---- the story: what earlier crews left, the log book, and the planet's mood ----
+  ok('The flight recorder is now in the descent\'s log on every machine, and in each browser\'s log book', (await Promise.all(all.map(p => waitFor(p, () => KR.run.logs.includes(0) && JSON.parse(localStorage.getItem('kr-book') || '[]').includes(0), null, 10000)))).every(Boolean));
+  const rec = await kr(host, () => { const L = KR.spots.find(s => s.id > 0); KR.fillDisc(L.x, L.y + 16, 16, 2); KR.fillDisc(L.x, L.y - 15, 14, 0); return L; }); // (the niche again, in case an earlier check filled it in)
+  await waitFor(f3, L => KR.w.mat[Math.floor((L.y - 14) / 4) * 800 + Math.floor(L.x / 4)] === 0 && KR.spots.some(s => s.id === L.id && s.x === L.x && s.y === L.y), rec, 10000);
+  await f3.bringToFront(); await kr(f3, L => KR.goto(L.x, L.y - 2), rec); await pause(f3, 700); await waitFor(f3, () => KR.t > KR.menuT && KR.me.ground, null, 8000);
+  ok('What an earlier crew left in the rock offers to be played back', await waitFor(f3, () => /old recorder|Scratches on the wall/.test((document.querySelector('.nk-prompt') || {}).textContent || ''), null, 8000));
+  await f3.keyboard.press('KeyE');
+  ok('Playing it counts for the whole crew: 2 of the 12 found, and everyone is told who found it', (await Promise.all(all.map(p => waitFor(p, i => KR.run.logs.length === 2 && KR.run.logs.includes(i), rec.id, 10000)))).every(Boolean) && await waitFor(f1, () => /Miner3 found a recording/.test(document.querySelector('.nk-feed').textContent), null, 10000), `recording ${rec.id}`);
+  await pause(f3, 3200); await f3.screenshot({ path: 'tests/out/recording.png' });
+  await waitFor(f3, () => KR.t > KR.menuT, null, 8000); await f3.keyboard.press('KeyE'); await waitFor(f3, () => document.querySelector('.kr-log').hidden, null, 8000);
+  await kr(f3, () => KR.openBook(true));
+  ok('The log book keeps both to read again, and shows ten still to find', await waitFor(f3, () => { const b = document.querySelector('.kr-book'); return !b.hidden && b.querySelectorAll('.kr-book-l button').length === 12 && b.querySelectorAll('.kr-book-l button:not([disabled])').length === 2 && b.querySelector('.kr-book-t').textContent.length > 80; }, null, 8000));
+  await f3.screenshot({ path: 'tests/out/book.png' }); await kr(f3, () => KR.openBook(false));
+  await kr(host, () => { KR.run.mood = -0.1; KR.moodBy(-0.3); });
+  ok('The planet\'s mood is one number on every machine, and POOP says when it turns', (await Promise.all(all.map(p => waitFor(p, () => Math.abs(KR.run.mood + 0.4) < 0.06, null, 10000)))).every(Boolean) && await waitFor(f1, () => /pulse just picked up|thumping is faster|Pulse is up/.test(document.querySelector('.nk-feed').textContent), null, 10000));
+  await f3.keyboard.press('Tab');
+  ok('The hub shows the pulse and how much of the truth is dug up', await waitFor(f3, () => { const h = document.querySelector('.kr-hub'), t = h.querySelector('.kr-story').textContent; return !h.hidden && /PULSE ANGRY/.test(t) && /RECORDINGS 2 of 12/.test(t) && /SIGNAL/.test(t); }, null, 8000), await kr(f3, () => document.querySelector('.kr-story').textContent));
+  await f3.keyboard.press('Tab');
+  const hb0 = await kr(f3, () => [KR.t, KR.beatPh]); await waitFor(f3, t => KR.t > t + 3, hb0[0], 20000); const hb1 = await kr(f3, () => [KR.t, KR.beatPh]), rate = (hb1[1] - hb0[1]) / (hb1[0] - hb0[0]);
+  ok('An angry planet\'s heart beats faster: about every 1.4 s, not every 1.6', rate > 0.68 && rate < 0.78, `one beat every ${(1 / rate).toFixed(2)} s`);
+
   // ---- the floor of the first layer: the drop lever, a camp night, a save, and the layer under it ----
   ok('A descent is two layers, and the heart is not in the first one', (await Promise.all(all.map(p => kr(p, () => KR.run.layers === 2 && KR.run.layer === 0 && !KR.w.last && !KR.rig.last)))).every(Boolean));
   await kr(host, () => { KR.calm = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler') KR.ents.delete(E.id); KR.rigSet({ done: 1, thr: 0, ore: 23, hull: 0.8, heat: 0.2, breaches: [] }); });
@@ -513,12 +546,15 @@ try {
   ok('The descent is saved in the host\'s browser, with what the Rig is carrying', await kr(host, () => { const S = KR.readSave(); return !!S && S.layer === 1 && S.layers === 2 && S.rig.ore === 23 && KR.camp.state.saved; }) && await kr(f2, () => !KR.readSave()));
   await f2.bringToFront(); await f2.click('.kr-meals button:nth-child(2)', CLICK); await f3.click('.kr-meals button:nth-child(2)', CLICK); await f1.click('.kr-meals button:nth-child(1)', CLICK);
   ok('Dinner is a vote, and everyone sees how it stands', (await Promise.all(all.map(p => waitFor(p, () => { const v = Object.values(KR.camp.state.votes); return v.length === 3 && v.filter(x => x === 1).length === 2 && document.querySelectorAll('.kr-meals button:nth-child(2) span i').length === 2; }, null, 10000)))).every(Boolean));
+  await f2.click('.kr-cv-o button:nth-child(2)', CLICK); await f3.click('.kr-cv-o button:nth-child(2)', CLICK); await f1.click('.kr-cv-o button:nth-child(1)', CLICK);
+  ok('The table has a crew vote too, and everyone sees the hands', (await Promise.all(all.map(p => waitFor(p, () => { const S = KR.camp.state, v = Object.values(S.cv || {}); return !!S.vote && S.vote.opts.length === 2 && v.length === 3 && v.filter(x => x === 1).length === 2 && document.querySelectorAll('.kr-cv-o button:nth-child(2) span i').length === 2 && document.querySelectorAll('.kr-cv-o button:nth-child(1) span i').length === 1; }, null, 10000)))).every(Boolean), await kr(host, () => KR.camp.state.vote.title));
   await f3.click('.kr-toasts button:nth-child(4)', CLICK);
   ok('A miner says something, and the table hears it', (await Promise.all(all.map(p => waitFor(p, () => [...document.querySelectorAll('.kr-camp-talk p')].some(e => /^\w+ \(Miner3\):/.test(e.textContent) && /kick it/.test(e.textContent)), null, 10000)))).every(Boolean));
   for (const p of [f1, f2, phone]) await p.click('.kr-ready', CLICK);
   ok('Ready shows for the crew, and only the host can drill on', await waitFor(late, () => KR.camp.state.ready.length === 3 && /3 of 7 ready/.test(document.querySelector('.kr-camp-who').textContent) && document.querySelector('.kr-go').hidden, null, 10000) && await kr(host, () => !document.querySelector('.kr-go').hidden));
   await host.bringToFront(); await pause(host, 400); await host.screenshot({ path: 'tests/out/camp.png' }); await phone.screenshot({ path: 'tests/out/camp-phone.png' });
   const dinner = await kr(host, () => KR.camp.state.meals[1]);
+  const told = await kr(host, () => ({ vote: KR.camp.state.vote.id, mood: KR.run.mood, rig: { ...KR.carry.rig }, logs: KR.run.logs.slice() })), won = (await import('../src/kr/story.js')).voteById(told.vote).opts[1], moodWant = Math.max(-1, Math.min(1, told.mood + (won.mood || 0)));
   await host.click('.kr-go', CLICK);
   const below = await Promise.all(all.map(p => waitFor(p, () => KR.running && KR.run.layer === 1 && KR.w.last && !KR.camp.open && !KR.over && KR.players.size === 7, null, 40000)));
   ok('Drill on: every miner is in the layer below, the one with the heart in it', below.every(Boolean), below.map(Number).join(''));
@@ -527,6 +563,9 @@ try {
   ok('It is the same sealed cave for everyone', (await Promise.all(all.map(p => waitFor(p, h => KR.checksum() === h && KR.w.mat[4 * 800 + 400] === 3, sum2, 20000)))).every(Boolean), sum2);
   await kr(host, () => { KR.simOff = false; });
   ok('It is the planet\'s living layer: flesh and bone, in its own colours', (await Promise.all(all.map(p => kr(p, () => { let f = 0, b = 0; const m = KR.w.mat; for (let i = 0; i < m.length; i += 7) { if (m[i] === 18) f++; else if (m[i] === 19) b++; } return KR.w.biome === 'living' && f > 15000 && b > 800 && KR.view.amb[0] > KR.view.amb[2]; })))).every(Boolean));
+  ok('The vote went the way of the most hands, and the layer below knows it', (await Promise.all(all.map(p => waitFor(p, ([v, m, c, e]) => KR.run.mod.vote === v && KR.run.mod.pick === 1 && KR.run.mod.calm === c && KR.run.mod.meaner === e && Math.abs(KR.run.mood - m) < 0.05, [told.vote, moodWant, won.calm || 0, won.meaner || 0], 10000)))).every(Boolean), `${told.vote}: ${won.name}`);
+  ok('What the vote cost or bought is in the Rig, and the planet\'s mood moved with it', await kr(host, ([rig, d]) => Object.entries(d).every(([k, v]) => Math.abs(KR.rig[k] - Math.max(0, Math.min(1, (rig[k] || 0) + v))) < 0.04), [told.rig, won.rig || {}]), `mood ${told.mood.toFixed(2)} to ${moodWant.toFixed(2)}${won.rig ? ', rig ' + JSON.stringify(won.rig) : ''}`);
+  ok('The recordings found and the mood ride down with the Rig, and are in the save', (await Promise.all(all.map(p => kr(p, l => KR.run.logs.length === l.length && l.every(i => KR.run.logs.includes(i)), told.logs)))).every(Boolean) && await kr(host, ([v, m, l]) => { const S = KR.readSave(); return !!S && S.mod.vote === v && S.mod.pick === 1 && Math.abs(S.mood - m) < 0.01 && S.logs.length === l.length; }, [told.vote, moodWant, told.logs]));
   ok('The Rig brought its hopper down with it, and dinner counts', await waitFor(f2, d => KR.rig.ore === 23 && KR.run.buff === d, dinner, 10000) && await kr(host, d => KR.run.buff === d, dinner), dinner);
   await host.screenshot({ path: 'tests/out/layer2.png' });
 

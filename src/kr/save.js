@@ -2,6 +2,8 @@
 // After every camp night the host's browser keeps the descent: the planet's seed, which layer comes next, the Rig's
 // numbers, what the last meal did, how deep the crew is and each miner's running tally (by the name they play under).
 // The host can also keep it as a file and load it on another machine: whoever holds the file can host next time.
+// The story rides along: the planet's mood, the recordings found, and what the crew's last vote did to the layer below.
+import { cleanMod, cleanLogs } from './story.js';
 const KEY = 'kr-save', V = 1;
 const num = v => typeof v === 'number' && isFinite(v);
 
@@ -16,6 +18,7 @@ export function check(S) {
     rig: Object.fromEntries(Object.entries(S.rig).filter(([k, v]) => /^[a-z]{1,10}$/i.test(k) && num(v)).slice(0, 24)),
     tally: S.tally && typeof S.tally === 'object' ? Object.fromEntries(Object.entries(S.tally).slice(0, 32).map(([n, t]) => [String(n).slice(0, 16), Object.fromEntries(Object.entries(t || {}).filter(([, v]) => num(v)).slice(0, 12))])) : {},
     hits: num(S.hits) ? S.hits : 0,
+    mood: num(S.mood) ? Math.max(-1, Math.min(1, S.mood)) : 0, logs: cleanLogs(S.logs), mod: cleanMod(S.mod),
   };
 }
 export const makeSave = S => ({ v: V, game: 'kick-rocks', at: Date.now(), ...S });
