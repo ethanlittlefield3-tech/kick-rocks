@@ -67,7 +67,7 @@ export const BIOMES = {
       gravel: ['#5e4d56', '#6a5861', '#52424a', '#75626b'],
     },
     rim: { 1: [0.85, 0.42, 0.42], 2: [0.72, 0.55, 0.58], 3: [0.3, 0.14, 0.17], 4: [0.9, 0.7, 0.62], 10: [0.85, 0.45, 0.45], 11: [0.75, 0.58, 0.6] },
-    crit: { eater: 2, crawler: 1 },
+    crit: { eater: 1, crawler: 1, anti: 3 },
   },
 };
 export const biome = key => BIOMES[key] || BIOMES.crust;

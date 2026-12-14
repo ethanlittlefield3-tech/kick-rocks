@@ -201,7 +201,7 @@ export const RG = {
 };
 export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 // creatures: two frames each, drawn facing right
-export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]],
+export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]], anti: [[232, 380, 14, 14], [250, 380, 14, 14], [268, 380, 14, 14]],
   // the Queen: two steps, jaws wide (chewing, lunging), reared up, and on her back
   queen: [[0, 404, 80, 48], [84, 404, 80, 48], [168, 404, 80, 48], [252, 404, 80, 48], [336, 404, 80, 48]],
   // the Broodmother: at rest, a breath in, spitting, wilted. Her bulbs: shut, open, burnt out, rotten
@@ -634,6 +634,15 @@ function drawCritters(put) {
     for (let y = 0; y < 5; y++) for (let x = 1; x < 7; x++) { const q = Math.hypot((x - 3.5) / 2.9, (y - 2.2) / 2.4); if (q > 1) continue; P(ox + x, oy + y, q > 0.75 ? '#5d8fa8' : y < 2 ? '#f2fdff' : '#bfe6f5', 0.6, q > 0.75 ? 0 : 0.35); }
     P(ox + 5, oy + 2, '#10222c', 0.2); P(ox + 6, oy + 3, '#ff7a6a', 0.5, 0.8);
     for (const lx of [1, 3, 5]) P(ox + lx + (f ? 1 : 0), oy + 5 + ((lx + f) & 1), '#10222c', 0.2);
+  });
+  // antibody: a pale, three-pronged cell, a stem and two arms with fat glowing tips; the third frame has its arms clamped shut, tips gone red
+  CR.anti.forEach(([ox, oy], f) => {
+    const blob = (cx, cy, r, col, edge, h, e) => { for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) { const q = Math.hypot(x - cx, y - cy) / r; if (q > 1) continue; P(ox + x, oy + y, q > 0.7 ? edge : col, q > 0.7 ? 0.2 : h, q > 0.7 ? 0 : e); } };
+    const arm = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2); for (let k = 0; k <= n; k++) { const x = Math.round(x0 + (x1 - x0) * k / n), y = Math.round(y0 + (y1 - y0) * k / n); P(ox + x, oy + y, '#e9cdd4', 0.45); P(ox + x + 1, oy + y, '#7a4656', 0.2); } };
+    const spread = f === 0 ? 5 : f === 1 ? 4 : 2, tip = f === 2 ? '#ff4a5e' : '#fff0c8';
+    arm(7, 7, 7, 12); arm(7, 7, 7 - spread, 2 + (f === 2 ? 2 : 0)); arm(7, 7, 7 + spread, 2 + (f === 2 ? 2 : 0));
+    blob(7, 7, 2.6, '#f4dde2', '#6a3a4c', 0.6, 0);
+    for (const [x, y] of [[7 - spread, 2 + (f === 2 ? 2 : 0)], [7 + spread, 2 + (f === 2 ? 2 : 0)], [7, 12]]) blob(x, y, 1.7, tip, '#6a3a4c', 0.8, 0.85);
   });
   // spore walker: a fat mushroom on two stub legs; the third frame is the cap swollen tight and about to go
   CR.walker.forEach(([ox, oy], f) => {

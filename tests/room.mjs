@@ -79,6 +79,8 @@ try {
     const orders = new Set(); let ends = true;
     for (let seed = 1; seed <= 40; seed++) { const o = [0, 1, 2, 3].map(i => BIO.biomeOf(seed, i, 4)); ends = ends && o[0] === 'crust' && o[3] === 'living' && o.slice(1, 3).sort().join() === 'crystal,fungal'; orders.add(o.join('>')); }
     ok('A descent is the Crust, then the Bloom and the Glass in the order the planet\'s seed picks, then the Heart', ends && orders.size === 2, [...orders].join(' | '));
+    { const CRm = await import('../src/kr/critters.js'), A = CRm.ANTI;
+      ok('Antibodies are the Heart\'s own creature, and how far one notices a miner follows the planet\'s mood: a kind planet\'s leave everyone be', BIO.biome('living').crit.anti > 0 && !BIO.biome('crust').crit.anti && A.sense(0.6) === 0 && A.sense(0) > 60 && A.sense(-1) > A.sense(0) && A.group(-1) > A.group(0), `${A.sense(0.6)}, ${A.sense(0)}, ${A.sense(-1)} px`); }
     // ---- what earlier crews left: two recordings to a layer ----
     const ST = await import('../src/kr/story.js'), crust = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' }), crust2 = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' });
     const room = w => w.logs.length === 2 && w.logs.every(L => { const x = Math.floor(L.x / WD.CELL), fy = Math.round(L.y / WD.CELL) - 1; for (let d = 0; d < 6; d++) if (w.mat[(fy - d) * WD.CW + x] !== M.AIR) return false; return w.mat[(fy + 1) * WD.CW + x] !== M.AIR; });
@@ -1048,19 +1050,23 @@ try {
     const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 14; y < cy; y++) for (let k = cx - 32; k <= cx + 32; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2 }; });
     const roomAt = p => waitFor(p, s => { for (let y = Math.floor(s.y / 4) - 13; y < Math.floor(s.y / 4); y++) for (const dx of [-28, -14, 0, 14, 28]) if (KR.w.mat[y * 800 + Math.floor(s.x / 4) + dx] !== 0) return false; return true; }, room, 15000);
     const put = async (p, x) => { await roomAt(p); await kr(p, ([x, y]) => { KR.goto(x, y); KR.suit = 1; }, [x, room.y]); await hostHas(p); await waitFor(p, () => KR.me.ground, null, 5000); };
-    const shift = `(async () => { dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' })); await new Promise(r => setTimeout(r, 40)); dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftLeft' })); })()`;
     await put(F2, room.x - 90);
     await kr(host, id => { KR.rollSeen = 0; clearInterval(KR.rollW); KR.rollW = setInterval(() => { const P = KR.players.get(id); if (P && P.s && (P.s.l & 8)) KR.rollSeen = 1; }, 10); }, f2i);
-    const R = await kr(F2, async sh => { const zz = ms => new Promise(r => setTimeout(r, ms)), x0 = KR.me.x; let h = 99; eval(sh); for (let k = 0; k < 30; k++) { await zz(15); h = Math.min(h, KR.me.h); } await zz(300); return { moved: Math.round(Math.abs(KR.me.x - x0)), h, rolls: KR.rolls | 0, menu: Math.max(0, KR.menuT - KR.t).toFixed(1) }; }, shift);
+    // (the game is watched step by step: on a slow machine one frame is several steps, and a whole roll fits inside one)
+    const stepRoll = `(each) => new Promise(res => { const f = KR.frame, r0 = KR.rolls | 0, t0 = performance.now(), key = t => dispatchEvent(new KeyboardEvent(t, { code: 'ShiftLeft' })); let ph = 0, after = 0;
+      const end = v => { KR.frame = f; res(v); }; KR.frame = (dt, d) => { f(dt, d); if (ph === 0) { key('keydown'); ph = 1; } else if (ph === 1) { key('keyup'); ph = 2; }
+        const on = (KR.rolls | 0) > r0; if (on) { const v = each(after++); if (v) return end(v); } if (performance.now() - t0 > 10000) end({ timeout: true, rolls: KR.rolls | 0, ph }); }; })`;
+    const R = await kr(F2, async sr => { const x0 = KR.me.x; let h = 99; const v = await eval(sr)(k => { if (KR.me.rollT > 0) h = Math.min(h, KR.me.h); return k > 12 && !(KR.me.rollT > 0) ? { ok: 1 } : null; }); return { moved: Math.round(Math.abs(KR.me.x - x0)), h, rolls: KR.rolls | 0, ...v }; }, stepRoll);
     ok('A roll (Shift) tucks the miner down to a crouch and carries them a good way along', R.moved > 60 && R.h === 16, JSON.stringify(R));
     ok('The crew sees the roll', await waitFor(host, () => KR.rollSeen === 1, null, 5000)); await kr(host, () => clearInterval(KR.rollW));
     // a blow mid-roll (a creature's, a spike's, a boulder, a blast) misses; a cloud of spores does not, and nor does the same blow a moment later
-    const D = await kr(F2, async sh => { const zz = ms => new Promise(r => setTimeout(r, ms)); await zz(900); KR.suit = 1; eval(sh); await zz(70); const rolling = KR.me.rollT > 0;
-      KIT.net.emit('hostmsg', { t: 'hurt', a: 0.3, why: 'glass' }); const s1 = KR.suit; KIT.net.emit('hostmsg', { t: 'hurt', a: 0.1, why: 'spores' }); const s2 = KR.suit;
-      await zz(700); KR.suit = 1; KIT.net.emit('hostmsg', { t: 'hurt', a: 0.3, why: 'glass' }); const s3 = KR.suit; KR.suit = 1; return { rolling, s1, s2, s3, dodges: KR.dodges | 0 }; }, shift);
+    const D = await kr(F2, async sr => { const zz = ms => new Promise(r => setTimeout(r, ms)); for (let k = 0; k < 100 && KR.t < KR.rollCd; k++) await zz(50); KR.suit = 1; const o = {};
+      const hit = (a, why) => { KR.suit = 1; KIT.net.emit('hostmsg', { t: 'hurt', a, why }); return +KR.suit.toFixed(2); };
+      await eval(sr)(k => { if (k === 0) { o.rolling = KR.me.rollT > 0; o.s1 = hit(0.3, 'glass'); o.s2 = hit(0.1, 'spores'); } if (KR.t > KR.dodgeT + 0.05) { o.s3 = hit(0.3, 'glass'); KR.suit = 1; return 1; } return null; });
+      return { ...o, dodges: KR.dodges | 0 }; }, stepRoll);
     ok('A blow mid-roll misses (a cloud of spores does not), and the same blow a moment later lands', D.rolling && D.s1 === 1 && D.s2 < 1 && D.s3 < 0.8 && D.dodges >= 1, JSON.stringify(D));
     // a blow that lands may crack the visor or nick the air line
-    const W = await kr(F2, () => { KR.woundOn = true; let n = 0; while (n++ < 16 && !KR.wound.crack && !KR.wound.leak) { KR.suit = 1; KIT.net.emit('hostmsg', { t: 'hurt', a: 0.25, why: 'queen' }); } KR.woundOn = false; KR.suit = 1; return { n, w: KR.wound }; });
+    const W = await kr(F2, () => { if (KR.t < KR.dodgeT) return { n: 0, w: {}, still: 'rolling' }; KR.woundOn = true; let n = 0; while (n++ < 16 && !KR.wound.crack && !KR.wound.leak) { KR.suit = 1; KIT.net.emit('hostmsg', { t: 'hurt', a: 0.25, why: 'queen' }); } KR.woundOn = false; KR.suit = 1; return { n, w: KR.wound }; });
     ok('A hard blow can crack the visor or nick the air line', !!(W.w.crack || W.w.leak), JSON.stringify(W));
     await kr(F2, () => { KR.addWound('crack'); KR.addWound('leak'); });
     ok('The crew can see a crewmate\'s cracked visor and leaking line', await everyone(p => waitFor(p, id => { if (id === KIT.net.myId) return true; const P = KR.players.get(id); return !!(P && P.s && (P.s.l & 48) === 48); }, f2i, 10000)));
@@ -1087,6 +1093,30 @@ try {
     await phone.bringToFront(); await waitFor(phone, () => KR.t > KR.menuT, null, 8000); await tp('touchStart', rb[0], rb[1]); await pause(phone, 120); await tp('touchEnd');
     ok('On a phone, the ROLL button rolls', await waitFor(phone, n => (KR.rolls | 0) > n, r1, 5000));
     await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; })));
+  }
+
+  // ---- antibodies: the Heart's layer's own creature. They float to a miner, latch on, nip and slow them; a roll throws them off ----
+  {
+    const F2 = friends[1], f2i = await kr(F2, () => KIT.net.myId);
+    const hostHas = async p => { const i = await kr(p, () => KIT.net.myId), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 20; y < cy; y++) for (let k = cx - 32; k <= cx + 32; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2 }; });
+    await waitFor(F2, s => { for (let y = Math.floor(s.y / 4) - 19; y < Math.floor(s.y / 4); y++) for (const dx of [-28, -14, 0, 14, 28]) if (KR.w.mat[y * 800 + Math.floor(s.x / 4) + dx] !== 0) return false; return true; }, room, 15000);
+    await kr(F2, s => { KR.goto(s.x - 40, s.y); KR.suit = 1; }, room); await hostHas(F2);
+    const mood0 = await kr(host, () => KR.run.mood); await kr(host, () => { KR.run.mood = 0; });
+    const aid = await kr(host, s => KR.spawnEnt('anti', s.x + 20, s.y - 40), room);
+    const on = await waitFor(F2, () => KR.latched === 1, null, 15000);
+    ok('An antibody floats to a miner and latches on, and everyone sees it hanging there', on && await waitFor(host, ([id, who]) => { const E = KR.ents.get(id); return !!E && E.st === 2 && E.on === who; }, [aid, f2i], 5000) && await waitFor(friends[0], ([id, who]) => { const E = KR.ents.get(id), P = KR.players.get(who); return !!(E && P && P.s && Math.hypot(E.x - P.s.x, E.y - P.s.y + 13) < 20); }, [aid, f2i], 8000), await kr(host, id => { const E = KR.ents.get(id); return E ? `st ${E.st} at ${Math.round(E.x)},${Math.round(E.y)}` : 'gone'; }, aid));
+    const nip = await kr(F2, async () => { KR.suit = 1; await new Promise(r => setTimeout(r, 2500)); return +(1 - KR.suit).toFixed(3); });
+    ok('Hanging on, it nips the suit and slows the miner', nip > 0.02 && await kr(F2, () => KR.latched === 1), `the suit lost ${nip} in 2.5 s`);
+    await kr(F2, async () => { dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' })); await new Promise(r => setTimeout(r, 40)); dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftLeft' })); });
+    ok('A roll throws it off', await waitFor(F2, () => KR.latched === 0, null, 5000) && await waitFor(host, id => { const E = KR.ents.get(id); return !E || E.st !== 2; }, aid, 5000));
+    // a kind planet's antibodies leave the crew alone
+    await kr(host, id => { KR.ents.delete(id); KR.run.mood = 0.6; }, aid); await kr(F2, s => { KR.goto(s.x - 40, s.y); KR.suit = 1; }, room); await hostHas(F2);
+    const aid2 = await kr(host, s => KR.spawnEnt('anti', s.x - 10, s.y - 30), room);
+    await pause(F2, 4000);
+    ok('On a kind planet they drift past and leave the crew alone', await kr(F2, () => (KR.latched | 0) === 0) && await kr(host, id => { const E = KR.ents.get(id); return !!E && E.st === 0; }, aid2));
+    await kr(host, ([id, m]) => { KR.ents.delete(id); KR.run.mood = m; }, [aid2, mood0]);
+    await kr(F2, () => { KR.home(); KR.suit = 1; });
   }
 
   // ---- relics: one strange power each, sealed in a vault on the layer; whoever takes one gives it to the character they play ----
@@ -1118,10 +1148,10 @@ try {
     await waitFor(f2, () => KR.my.jumps === 1 && KR.my.pack < 10, null, 10000); await waitFor(f2, () => KR.me.ground, null, 5000); await pause(f2, 400);
     const J = await kr(f2, async () => {
       const zz = ms => new Promise(r => setTimeout(r, ms)), key = t => dispatchEvent(new KeyboardEvent(t, { code: 'Space' })), y0 = KR.me.y;
-      let m = y0; const watch = setInterval(() => { m = Math.min(m, KR.me.y); }, 10);
-      key('keydown'); let k = 0; while (k++ < 300 && !(!KR.me.ground && KR.me.vy > -80)) await zz(10);
-      const mid = KR.me.y; key('keyup'); await zz(30); key('keydown');
-      for (let n = 0; n < 80; n++) { await zz(25); if (KR.me.ground && n > 4) break; } key('keyup'); clearInterval(watch);
+      let m = y0, mid = y0, ph = 0; const f = KR.frame; // (each press is made between two of the game's own steps: on a slow machine one frame is several steps, and a let-go and a press again inside one frame are no press at all)
+      await new Promise(res => { const t0 = performance.now(), end = () => { key('keyup'); KR.frame = f; res(); }; KR.frame = (dt, d) => { f(dt, d); m = Math.min(m, KR.me.y);
+        if (ph === 0) { key('keydown'); ph = 1; } else if (ph === 1 && !KR.me.ground && KR.me.vy > -80) { mid = KR.me.y; key('keyup'); ph = 2; } else if (ph === 2) { key('keydown'); ph = 3; } else if (ph >= 3 && ++ph > 8 && KR.me.ground) end();
+        if (performance.now() - t0 > 12000) end(); }; });
       return { rise: Math.round(y0 - m), first: Math.round(y0 - mid), at: [Math.round(KR.me.x), Math.round(KR.me.y)], roof: (() => { let n = 0; while (n < 40 && KR.w.mat[(Math.floor(y0 / 4) - 1 - n) * 800 + Math.floor(KR.me.x / 4)] === 0) n++; return n; })() };
     });
     ok('The Spring Heel jumps again in mid-air', J.rise > J.first + 20 && J.rise > 60, JSON.stringify(J) + ' (one jump rises about 50)');

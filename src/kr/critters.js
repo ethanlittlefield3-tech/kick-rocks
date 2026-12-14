@@ -7,7 +7,7 @@
 import { CELL, WPX, HPX, M, FALLS, solidPx, matPx, fillDisc, caveIn } from './world.js';
 import * as RIG from './rig.js';
 
-export const CRITTER = { eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, queen: { r: 13, hp: 36 } };
+export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, queen: { r: 13, hp: 36 } };
 // the Queen's numbers. hp: by the size of the crew. feed: lumps of ore a kind planet's Queen wants before she moves, by the size of the crew
 // jack: hits of a jackhammer on her plates that tip her over. most: the share of her health she can lose in one spell on her back
 export const QUEEN = { hp: n => 20 + 16 * Math.max(1, n), feed: n => 3 + Math.max(1, n), bite: 0.3, lunge: 0.42, stun: 3.2, guard: 4, chew: 3.4, most: 0.34, jack: 10 };
@@ -17,6 +17,9 @@ export const CLOUD = { r: 54, life: 16 }; // what a spore walker leaves behind
 // hangs. clouds, most: how many clouds and walkers at once. walk: seconds between walkers. wrong: seconds between the spores a shut
 // bulb answers fire with. wilt: with every root gone she dries out by herself after this long, if nobody puts her down first
 export const BROOD = { hp: n => 10 + 6 * Math.max(1, n), puff: 7, puffRage: 4.5, cloud: 24, clouds: n => 4 + Math.max(1, n), most: n => 2 + Math.max(1, n), walk: 11, wrong: 5, wilt: 15 };
+// antibodies: how far one notices a miner by the planet's mood m (-1 wrath to +1 mercy: a kind planet's leave everyone be unless one of
+// them is hurt), how fast it comes, the nip a second it gives once latched on, how many can hang on one miner, how much each slows them
+export const ANTI = { sense: m => m > 0.3 ? 0 : 110 + 150 * Math.max(0, -m), speed: m => 55 + 35 * Math.max(0, -m), nip: 0.03, every: 1, most: 3, slow: 0.15, drift: 18, mad: 10, group: m => 3 + Math.round(2 * Math.max(0, -m)) };
 const keep = m => m === M.METAL || m === M.DOOR || m === M.HEART || m === M.WATER; // what an eater can't get its teeth through
 // is it standing on something: the same two corners the fall (stepEnt) lands on, and the middle. Asking only about
 // the middle froze anything that came to rest on the edge of a step, with its middle over the drop
@@ -35,6 +38,7 @@ export function initCritter(E, R) {
   if (E.k === 'eater') { E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.ty = [10, 28, 37][Math.floor(Math.random() * 3)] * RIG.SQ * CELL - 14; }
   else if (E.k === 'crawler') { E.shell = CRITTER.crawler.shell; E.hx = E.x; E.hy = E.y; E.alert = 0; E.turn = Math.random() < 0.5 ? -1 : 1; E.ha = 0; E.best = 1e9; E.bestT = 0; E.follow = 0; E.lt = 0; }
   else if (E.k === 'walker') { E.t = 0.4 + Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; }
+  else if (E.k === 'anti') { E.t = Math.random(); E.wa = Math.random() * 6.283; E.on = null; E.mad = 0; }
   else if (E.k === 'queen') { E.max = E.hp; E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.f = E.side < 0 ? 0 : 1; E.rage = 0; E.guard = 0; E.n = 0; E.lt = 3; E.fed = 0; E.took = 0; E.jack = 0; E.bury = 0; E.eatT = 0; E.rest = 0; E.calm = 0; E.hit = {}; }
   else { E.life = 70; E.t = 0.3 + Math.random() * 0.5; }
 }
@@ -58,7 +62,7 @@ export function director(D, dt, ctx) {
   D.t -= dt * (RIG.drilling(R) ? 1 : 0.3);                 // it's the noise that brings them
   if (D.t > 0) return;
   D.t = (60 + Math.random() * 45) / (0.75 + 0.1 * crew);
-  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
+  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler', 'anti'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
   for (const k of fams) { roll -= mix[k]; if (roll <= 0) { fam = k; break; } }
   const alive = k => { let n = 0; for (const E of ents.values()) if (E.k === k) n++; return n; };
   const p = RIG.rigPx(R);
@@ -66,6 +70,12 @@ export function director(D, dt, ctx) {
     if (alive('walker') >= 8 + crew) return;
     for (let n = 0, want = 2 + (crew >= 4 ? 1 : 0); n < want; n++) { const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 190, 420); if (q) ctx.spawn('walker', q.x, q.y - 2); }
     ctx.say('walker'); return;
+  }
+  if (fam === 'anti') { // a handful come out of the flesh, more the angrier the planet is
+    if (alive('anti') >= 6 + crew) return;
+    const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 200, 440); if (!q) return;
+    for (let n = 0, want = ANTI.group(ctx.mood || 0); n < want; n++) ctx.spawn('anti', q.x + (Math.random() - 0.5) * 16, q.y - 10 - Math.random() * 12);
+    ctx.say('anti'); return;
   }
   if (fam === 'crawler') { // one that was asleep out there has heard the drill
     if (alive('crawler') >= 5 + Math.floor(crew / 2)) return;
@@ -84,7 +94,7 @@ export function director(D, dt, ctx) {
 // one frame of one creature. ctx: { w, R, bodies: [[id, x, y, lamp, threat (skills: 3 draws them, 0.35 sends them to someone else)]], fall(E, dt), hurt(id, a, why), chew(E), remove(E) }
 export function stepCritter(E, dt, ctx) {
   E.t -= dt; E.bt -= dt;
-  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else stepMite(E, dt, ctx);
+  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else if (E.k === 'anti') stepAnti(E, dt, ctx); else stepMite(E, dt, ctx);
 }
 
 function stepEater(E, dt, ctx) {
@@ -124,6 +134,43 @@ function stepMite(E, dt, ctx) {
     else { E.vx = (Math.random() - 0.5) * 80; E.vy = -90; E.t = 1.5 + Math.random() * 2.5; E.f = E.vx < 0 ? 1 : 0; }
   }
   if (E.life <= 0) ctx.remove(E); // nothing to chase: back into the cracks
+}
+
+// ---------- antibodies (the Heart's layer) ----------
+// st: 0 drifting, 1 after a miner, 2 latched on (E.on: whose; it rides with them, nips once a second and slows them), 3 thrown off and tumbling.
+// They fly through open flesh only, in steps of 3 px at most; a roll or a kick throws them off (ctx.shake), anything that hurts one knocks it off
+function stepAnti(E, dt, ctx) {
+  const { w } = ctx, r = CRITTER.anti.r, m = ctx.mood || 0; E.mad = Math.max(0, (E.mad || 0) - dt);
+  if (E.st === 2) {
+    const b = ctx.bodies.find(b => b[0] === E.on); if (!b) { E.st = 0; E.on = null; ctx.latch(); return; }
+    E.x = b[1] + E.ox; E.y = b[2] - 13 + E.oy; E.vx = E.vy = 0;
+    if (E.bt <= 0) { E.bt = ANTI.every; ctx.hurt(E.on, ANTI.nip, 'anti'); }
+    return;
+  }
+  if (E.st === 3) { ctx.fall(E, dt); if (E.t <= 0) E.st = 0; return; }
+  // whom it goes for: the nearest miner it notices who hasn't got a full load already (from further off, and on a kind planet too, once one of them is hurt)
+  const sense = Math.max(ANTI.sense(m), E.mad > 0 ? 260 : 0); let best = null, bs = 1e9;
+  for (const b of ctx.bodies) { if (b[0] == null) continue; const d = Math.hypot(b[1] - E.x, b[2] - 13 - E.y), sc = d / (b[4] || 1); if (d < sense && sc < bs && ctx.latched(b[0]) < ANTI.most) { bs = sc; best = b; } }
+  let tx, ty, sp;
+  if (best) {
+    E.st = 1; tx = best[1]; ty = best[2] - 13; sp = ANTI.speed(m) * (E.mad > 0 ? 1.2 : 1);
+    if (Math.hypot(tx - E.x, ty - E.y) < 10) { E.st = 2; E.on = best[0]; E.ox = (E.x < tx ? -1 : 1) * (6 + Math.random() * 2); E.oy = Math.max(-8, Math.min(6, E.y - ty)); E.bt = 0.5; ctx.latch(); return; }
+  } else {
+    E.st = 0; if (E.t <= 0) { E.t = 1.5 + Math.random() * 2.5; E.wa = Math.random() * 6.283; }
+    tx = E.x + Math.cos(E.wa) * 40; ty = E.y + Math.sin(E.wa) * 40; sp = ANTI.drift;
+  }
+  const dx = tx - E.x, dy = ty - E.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d; let left = Math.min(d, sp * dt), moved = false;
+  while (left > 0.01) {
+    const s = Math.min(3, left); left -= s; let ok = false;
+    // straight at it if the way is open, else slide along the flesh
+    for (const [ax, ay] of [[ux, uy], [Math.sign(ux), 0], [0, Math.sign(uy)], [ux * 0.7 - uy * 0.7, uy * 0.7 + ux * 0.7], [ux * 0.7 + uy * 0.7, uy * 0.7 - ux * 0.7]]) {
+      if (!ax && !ay) continue; const nx = E.x + ax * s, ny = E.y + ay * s;
+      if (room(w, nx, ny, r)) { E.x = nx; E.y = ny; ok = moved = true; break; }
+    }
+    if (!ok) break;
+  }
+  if (!moved && !best) E.t = 0; // drifted into a wall: another way
+  E.f = dx < 0 ? 1 : 0; E.vx = E.vy = 0;
 }
 
 // ---------- spore walkers ----------
