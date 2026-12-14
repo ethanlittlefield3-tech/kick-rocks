@@ -1,11 +1,12 @@
-# Nunchuck Kit
+# KICK ROCKS
 
-Starter template for Nunchuck Studios browser games (up to 7 friends, PC + Xbox controller + phone). Read README.md first, then docs/DECISIONS.md before changing a library.
+A Nunchuck Studios game made from the nunchuck-kit template: a 2D side-view pixel co-op for 1 to 7 miners. Read README.md first.
 
-- `src/kit/` is the shared kit; `src/game.js` is the game. Games made from the template change `src/kit/config.js` and replace `src/game.js`; fixes to the kit go back to this repo.
-- Use `three/addons/...` imports (three r187 is ES modules only). Build with `npm run build`; never commit `dist/`.
-- Every gameplay path must work with keyboard+mouse, a standard gamepad and touch. Add each new action to the game's ACTIONS with `keys`, `pad` and `touch`.
-- Host-authoritative: only the host simulates shared things; players move their own character locally.
-- Run `npm test` (headless room of 7) before pushing changes to `src/kit/`. Headless Chromium uses SwiftShader, so judge speed by draw calls, not fps.
-- Assets: CC0 or listed in assets/LICENSES.md, in the same commit.
+- `src/kit/` is the shared kit; fixes to it also go back to the nunchuck-kit repo. The game is `src/game.js` and `src/kr/`.
+- Pixels carry their lighting in alpha: up to 0.7 is height, 0.75 and up glows (see `ENC` in `src/kr/art.js`). Keep that when adding art.
+- The world must build the same on every machine from the seed: in `world.js` generation use only `rng`, `hash`, `vnoise` and plain arithmetic (no `Math.random`, `Math.sin` and friends).
+- Host-authoritative: only the host changes tiles and loose things; players move their own miner and send it. Big messages go in pieces (a data channel drops very large ones).
+- Every action needs `keys`, `pad` and `touch` in ACTIONS. Run `npm test` (a headless crew of 7) before pushing.
+- Assets: CC0 or listed in `assets/LICENSES.md`, in the same commit. The Warped Caves music needs its credit in the pause menu.
+- Pushes go straight to main (the owner said yes); each push deploys to GitHub Pages.
 - No personal information in files or commits.

@@ -1,0 +1,188 @@
+// ---------- KICK ROCKS headless test: a full crew of 7 on one machine ----------
+// Starts a local PeerJS broker and a static server, opens a host and 6 friends in headless Chromium (4 on mouse and
+// keyboard, 1 with a fake Xbox controller, 1 phone with touch), turns an 8th away, then checks the dig: everyone has
+// the same cave, moves sync, digging, ore, sand, kicks, the suit and the gore, the heart and Play again, a late joiner.
+// Usage: npm test (or node tests/room.mjs after npm run build). Screenshots land in tests/out/.
+// Headless Chromium draws with SwiftShader (software): judge speed by draw calls, not fps.
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { serve } from '../tools/serve.mjs';
+const require = createRequire(import.meta.url);
+let playwright; try { playwright = require('playwright'); } catch { playwright = await import('playwright'); }
+const { chromium, devices } = playwright;
+
+const PORT = 8099, BASE = `http://127.0.0.1:${PORT}/?nosplash=1&nofs=1&peerhost=127.0.0.1&peerport=9000&turn=off&test=1`, CODE = 'ROCKS';
+mkdirSync('tests/out', { recursive: true });
+const peer = spawn(process.execPath, ['tools/peerserver.cjs'], { stdio: 'ignore' });
+const http = serve('dist', PORT);
+await new Promise(r => setTimeout(r, 800));
+
+const results = []; const ok = (name, pass, info = '') => { results.push({ name, pass }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`); };
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const SLOW = Math.max(1, +process.env.TEST_SLOW || 1);
+const errors = [];
+async function open(name, url, ctxOpts = {}, init) {
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, ...ctxOpts });
+  await ctx.addInitScript(() => { if (!localStorage.getItem('nk-quality')) localStorage.setItem('nk-quality', 'low'); });
+  if (init) await ctx.addInitScript(init);
+  const page = await ctx.newPage(); page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+  await page.goto(url, { timeout: 60000 * SLOW });
+  try { await page.waitForFunction(() => window.KIT && KIT.net, null, { timeout: 30000 * SLOW }); } catch { }
+  return page;
+}
+const CLICK = { force: true, timeout: 30000 * SLOW };
+const kr = (page, fn, arg) => page.evaluate(fn, arg);
+const waitFor = async (page, fn, arg, ms = 45000) => { try { await page.waitForFunction(fn, arg, { timeout: ms * SLOW, polling: 200 }); return true; } catch { return false; } };
+const pause = (p, ms) => p.waitForTimeout(ms * SLOW);
+
+try {
+  const host = await open('host', `${BASE}&autohost=1&name=Host&code=${CODE}`);
+  ok('The host opens a room with a code', await waitFor(host, c => window.KIT && KIT.net.code === c, CODE), CODE);
+  const join = `${BASE}&room=${CODE}&autojoin=1`;
+  const padInit = () => { window.__pad = { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [{ id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: window.__pad.axes, buttons: window.__pad.buttons, timestamp: performance.now() }]; };
+  const friends = [];
+  for (let i = 1; i <= 4; i++) friends.push(await open('kbm' + i, `${join}&name=Miner${i}`));
+  const pad = await open('pad', `${join}&name=PadPal`, {}, padInit); friends.push(pad);
+  const phone = await open('phone', `${join}&name=Phone`, { ...devices['Pixel 7 landscape'] }); friends.push(phone);
+  const all = [host, ...friends];
+  const full = await Promise.all(all.map(p => waitFor(p, () => window.KIT && KIT.net.players.size === 7)));
+  ok('All 7 miners see a full crew of 7 in the lobby', full.every(Boolean), full.map(Number).join(''));
+  const eighth = await open('eighth', `${join}&name=TooMany`);
+  ok('An 8th player is told the room is full', await waitFor(eighth, () => /full/i.test(document.getElementById('nk-err').textContent)));
+  await eighth.context().close();
+
+  // ---- start: one cave for everyone ----
+  await host.click('#nk-start', CLICK);
+  const running = await Promise.all(all.map(p => waitFor(p, () => window.KR && KR.running && KR.players.size === 7)));
+  ok('Start puts every miner in the dig with all 7 there', running.every(Boolean), running.map(Number).join(''));
+  await kr(host, () => { KR.simOff = true; }); await pause(host, 800);
+  const sums = await Promise.all(all.map(p => kr(p, () => KR.checksum())));
+  ok('Every machine built the same cave from the seed', sums.every(s => s === sums[0]), sums.join(','));
+  await kr(host, () => { KR.simOff = false; });
+  await host.screenshot({ path: 'tests/out/start-host.png' });
+
+  // ---- moving: keyboard, controller, touch ----
+  const f1 = friends[0], f1id = await kr(f1, () => KIT.net.myId);
+  const own = p => kr(p, () => [KR.me.x, KR.me.y]);
+  const a0 = await own(f1); await f1.bringToFront(); await f1.keyboard.down('KeyD');
+  await waitFor(f1, a => Math.abs(KR.me.x - a[0]) > 24, a0, 15000); await f1.keyboard.up('KeyD');
+  await pause(f1, 400); const a1 = await own(f1);
+  ok('A keyboard miner walks', Math.abs(a1[0] - a0[0]) > 24, `${(a1[0] - a0[0]).toFixed(0)} px`);
+  ok('The host sees them move', await waitFor(host, ([id, x]) => { const P = KR.players.get(id); return P && P.last && Math.abs(P.last.x - x) < 6; }, [f1id, a1[0]]));
+  ok('Other miners see the move through the host', await waitFor(friends[1], ([id, x]) => { const P = KR.players.get(id); return P && P.s && Math.abs(P.s.x - x) < 6; }, [f1id, a1[0]]));
+  const p0 = await own(pad); await pad.bringToFront(); await kr(pad, () => { window.__pad.axes[0] = -1; });
+  await waitFor(pad, a => Math.abs(KR.me.x - a[0]) > 24, p0, 15000); await kr(pad, () => { window.__pad.axes[0] = 0; });
+  const p1 = await own(pad);
+  ok('An Xbox controller stick walks the miner', Math.abs(p1[0] - p0[0]) > 24, `${(p1[0] - p0[0]).toFixed(0)} px, device ${await kr(pad, () => KIT.input.device)}`);
+  await kr(pad, () => { window.__pad.buttons[0].pressed = true; }); const padJump = await waitFor(pad, () => KR.me.vy < 0 || !KR.me.ground, null, 5000);
+  await kr(pad, () => { window.__pad.buttons[0].pressed = false; });
+  ok('The A button jumps', padJump);
+  ok('A phone shows the touch buttons: jump, dig, kick, lamp', await kr(phone, () => document.getElementById('nk-touch').classList.contains('on') && [...document.querySelectorAll('#nk-touch .tb')].map(b => b.textContent).join() === 'JUMP,DIG,KICK,LAMP'));
+  const cdp = await phone.context().newCDPSession(phone);
+  const t0 = await own(phone);
+  const tp = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+  await tp('touchStart', 150, 250); for (let i = 1; i <= 6; i++) { await tp('touchMove', 150 + i * 10, 250); await pause(phone, 30); }
+  await waitFor(phone, a => Math.abs(KR.me.x - a[0]) > 24, t0, 15000); await tp('touchEnd');
+  const t1 = await own(phone);
+  ok('The touch stick walks the miner', Math.abs(t1[0] - t0[0]) > 24, `${(t1[0] - t0[0]).toFixed(0)} px`);
+
+  // ---- digging: hold the dig key until the rock in front breaks, for everyone ----
+  const spot = await kr(f1, () => KR.digSpot());
+  await f1.bringToFront(); await f1.keyboard.down('KeyJ');
+  const dugHost = await waitFor(host, i => KR.w.mat[i] === 0, spot, 20000); await f1.keyboard.up('KeyJ');
+  ok('Holding dig breaks the rock in front, on the host', spot > 0 && dugHost, `tile ${spot}`);
+  ok('Every other miner sees the hole', (await Promise.all(friends.slice(1).map(p => waitFor(p, i => KR.w.mat[i] === 0, spot, 10000)))).every(Boolean));
+  ok('The host counts the dig for that miner', await kr(host, id => KR.stats[id].dug >= 1, f1id));
+  await f1.screenshot({ path: 'tests/out/dig.png' });
+
+  // ---- ore: a chunk near a miner gets hauled, and the whole crew's count goes up ----
+  const f3 = friends[2], f3id = await kr(f3, () => KIT.net.myId);
+  const at = await kr(host, id => { const P = KR.players.get(id); return P.last ? [P.last.x, P.last.y] : null; }, f3id);
+  await kr(host, a => { KR.spawnEnt('ore', a[0] + 3, a[1] - 14); KR.spawnEnt('shard', a[0] - 3, a[1] - 14); }, at);
+  ok('Ore and crystal touched by a miner are hauled (1 + 3)', await waitFor(host, () => KR.team.ore === 4, null, 10000), `team ${await kr(host, () => KR.team.ore)}`);
+  ok('Every miner sees the crew\'s ore', (await Promise.all(all.map(p => waitFor(p, () => KR.team.ore === 4, null, 8000)))).every(Boolean));
+
+  // ---- sand falls, and everyone ends up with the same tiles ----
+  const sand = await kr(host, () => { const w = KR.w; for (let i = 40 * 200; i < 140 * 200; i++) if (!w.mat[i] && !w.mat[i + 200] && !w.mat[i + 400] && !w.water[i] && !w.water[i + 200] && w.back[i]) { w.mat[i] = 4; w.changed.add(i); w.edited.add(i); return i; } return -1; });
+  ok('Sand with nothing under it falls', await waitFor(host, i => KR.w.mat[i] === 0 && (KR.w.mat[i + 200] === 4 || KR.w.mat[i + 400] === 4), sand, 8000));
+  await kr(host, () => { KR.simOff = true; }); await pause(host, 1200);
+  const hs = await kr(host, () => KR.checksum());
+  const fs = await Promise.all(friends.map(p => kr(p, () => KR.checksum())));
+  ok('After digging, sand and water, every machine has the same tiles', fs.every(s => s === hs), `${hs} vs ${fs.join(',')}`);
+  await kr(host, () => { KR.simOff = false; });
+
+  // ---- kick: a boulder flies, and lands in the same place for everyone ----
+  const bx = await kr(f1, () => [KR.me.x, KR.me.y]);
+  const bid = await kr(host, a => KR.spawnEnt('boulder', a[0] + 10, a[1] - 8), bx); await pause(host, 900);
+  const b0 = await kr(host, id => KR.ents.get(id).x, bid);
+  await f1.bringToFront(); await kr(f1, () => { KR.me.face = 1; }); await f1.keyboard.press('KeyE');
+  ok('A kick sends a boulder flying', await waitFor(host, ([id, x]) => Math.abs(KR.ents.get(id).x - x) > 10 || Math.abs(KR.ents.get(id).vx) > 40, [bid, b0], 8000));
+  await waitFor(host, id => { const E = KR.ents.get(id); return E && E.vx === 0 && E.vy === 0; }, bid, 10000); await pause(host, 800);
+  const hb = await kr(host, id => { const E = KR.ents.get(id); return [E.x, E.y]; }, bid), cb = await kr(friends[3], id => { const E = KR.ents.get(id); return E ? [E.x, E.y] : [1e9, 1e9]; }, bid);
+  ok('The boulder ends up in the same place for everyone', Math.hypot(hb[0] - cb[0], hb[1] - cb[1]) < 3, `${Math.hypot(hb[0] - cb[0], hb[1] - cb[1]).toFixed(1)} px apart`);
+  ok('The host counts the kick', await kr(host, id => KR.stats[id].kicks >= 1, f1id));
+
+  // ---- lamp ----
+  await f1.keyboard.press('KeyF');
+  ok('F turns the lamp off, and the host sees it', await kr(f1, () => !KR.lamp) && await waitFor(host, id => KR.players.get(id).last.l === 0, f1id, 8000));
+  await f1.keyboard.press('KeyF');
+
+  // ---- the suit: a big hit kills, everyone sees the mess, the miner comes back ----
+  const f2 = friends[1], f2id = await kr(f2, () => KIT.net.myId);
+  await kr(host, id => KIT.net.sendTo(id, { t: 'hurt', a: 2, why: 'boulder' }), f2id);
+  ok('A miner whose suit breaks dies', await waitFor(f2, () => KR.dead > 0, null, 8000));
+  ok('Everyone sees the gore and POOP says something', await waitFor(friends[3], () => KR.parts.filter(p => p.t > 10).length > 30 && /POOP/.test(document.querySelector('.nk-feed').textContent), null, 8000));
+  ok('The host counts the death', await kr(host, id => KR.stats[id].deaths === 1, f2id));
+  ok('The miner comes back at the wreck with a fresh suit', await waitFor(f2, () => KR.dead === 0 && KR.suit > 0.95, null, 12000));
+  await friends[3].screenshot({ path: 'tests/out/gore.png' });
+
+  // ---- pause, on keyboard and controller ----
+  await f2.bringToFront(); await f2.keyboard.press('Escape');
+  ok('Esc opens the pause menu, with the gore and language switch', await waitFor(f2, () => !document.getElementById('nk-pause').classList.contains('hide') && /Gore/.test(document.getElementById('nk-pause').textContent), null, 10000));
+  await f2.click('#nk-resume', CLICK);
+  ok('Resume goes back to the dig', await kr(f2, () => document.getElementById('nk-pause').classList.contains('hide')));
+  const frames = (p, n) => kr(p, n => new Promise(r => { const f = () => --n <= 0 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
+  const press = async i => { await kr(pad, i => { window.__pad.buttons[i].pressed = true; }, i); await frames(pad, 3); await kr(pad, i => { window.__pad.buttons[i].pressed = false; }, i); await frames(pad, 3); };
+  await pad.bringToFront(); await press(9);
+  const padPause = await kr(pad, () => !document.getElementById('nk-pause').classList.contains('hide') && !!document.querySelector('.nk-foc'));
+  await press(1);
+  ok('On a controller, Menu opens pause with a focus ring and B closes it', padPause && await kr(pad, () => document.getElementById('nk-pause').classList.contains('hide')));
+
+  // ---- draw calls ----
+  const draws = await kr(host, () => KR.lastDraws);
+  ok('The whole picture is a handful of draw calls', draws > 0 && draws <= 6, `${draws} draw calls`);
+
+  // ---- a miner leaves, a new one joins mid-dig and gets the dug-up cave ----
+  const gone = friends[3];
+  await gone.context().close();
+  ok('When a miner closes the tab, everyone drops them', await waitFor(host, () => KIT.net.players.size === 6 && KR.players.size === 6) && await waitFor(friends[0], () => KR.players.size === 6));
+  const late = await open('late', `${join}&name=Latecomer`);
+  ok('A latecomer drops straight into the dig', await waitFor(late, () => window.KR && KR.running && KR.players.size === 7));
+  await kr(host, () => { KR.simOff = true; }); await pause(host, 1500);
+  const lateSum = await kr(late, () => KR.checksum()), hostSum = await kr(host, () => KR.checksum());
+  ok('The latecomer gets every tile dug so far', lateSum === hostSum && await kr(late, i => KR.w.mat[i] === 0, spot), `${lateSum} vs ${hostSum}`);
+  await kr(host, () => { KR.simOff = false; });
+  all.splice(all.indexOf(gone), 1, late);
+
+  // ---- the heart: five kicks and the dig is over ----
+  await host.bringToFront();
+  await kr(host, () => { const h = KR.w.heart; KR.me.x = (h.x - 2) * 16 + 4; KR.me.y = (h.y + 1) * 16; KR.me.vx = KR.me.vy = 0; KR.me.face = 1; });
+  for (let k = 0; k < 5; k++) { await waitFor(host, () => KR.kickT === 0, null, 10000); await host.keyboard.press('KeyE'); await waitFor(host, n => KR.team.hits > n, k, 10000); }
+  ok('Five kicks to the heart end the dig', await waitFor(host, () => KR.team.hits === 5 && KR.over), `hits ${await kr(host, () => KR.team.hits)}`);
+  await host.screenshot({ path: 'tests/out/heart.png' });
+  ok('Everyone hears it: "Kick rocks, bubba."', (await Promise.all(all.map(p => waitFor(p, () => /Kick rocks, bubba/.test((document.querySelector('.kr-say') || {}).textContent || ''), null, 10000)))).every(Boolean));
+  const res = await Promise.all(all.map(p => waitFor(p, () => document.querySelectorAll('#nk-results tbody tr').length === 7, null, 15000)));
+  ok('Every miner sees the results with all 7', res.every(Boolean), res.map(Number).join(''));
+  await host.screenshot({ path: 'tests/out/results.png' });
+  const seed0 = await kr(host, () => KR.w.seed);
+  await host.waitForTimeout(900 * SLOW); await host.click('#nk-results [data-v="again"]', CLICK);
+  const again = await Promise.all(all.map(p => waitFor(p, s => !document.getElementById('nk-results') && KR.running && KR.w.seed !== s && !KR.over, seed0, 15000)));
+  ok('Play again: a new cave for everyone', again.every(Boolean), again.map(Number).join(''));
+} catch (e) { ok('Test run finished without crashing', false, e.message); }
+
+ok('No page threw an error', errors.length === 0, errors.slice(0, 3).join(' | '));
+await browser.close(); http.close(); peer.kill();
+const failed = results.filter(r => !r.pass).length;
+console.log(`\n${results.length - failed} of ${results.length} passed`);
+process.exit(failed ? 1 : 0);
