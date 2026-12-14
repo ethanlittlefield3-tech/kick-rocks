@@ -12,11 +12,12 @@ import { showResults } from './kit/ui.js';
 import { sfx, loadSound } from './kit/audio.js';
 import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, createWorld, step, stepChips, bite, pack, unpack, checksum, solidPx, bodyPx, waterPx, matPx, setCell, fillDisc } from './kr/world.js';
 import { createView } from './kr/render.js';
-import { SP, MINER, RG, pickFrame, drillFrame } from './kr/art.js';
+import { SP, MINER, RG, CR, pickFrame, drillFrame } from './kr/art.js';
 import { createBody, stepBody } from './kr/miner.js';
 import * as RIG from './kr/rig.js';
 import { line as poopLine, clean, DEATHS } from './kr/poop.js';
 import { createHub } from './kr/hub.js';
+import { CRITTER, initCritter, stepCritter, director } from './kr/critters.js';
 
 export const ACTIONS = {
   jump: { keys: ['Space'], pad: 'A', touch: 'JUMP' },
@@ -103,7 +104,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
   // ---------- players ----------
   const rowOf = color => Math.max(0, colors.indexOf(color));
-  const newStats = () => ({ ore: 0, dug: 0, kicks: 0, deaths: 0, fixes: 0 });
+  const newStats = () => ({ ore: 0, dug: 0, kicks: 0, deaths: 0, fixes: 0, kills: 0 });
   function addPlayer(p) {
     const P = { id: p.id, name: p.name, color: p.color, row: rowOf(p.color), interp: new Interp(110), s: null, tag: null, last: null, line: null };
     if (p.id !== net.myId) { P.tag = div('', tags); P.tag.textContent = p.name; P.tag.style.color = '#' + p.color.toString(16).padStart(6, '0'); }
@@ -116,8 +117,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const posOf = id => { if (id === net.myId) return G.dead ? null : G.me; const P = G.players.get(id); return P && P.last && !P.last.d ? P.last : null; };
 
   // ---------- loose things (host simulates; everyone else draws them from snapshots) ----------
-  const KIND = { boulder: { r: 7, spr: SP.boulder }, ore: { r: 4, spr: SP.ore, slot: 0 }, shard: { r: 4, spr: SP.shard, slot: 2 }, ice: { r: 4, spr: SP.ice, slot: 1 } };
-  function spawnEnt(k, x, y, vx = 0, vy = 0) { const E = { id: G.entId++, k, x, y, vx, vy, r: KIND[k].r, age: 0 }; G.ents.set(E.id, E); return E; }
+  const KIND = { boulder: { r: 7, spr: SP.boulder }, ore: { r: 4, spr: SP.ore, slot: 0 }, shard: { r: 4, spr: SP.shard, slot: 2 }, ice: { r: 4, spr: SP.ice, slot: 1 }, eater: { r: CRITTER.eater.r, frames: CR.eater }, mite: { r: CRITTER.mite.r, frames: CR.mite } };
+  function spawnEnt(k, x, y, vx = 0, vy = 0) { const E = { id: G.entId++, k, x, y, vx, vy, r: KIND[k].r, age: 0 }; if (CRITTER[k]) initCritter(E, G.rig); G.ents.set(E.id, E); return E; }
   function stepEnt(E, dt) {
     const w = G.w, r = E.r; E.age += dt;
     const wet = waterPx(w, E.x, E.y) > 6;
@@ -135,6 +136,37 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     } else if (E.vy < 0 && solidPx(w, E.x, ny - r)) E.vy = 0; else E.y = ny;
     if (Math.abs(E.vx) < 2) E.vx = 0;
     if (solidPx(w, E.x, E.y) && matPx(w, E.x, E.y) !== M.METAL) E.y -= CELL; // buried by rubble: work up to the top
+  }
+  // ---------- creatures (host) ----------
+  const critCtx = {
+    get w() { return G.w; }, get R() { return G.rig; }, get ents() { return G.ents; }, get crew() { return net.players.size; }, bodies: [],
+    fall: stepEnt, spawn: (k, x, y) => spawnEnt(k, x, y), remove: E => G.ents.delete(E.id),
+    say: k => poop(k, null, !G.said[k] && (G.said[k] = true)),
+    hurt: (id, a, why) => net.sendTo(id, { t: 'hurt', a, why }),
+    // an eater on the hull bites: a new hole where it sits, or more damage through the one it already made
+    chew(E) {
+      const R = G.rig, p = RIG.rigPx(R), y = E.y - p.y; let b = R.breaches.find(b => b[1] === E.side && Math.abs(b[2] - y) < 30);
+      if (b) RIG.gnaw(R); else { b = RIG.breach(R, E.side, y); poop('breach', null, true); }
+      net.broadcast({ t: 'fx', k: 'chew', x: r1(E.x), y: r1(E.y), s: E.side }); sendRig();
+    },
+  };
+  const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
+  // the hull stops a pick or a boot, except where something has chewed a hole in it
+  const hullBlocks = (ax, ay, bx, by) => {
+    const R = G.rig, n = Math.ceil(Math.hypot(bx - ax, by - ay) / 3);
+    for (let k = 1; k < n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n, m = matPx(G.w, x, y); if (m === M.BED) return true; if (m !== M.METAL) continue; if (!R.breaches.some(b => { const q = RIG.breachPx(R, b); return Math.abs(q.y - y) < 14 && Math.abs(q.x - x) < 22; })) return true; }
+    return false;
+  };
+  function killCritter(E, by) {
+    G.ents.delete(E.id); net.broadcast({ t: 'fx', k: 'splat', x: r1(E.x), y: r1(E.y), c: E.k });
+    if (E.k === 'eater') { for (let n = 0; n < 2; n++) spawnEnt('ore', E.x, E.y, (Math.random() - 0.5) * 120, -80 - Math.random() * 80); } else if (Math.random() < 0.35) spawnEnt('ice', E.x, E.y, (Math.random() - 0.5) * 80, -80);
+    if (by != null) { const st = G.stats[by]; st && st.kills++; poop('kill', by); }
+  }
+  // a pick swung along a line, or a boot: what it does to any creature in the way
+  function hitCritters(by, ax, ay, bx, by2, reach, dmg, vx, vy, stun) {
+    let n = 0;
+    for (const E of G.ents.values()) { if (!CRITTER[E.k] || segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach || hullBlocks(ax, ay, E.x, E.y)) continue; n++; E.hp -= dmg; if (E.hp <= 0) { killCritter(E, by); continue; } E.vx = vx; E.vy = vy; if (E.k === 'eater') { E.st = 2; E.t = stun; } net.broadcast({ t: 'fx', k: 'hitc', x: r1(E.x), y: r1(E.y), c: E.k }); }
+    return n;
   }
   // a fast boulder breaks what it hits
   function smash(x, y, ax, ay, power) { const r = bite(G.w, x, y, ax, ay, 6, 8, Math.min(3, power), 0); if (r.hit || r.n) net.broadcast({ t: 'fx', k: 'bite', x: r1(x), y: r1(y), m: r.m, n: r.n, f: r.fell }); drops(r); }
@@ -190,8 +222,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const now = performance.now();
     for (const s of m.p) { const [id] = s; if (id === net.myId) continue; const P = G.players.get(id); if (P) P.interp.push(unS(s), now); }
     const seen = new Set();
-    for (const [id, k, x, y] of m.e) { seen.add(id); let E = G.ents.get(id); if (!E) { E = { id, k, x, y, interp: new Interp(110) }; G.ents.set(id, E); } E.interp.push({ x, y }, now); }
-    for (const id of [...G.ents.keys()]) if (!seen.has(id)) { const E = G.ents.get(id); if (E.k !== 'boulder') sparkle(E.x, E.y, E.k); G.ents.delete(id); }
+    for (const [id, k, x, y, f] of m.e) { seen.add(id); let E = G.ents.get(id); if (!E) { E = { id, k, x, y, interp: new Interp(110) }; G.ents.set(id, E); } E.f = f; E.interp.push({ x, y }, now); }
+    for (const id of [...G.ents.keys()]) if (!seen.has(id)) { const E = G.ents.get(id); if (KIND[E.k].slot !== undefined) sparkle(E.x, E.y, E.k); G.ents.delete(id); }
   }
   const unS = ([, x, y, f, a, n, l, s, d, h, o]) => ({ x, y, f, a: a / 100, n, l, s, d, h, o });
 
@@ -257,6 +289,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     net.broadcast({ t: 'fx', k: 'bite', x: m.x, y: m.y, m: r.m, n: r.n, b: r.bounce ? 1 : 0, f: r.fell, by: from });
     const st = G.stats[from]; if (st) st.dug += r.n + r.fell;
     drops(r);
+    // the swing itself: anything alive between the miner and the end of the pick's reach takes it
+    if (!m.test) hitCritters(from, s.x, s.y - 13, s.x + ax * (REACH + 6), s.y - 13 + ay * (REACH + 6), 7, 1, ax * 120, -90, 0.5);
+    // frost mites sleep in the ice
+    if (r.m === M.ICE && r.n >= 3 && !m.test && Math.random() < 0.22) { let have = 0; for (const E of G.ents.values()) if (E.k === 'mite') have++; if (have < 12) { for (let n = 2 + Math.floor(Math.random() * 3); n > 0; n--) spawnEnt('mite', m.x - ax * 6, m.y - ay * 6, -ax * 60 + (Math.random() - 0.5) * 120, -60 - Math.random() * 100); poop('mite', null, !G.said.mite && (G.said.mite = true)); } }
     // dug into a pool: POOP has opinions
     if (r.n && !G.wetSaid && [[-9, 0], [9, 0], [0, -9], [0, 9]].some(([dx, dy]) => matPx(G.w, m.x + dx, m.y + dy) === M.WATER)) { G.wetSaid = true; poop('water', null, true); }
     if (r.fell > 60) poop('cavein', from, true);
@@ -265,7 +301,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function hostKick(from, m) {
     if (G.over) return; const st = G.stats[from]; st && st.kicks++;
     const kx = m.x + m.f * 12, ky = m.y, R = G.rig;
-    for (const E of G.ents.values()) { const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder'; E.vx = m.f * (heavy ? 250 : 320) + (m.ax || 0) * 60; E.vy = heavy ? -150 : -200; E.kicked = from; }
+    for (const E of G.ents.values()) { if (CRITTER[E.k]) continue; const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder'; E.vx = m.f * (heavy ? 250 : 320) + (m.ax || 0) * 60; E.vy = heavy ? -150 : -200; E.kicked = from; }
+    hitCritters(from, kx - m.f * 8, ky, kx + m.f * 10, ky, 12, 1, m.f * 260, -190, 1.6); // a boot sends a mite flying and knocks an eater off the hull
     for (const P of G.players.values()) { if (P.id === from) continue; const s = P.id === net.myId ? { x: G.me.x, y: G.me.y } : P.last; if (!s) continue; if (Math.abs(s.x - kx) < 16 && Math.abs(s.y - 13 - ky) < 20) net.sendTo(P.id, { t: 'shoved', vx: m.f * 260, vy: -190 }); }
     // a jammed drill motor wants a boot
     const mo = RIG.stationPx(R, 'motor'); if (R.jam && Math.abs(kx - mo.x) < 50 && Math.abs(ky - (mo.y - 12)) < 34) { kickMotor(from); net.broadcast({ t: 'fx', k: 'use', s: 'motor', ok: 1, by: from, x: r1(kx), y: r1(ky) }); sendRig(); }
@@ -284,7 +321,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const p = RIG.rigPx(R), turning = RIG.drilling(R), bitY = p.y + p.h;
     for (const E of G.ents.values()) {
       // under the drill: ore goes up the pipe to the hopper, anything else is ground to dust
-      if (turning && E.x > p.x && E.x < p.x + p.w && E.y > bitY - 6 && E.y < bitY + RIG.BIT * CELL + 6) { G.ents.delete(E.id); if (E.k !== 'boulder') RIG.deposit(R, { [E.k]: 1 }); net.broadcast({ t: 'fx', k: 'ground', x: r1(E.x), y: r1(E.y), e: E.k }); continue; }
+      if (turning && E.x > p.x && E.x < p.x + p.w && E.y > bitY - 6 && E.y < bitY + RIG.BIT * CELL + 6) { if (CRITTER[E.k]) { killCritter(E, null); continue; } G.ents.delete(E.id); if (E.k !== 'boulder') RIG.deposit(R, { [E.k]: 1 }); net.broadcast({ t: 'fx', k: 'ground', x: r1(E.x), y: r1(E.y), e: E.k }); continue; }
+      if (CRITTER[E.k]) continue;
       for (const [id, bx, by] of bodies) {
         const d = Math.hypot(E.x - bx, E.y - (by - 12));
         // a chunk a miner touches goes in their pack, if there's room
@@ -302,10 +340,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function hostSnap() {
     const p = [];
     for (const P of G.players.values()) { if (P.id === net.myId) p.push(myState()); else if (P.last) { const s = P.last; p.push([P.id, s.x, s.y, s.f, s.a, s.n, s.l, s.s, s.d, s.h, s.o]); } }
-    const e = []; for (const E of G.ents.values()) e.push([E.id, E.k, r1(E.x), r1(E.y)]);
+    const e = []; for (const E of G.ents.values()) e.push(CRITTER[E.k] ? [E.id, E.k, r1(E.x), r1(E.y), (E.f ? 1 : 0) | (E.st << 1)] : [E.id, E.k, r1(E.x), r1(E.y)]);
     net.broadcast({ t: 'snap', p, e }, { fast: true, self: false });
   }
-  const rowsNow = () => [...net.players.values()].map(p => { const s = G.stats[p.id] || newStats(); return { id: p.id, name: p.name, color: p.color, score: s.ore * 3 + Math.round(s.dug / 16) + s.kicks + s.fixes * 4, stats: { Hauled: s.ore, Dug: Math.round(s.dug / 16), Fixes: s.fixes, Kicks: s.kicks, Deaths: s.deaths } }; });
+  const rowsNow = () => [...net.players.values()].map(p => { const s = G.stats[p.id] || newStats(); return { id: p.id, name: p.name, color: p.color, score: s.ore * 3 + Math.round(s.dug / 16) + s.kicks + s.fixes * 4 + s.kills * 3, stats: { Hauled: s.ore, Dug: Math.round(s.dug / 16), Fixes: s.fixes, Kills: s.kills, Kicks: s.kicks, Deaths: s.deaths } }; });
 
   // ---------- effects ----------
   const tileColor = m => ({ [M.DIRT]: [0.5, 0.3, 0.2], [M.SOIL]: [0.5, 0.3, 0.2], [M.ROCK]: [0.38, 0.35, 0.42], [M.GRAVEL]: [0.4, 0.37, 0.44], [M.SAND]: [0.75, 0.6, 0.38], [M.ORE]: [0.85, 0.6, 0.25], [M.CRYST]: [0.4, 0.85, 1], [M.ICE]: [0.75, 0.9, 1], [M.METAL]: [0.6, 0.62, 0.68], [M.HEART]: [0.7, 0.1, 0.15], [M.BED]: [0.2, 0.2, 0.25] }[m] || [0.5, 0.5, 0.5]);
@@ -325,6 +363,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       return;
     }
     if (m.k === 'pick') { sparkle(m.x, m.y, m.e); if (m.by === net.myId) play('pop', 0.7, m.e === 'shard' ? 1.5 : m.e === 'ice' ? 1.3 : 1.1); else playAt('pop', m.x, m.y, 0.5); return; }
+    if (m.k === 'splat') {
+      const goo = m.c === 'eater' ? [[0.62, 0.8, 0.2], [0.45, 0.62, 0.12], [0.5, 0.25, 0.4]] : [[0.75, 0.92, 1], [0.5, 0.75, 0.9]];
+      for (let k = 0; k < (m.c === 'eater' ? (G.gore ? 60 : 20) : (G.gore ? 16 : 6)); k++) part(m.x, m.y, (Math.random() - 0.5) * 300, -Math.random() * 260, goo[k % goo.length], { s: Math.random() < 0.3 ? 2 : 1, stick: true, t: 14 + Math.random() * 8, gl: m.c !== 'eater' && k % 3 === 0 });
+      playAt('slime', m.x, m.y, m.c === 'eater' ? 1 : 0.5, m.c === 'eater' ? 0.9 : 1.6); return;
+    }
+    if (m.k === 'hitc') { for (let k = 0; k < 8; k++) part(m.x, m.y, (Math.random() - 0.5) * 200, -Math.random() * 160, [0.62, 0.8, 0.2], { stick: true, t: 8 }); playAt('slime', m.x, m.y, 0.6, 1.3); playAt('punch', m.x, m.y, 0.5, 1.1); return; }
+    if (m.k === 'chew') { const R = G.rig; playAt('metalH', m.x, m.y, 1, 0.8); sparks(m.x - m.s * 6, m.y, 16); if (RIG.insideRig(R, G.me.x, G.me.y - 13)) { G.shake = Math.max(G.shake, 0.5); input.rumble(0.6, 0.6, 200); } return; }
     if (m.k === 'ground') { sparks(m.x, m.y, 8); debris(m.x, m.y, M.ROCK, 6); playAt('mine', m.x, m.y, 0.6, 0.7); return; }
     if (m.k === 'heart') { playAt('bell', m.x, m.y, m.soft ? 0.4 : 1, 0.55); playAt('slime', m.x, m.y, m.soft ? 0.4 : 0.9); for (let k = 0; k < (m.soft ? 6 : 30); k++) part(m.x, m.y, (Math.random() - 0.5) * 300, -Math.random() * 260, [0.9, 0.1, 0.18], { gl: Math.random() < 0.3, stick: true, t: 8 }); return; }
     if (m.k === 'use') {
@@ -410,7 +455,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     showResults.close && showResults.close(); document.querySelectorAll('.kr-say').forEach(e => e.remove());
     const w = G.w = createWorld(seed), rs = w.rigStart; G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy);
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL;
-    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.lineSaid = false; G.ended = null;
+    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 };
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
     if (net.host) for (const b of w.boulders) spawnEnt('boulder', b.x, b.y);
     view.syncCells(w); syncRoster();
@@ -532,7 +577,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
     // ---- host: the world's rules, the Rig's, and the snapshots ----
     if (net.host) {
-      for (const E of G.ents.values()) stepEnt(E, dt);
+      critCtx.bodies.length = 0; for (const P of G.players.values()) { const s = posOf(P.id); if (s) critCtx.bodies.push([P.id, s.x, s.y, P.id === net.myId ? G.lamp : (s.l & 1)]); }
+      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (!G.simOff) stepCritter(E, dt, critCtx); } else stepEnt(E, dt); }
+      if (!G.simOff && !G.over && !G.calm) director(G.dir, dt, critCtx);
       if (!G.simOff) {
         stepChips(w, dt);
         if (!G.over) { let outside = G.line ? 1 : 0; for (const P of G.players.values()) if (P.id !== net.myId && P.last && !P.last.d && (P.last.l & 2)) outside++; rigEvents(RIG.stepRig(w, R, dt, { outside, crew: net.players.size })); }
@@ -577,7 +624,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       else if (w.glow[g + 2] >= 6) view.light(px, py, 2.5, [0.6, 0.85, 1], 0.18);
     }
     view.light((w.heart.x + 0.5) * TILE, (w.heart.y + 0.5) * TILE, 10, [1, 0.15, 0.2], 0.5 + pulse * 0.9);
-    for (const E of G.ents.values()) if (E.k !== 'boulder') view.light(E.x, E.y, 2.5, E.k === 'shard' ? [0.4, 0.85, 1] : E.k === 'ice' ? [0.6, 0.85, 1] : [1, 0.75, 0.35], E.k === 'ice' ? 0.25 : 0.45);
+    for (const E of G.ents.values()) { if (E.k === 'boulder') continue; if (E.k === 'eater') view.light(E.x, E.y, 3.5, [1, 0.6, 0.25], 0.45); else if (E.k === 'mite') view.light(E.x, E.y, 2, [0.6, 0.9, 1], 0.3); else view.light(E.x, E.y, 2.5, E.k === 'shard' ? [0.4, 0.85, 1] : E.k === 'ice' ? [0.6, 0.85, 1] : [1, 0.75, 0.35], E.k === 'ice' ? 0.25 : 0.45); }
     const rigSeen = rp.x < camX + view.vw + 140 && rp.x + rp.w > camX - 140 && rp.y < camY + view.vh + 140 && rp.y + rp.h + 40 > camY - 140;
     const blink = (G.t % 1.2) < 0.25, on = RIG.lit(R), turning = RIG.drilling(R), flick = 0.85 + 0.15 * Math.sin(G.t * 23) * Math.sin(G.t * 7.3);
     if (rigSeen) {
@@ -600,7 +647,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
     // ---- sprites: the Rig's fittings, loose things, air lines, miners, particles ----
     if (rigSeen) drawRig(rp, on, turning, blink, flick);
-    for (const E of G.ents.values()) { const K = KIND[E.k]; view.sprite(E.x - K.spr[2] / 2, E.y - K.spr[3] / 2, K.spr); }
+    for (const E of G.ents.values()) {
+      const K = KIND[E.k]; if (!K.frames) { view.sprite(E.x - K.spr[2] / 2, E.y - K.spr[3] / 2, K.spr); continue; }
+      // creatures: two frames; an eater works its jaws faster on the hull, and you can hear it coming through the rock
+      const f = net.host ? (E.f ? 1 : 0) | (E.st << 1) : E.f | 0, chewing = (f >> 1) === 1, fr = K.frames[(Math.floor(G.t * (chewing ? 11 : 5)) + E.id) & 1];
+      view.sprite(E.x - fr[2] / 2, E.y - fr[3] / 2, fr, !!(f & 1));
+      if (E.k === 'eater' && (E.sndT || 0) < G.t) { E.sndT = G.t + (chewing ? 0.33 : 0.55); if (chewing) { playAt('metal', E.x, E.y, 0.7, 0.7); sparks(E.x + ((f & 1) ? -8 : 8), E.y, 3); } else playAt('soft', E.x, E.y, 0.5, 0.6); }
+    }
     for (const [P, s] of miners) { const L = P.id === net.myId ? G.line : (s.l & 2) ? P.line : null; if (L) drawLine(L, s.x - s.f * 4, s.y - 17, P.id === net.myId && G.taut > 0); }
     for (const [P, s] of miners) {
       const fr = s.n | 0, flip = s.f < 0, x = s.x - 9, y = s.y - 30 + (P.id === net.myId ? B.lift : 0);

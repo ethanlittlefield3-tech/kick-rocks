@@ -185,6 +185,7 @@ export function resetBreaker(R) { if (!R.brk) return false; R.brk = 0; return tr
 export function setThrottle(R, n) { if (R.done || R.dead) return false; R.thr = Math.max(0, Math.min(2, n | 0)); return true; }
 export function kickMotor(R) { if (!R.jam) return 0; R.jam--; return R.jam ? 1 : 2; } // 1: a kick landed, 2: that freed it
 export function breach(R, side, y) { if (R.breaches.length >= 6) { R.hull = Math.max(0, R.hull - TUNE.bite); return null; } const b = [R.nid++, side, Math.max(24, Math.min(RH * CELL - 40, Math.round(y)))]; R.breaches.push(b); R.hull = Math.max(0, R.hull - TUNE.bite); return b; }
+export function gnaw(R) { R.hull = Math.max(0, R.hull - TUNE.bite * 0.6); } // something is still chewing at a hole
 export function patch(R, id) { const k = R.breaches.findIndex(b => b[0] === id); if (k < 0) return false; R.breaches.splice(k, 1); R.hull = Math.min(1, R.hull + TUNE.patch); return true; }
 export const breachPx = (R, b) => ({ x: R.cx * CELL + (b[1] < 0 ? 16 : RW * CELL - 16), y: R.cy * CELL + b[2], id: b[0] });
 

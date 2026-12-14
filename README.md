@@ -14,6 +14,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - Packs and the chute: ore, ice and shards a miner touches go in their pack (8 chunks). Empty it down the airlock chute: ore to the hopper, ice to the coolant. The drill grinds up what is in its own way, but wastes most of it, so somebody has to go out and mine.
 - Air: aboard, the suit breathes the Rig's air. Step out of a door and an air line clips on: a hose that wraps around the rock, pulls back at full stretch and can be unclipped. Off the line the suit has about 80 seconds.
 - The hub: a strip at the top left with depth, the five vitals, the hopper and the top of POOP's to-do list; Tab (or the wall screen on the bridge) opens the full hub with a blueprint (rooms green, amber or red), the whole list and where everyone is. Arrows in the world point at what the list wants.
+- The first creatures. Rock-eaters come for the noise of the drill: they burrow through anything, latch onto the hull and chew a hole in it (kill it with a pick through the hole or from outside, kick it off, then hold Use to patch). Frost mites sleep in the ice and swarm whoever has a lamp on (go dark, or boot them).
 - The heart can only be cracked once the Rig has drilled down to it. Then five kicks: "Kick rocks, bubba."
 
 ## Phase 1: the dig
@@ -44,7 +45,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole dig: 70 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole dig: 78 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`.
@@ -58,6 +59,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/rig.js` | The Rig: its floor plan, stations, the rules for fuel, heat, coolant, air, hull and the drill, stamping the hull into the grains, POOP's to-do list |
 | `src/kr/hub.js` | The hub: the strip and the big screen |
 | `src/kr/poop.js` | POOP's lines, and the mild versions |
+| `src/kr/critters.js` | The creatures' rules (host): rock-eaters and frost mites |
 | `src/kr/world.js` | The world of grains: materials, the seeded cave, pick bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |

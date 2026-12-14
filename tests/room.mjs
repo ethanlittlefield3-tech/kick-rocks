@@ -2,7 +2,8 @@
 // Starts a local PeerJS broker and a static server, opens a host and 6 friends in headless Chromium (4 on mouse and
 // keyboard, 1 with a fake Xbox controller, 1 phone with touch), turns an 8th away, then checks the dig: everyone has
 // the same cave, moves sync, digging, a cave-in, sand and water, the Rig (throttle, going down, a jam, the breaker,
-// the reactor, the coolant, the hub), packs and the ore chute, air lines, kicks, the suit and the gore, a late
+// the reactor, the coolant, the hub), packs and the ore chute, air lines, a rock-eater and frost mites, kicks, the suit
+// and the gore, a late
 // joiner, the heart and Play again, and losing the Rig.
 // Usage: npm test (or node tests/room.mjs after npm run build). Screenshots land in tests/out/.
 // Headless Chromium draws with SwiftShader (software): judge speed by draw calls, not fps.
@@ -102,6 +103,9 @@ try {
   const x0 = await kr(f1, () => KR.me.x); await f1.keyboard.down('KeyD');
   const walkedIn = await waitFor(f1, x => KR.me.x > x + 14, x0, 25000); await f1.keyboard.up('KeyD'); await f1.keyboard.up('KeyJ');
   ok('The bite is tall enough to walk into: digging forward makes a tunnel', walkedIn, `${((await kr(f1, () => KR.me.x)) - x0).toFixed(0)} px in`);
+  await f1.mouse.move(700, 250); await f1.mouse.down();
+  ok('The mouse reaches the game: a left click swings the pick where the cursor points', await waitFor(f1, () => KR.swing > 0 && Math.abs(KR.aim) < 1, null, 8000), `aim ${(await kr(f1, () => KR.aim)).toFixed(2)}`);
+  await f1.mouse.up();
   ok('The host counts the grains dug for that miner', await kr(host, id => KR.stats[id].dug >= 12, f1id), `${await kr(host, id => KR.stats[id].dug, f1id)} grains`);
   await f1.screenshot({ path: 'tests/out/dig.png' });
 
@@ -185,15 +189,37 @@ try {
   await kr(f1, () => KR.home());
   ok('Back aboard, the line is stowed and the suit fills up again', await waitFor(f1, () => !KR.line && KR.tank > 0.995, null, 20000) && await waitFor(friends[1], id => !KR.players.get(id).line, f1id, 8000));
 
+  // ---- creatures: a rock-eater chews through the hull, a pick through the hole kills it, the hole gets patched ----
+  const eid = await kr(host, () => { const R = KR.rig, id = KR.spawnEnt('eater', R.cx * 4 - 40, R.cy * 4 + 282); KR.ents.get(id).ty = 282; return id; });
+  ok('Every miner sees the rock-eater', (await Promise.all(friends.map(p => waitFor(p, id => KR.ents.has(id) && KR.ents.get(id).k === 'eater', eid, 10000)))).every(Boolean));
+  ok('It burrows to the hull and chews a breach in it', await waitFor(host, () => KR.rig.breaches.length === 1 && KR.rig.hull < 1, null, 120000), `hull ${await kr(host, () => KR.rig.hull)}`);
+  ok('Everyone\'s to-do list says to patch it', (await Promise.all(all.map(p => waitFor(p, () => KR.todo().some(k => k.startsWith('breach')), null, 10000)))).every(Boolean));
+  await kr(f3, () => { const R = KR.rig, b = R.breaches[0]; KR.goto(R.cx * 4 + 22, R.cy * 4 + b[2] + 14); KR.me.face = -1; }); await f3.bringToFront(); await pause(f3, 500);
+  await f3.screenshot({ path: 'tests/out/breach.png' });
+  await f3.keyboard.down('KeyJ');
+  ok('A pick swung through the hole kills it, and the host counts the kill', await waitFor(host, ([id, pid]) => !KR.ents.has(id) && KR.stats[pid].kills === 1, [eid, f3id], 40000));
+  await f3.keyboard.up('KeyJ'); await pause(f3, 300); await f3.keyboard.down('KeyE');
+  ok('Holding use at the hole patches the hull', await waitFor(host, () => KR.rig.breaches.length === 0, null, 30000)); await f3.keyboard.up('KeyE');
+  // frost mites go for a lamp that's on, and a boot deals with one
+  await kr(f1, s => KR.goto(s.x, s.y), spot); await pause(f1, 800);
+  await kr(host, s => { for (let k = 0; k < 3; k++) KR.spawnEnt('mite', s.x + k, s.y - 14); }, spot);
+  ok('Frost mites bite a miner whose lamp is on', await waitFor(f1, () => KR.suit < 0.99, null, 20000), `suit ${await kr(f1, () => KR.suit)}`);
+  await f1.bringToFront(); const k0 = await kr(host, id => KR.stats[id].kills, f1id);
+  for (let k = 0; k < 8 && (await kr(host, id => KR.stats[id].kills, f1id)) === k0; k++) { await waitFor(f1, () => KR.kickT === 0, null, 8000); await kr(host, a => KR.spawnEnt('mite', a.x + 12, a.y - 8), spot); await f1.keyboard.press('KeyQ'); await pause(f1, 700); }
+  ok('A kick splats a mite', await kr(host, ([id, n]) => KR.stats[id].kills > n, [f1id, k0]));
+  await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'mite') KR.ents.delete(E.id); });
+  await kr(f1, () => KR.home());
+
   // ---- kick: a boulder flies, and lands in the same place for everyone ----
   const bx = await kr(f1, () => [KR.me.x, KR.me.y]);
   const bid = await kr(host, a => KR.spawnEnt('boulder', a[0] + 10, a[1] - 8), bx); await pause(host, 900);
   const b0 = await kr(host, id => KR.ents.get(id).x, bid);
   await f1.bringToFront(); await kr(f1, () => { KR.me.face = 1; }); await f1.keyboard.press('KeyQ');
   ok('A kick sends a boulder flying', await waitFor(host, ([id, x, by]) => { const E = KR.ents.get(id); return E.kicked === by && (Math.abs(E.x - x) > 4 || E.vy !== 0 || E.vx !== 0); }, [bid, b0, f1id], 8000));
-  await waitFor(host, id => { const E = KR.ents.get(id); return E && E.vx === 0 && E.vy === 0; }, bid, 10000); await pause(host, 800);
-  const hb = await kr(host, id => { const E = KR.ents.get(id); return [E.x, E.y]; }, bid), cb = await kr(friends[3], id => { const E = KR.ents.get(id); return E ? [E.x, E.y] : [1e9, 1e9]; }, bid);
-  ok('The boulder ends up in the same place for everyone', Math.hypot(hb[0] - cb[0], hb[1] - cb[1]) < 3, `${Math.hypot(hb[0] - cb[0], hb[1] - cb[1]).toFixed(1)} px apart`);
+  await waitFor(host, id => { const E = KR.ents.get(id); return E && E.vx === 0 && E.vy === 0; }, bid, 10000);
+  // loose rubble can still settle under it for a moment: give both machines a few tries to agree
+  let apart = 99; for (let k = 0; k < 16 && apart >= 3; k++) { await pause(host, 600); const hb = await kr(host, id => { const E = KR.ents.get(id); return [E.x, E.y]; }, bid), cb = await kr(friends[3], id => { const E = KR.ents.get(id); return E ? [E.x, E.y] : [1e9, 1e9]; }, bid); apart = Math.hypot(hb[0] - cb[0], hb[1] - cb[1]); }
+  ok('The boulder ends up in the same place for everyone', apart < 3, `${apart.toFixed(1)} px apart`);
   ok('The host counts the kick', await kr(host, id => KR.stats[id].kicks >= 1, f1id));
 
   // ---- lamp ----

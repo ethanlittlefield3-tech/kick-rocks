@@ -138,6 +138,8 @@ export const RG = {
   lamp: [140, 316, 12, 6], breach: [156, 316, 12, 16], ping: [172, 316, 9, 12], valve: [184, 316, 14, 16], beacon: [200, 316, 6, 10],
 };
 export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
+// creatures: two frames each, drawn facing right
+export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]] };
 
 export function makeSprites(colors) {
   const d = new Uint8Array(SPR_W * SPR_H * 4);
@@ -175,6 +177,7 @@ export function makeSprites(colors) {
     dot(cx + dx * 7.6 + px * 4.4, cy + dy * 7.6 + py * 4.4, [1, 1, 0.9], 0.9, 0.7);
   }
   drawRig(put);
+  drawCritters(put);
   return d;
 }
 
@@ -249,4 +252,28 @@ function drawRig(put) {
   { box(vx + 5, vy, 4, 16, '#6d727a', 0.5); disc(vx + 7, vy + 7, 6, '#c0392b', 0.85); disc(vx + 7, vy + 7, 2, '#20252b', 0.3); box(vx + 1, vy + 6, 12, 2, '#e05a48', 0.95); box(vx + 6, vy + 1, 2, 12, '#e05a48', 0.95); }
   const [kx, ky] = RG.beacon;
   { box(kx + 2, ky + 4, 2, 6, '#6d727a', 0.6); box(kx + 1, ky, 4, 4, '#ff5040', 0.5, 0.2); }
+}
+
+// ---------- creatures ----------
+function drawCritters(put) {
+  const P = (x, y, c, h = 0.5, e = 0) => put(x, y, typeof c === 'string' ? hx(c) : c, ENC(h, e));
+  // rock-eater: an armoured grub, plates along its back, a pale belly, mandibles that glow like hot ore
+  CR.eater.forEach(([ox, oy], f) => {
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 18; x++) {
+      const dx = (x - 8.5) / 8.6, dy = (y - 6) / 5.2, q = dx * dx + dy * dy; if (q > 1) continue;
+      const edge = q > 0.74, seam = ((x + f) % 4) === 0 && y < 9, belly = y >= 9;
+      const c = edge ? '#1c0f18' : belly ? '#b98a7a' : seam ? '#4a2440' : y < 4 ? '#a8688e' : '#7d4468';
+      P(ox + x, oy + y, c, edge ? 0.08 : belly ? 0.35 : 0.45 + (1 - q) * 0.5 - (seam ? 0.2 : 0));
+    }
+    P(ox + 14, oy + 4, '#fff0a0', 0.9, 1); P(ox + 15, oy + 4, '#16080f', 0.2);               // an eye
+    const open = f ? 1 : 0;                                                                   // the mandibles work
+    for (const k of [0, 1]) { P(ox + 17 + k, oy + 5 - open, '#ffc060', 0.9, 0.7); P(ox + 17 + k, oy + 8 + open, '#ffc060', 0.9, 0.7); } P(ox + 19, oy + 6 - open, '#fff2c0', 0.9, 1); P(ox + 19, oy + 7 + open, '#fff2c0', 0.9, 1);
+    for (const lx of [3, 7, 11]) { P(ox + lx + f, oy + 11, '#1c0f18', 0.2); P(ox + lx + f + (f ? 1 : -1), oy + 12, '#1c0f18', 0.2); } // little legs
+  });
+  // frost mite: a pale bead of a body that glows faintly, six dark legs
+  CR.mite.forEach(([ox, oy], f) => {
+    for (let y = 0; y < 5; y++) for (let x = 1; x < 7; x++) { const q = Math.hypot((x - 3.5) / 2.9, (y - 2.2) / 2.4); if (q > 1) continue; P(ox + x, oy + y, q > 0.75 ? '#5d8fa8' : y < 2 ? '#f2fdff' : '#bfe6f5', 0.6, q > 0.75 ? 0 : 0.35); }
+    P(ox + 5, oy + 2, '#10222c', 0.2); P(ox + 6, oy + 3, '#ff7a6a', 0.5, 0.8);
+    for (const lx of [1, 3, 5]) P(ox + lx + (f ? 1 : 0), oy + 5 + ((lx + f) & 1), '#10222c', 0.2);
+  });
 }
