@@ -722,6 +722,91 @@ try {
     await Promise.all(all.map(p => kr(p, () => KR.home())));
   }
 
+  // ---- team combos: two miners' work meeting in one place, and never one miner's alone ----
+  {
+    const A = f1, B = f2, aid = await idOf(A), bid = await idOf(B), pid = await idOf(phone);
+    const done = k => kr(host, k => KR.run.combos[k] || 0, k), hp = e => kr(host, e => { const E = KR.ents.get(e); return E ? E.hp : -1; }, e), at = e => kr(host, e => { const E = KR.ents.get(e); return [E.x, E.y]; }, e);
+    const everyone = k => agree(k => KR.run.combos[k] === 1, k), told = (p, name) => waitFor(p, t => [...document.querySelectorAll('.nk-feed div')].some(d => d.textContent.includes(t)), `COMBO: ${name}.`, 8000);
+    // a test cave made 22 grains longer: room for two miners, a creature and something thrown
+    const room = () => kr(host, () => { const s = KR.makeSpot(600), cx = (s.x - 2) / 4 - 5, cy = s.y / 4; for (let y = cy - 9; y < cy; y++) for (let x = cx + 9; x <= cx + 30; x++) KR.setCell(x, y, 0); return s; });
+    const put = async (p, x, y) => { const i = await idOf(p); await kr(p, ([x, y]) => { KR.goto(x, y); KR.suit = 1; KR.tank = 1; }, [x, y]); await waitFor(host, ([i, x, y]) => { const q = i === KIT.net.myId ? KR.me : (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - x, q.y - y) < 10; }, [i, x, y], 10000); };
+    const eater = (x, y) => kr(host, ([x, y]) => { const id = KR.spawnEnt('eater', x, y); KR.ents.get(id).hp = 10; return id; }, [x, y]);
+    const boot = async (p, e) => { const q = await at(e); await kr(p, q => KIT.net.send({ t: 'kick', x: q[0] - 14, y: q[1], f: 1 }), q); };
+    const gone = [];
+    await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000)));
+    await kr(host, () => { KR.simOff = true; }); // (creatures stay where they are put)
+
+    // sitting duck: A's foam, then A's own boot (no combo), then B's
+    const R1 = await room(); await put(A, R1.x, R1.y); await put(B, R1.x + 24, R1.y);
+    const e1 = await eater(R1.x + 70, R1.y - 6); gone.push(e1);
+    await kr(A, () => KR.fire('foam', 0.08));
+    const stuck = await waitFor(host, ([e, by]) => { const E = KR.ents.get(e); return E && E.foam > 0 && E.foamBy === by; }, [e1, aid], 8000);
+    await boot(A, e1); await waitFor(host, e => KR.ents.get(e).hp < 9.99, e1, 8000); const h1 = await hp(e1);
+    ok('One miner alone makes no combo: their own foam and their own boot', stuck && h1 < 9.99 && await done('duck') === 0, `health 10 to ${h1.toFixed(2)}`);
+    const shot = waitFor(B, () => KR.pops.length > 0, null, 8000).then(() => B.screenshot({ path: 'tests/out/combo.png' })); // (a picture of the callout while it is up; not a check)
+    await boot(B, e1); await waitFor(host, ([e, h]) => KR.ents.get(e).hp < h - 0.01, [e1, h1], 8000); const h2 = await hp(e1); await shot;
+    ok('Sitting duck: a crewmate\'s boot into it does double, every machine counts it, and the crew is told', h1 - h2 >= (10 - h1) * 1.9 && await everyone('duck') && await told(A, 'Sitting duck') && await told(B, 'Sitting duck') && await told(host, 'Sitting duck'), `${(10 - h1).toFixed(2)} alone, ${(h1 - h2).toFixed(2)} together`);
+
+    // tee-up: A's jackhammer stuns it, B's boot sends it
+    await kr(host, e => KR.ents.delete(e), e1);
+    const e2 = await eater(R1.x + 40, R1.y - 6); gone.push(e2); await put(A, R1.x + 14, R1.y);
+    await kr(A, q => KR.fire('jack', 0, q[0] - 8, q[1]), await at(e2));
+    // (the stun is a second and a half: held open here, so that the check does not race it)
+    const teed = await waitFor(host, ([e, by]) => { const E = KR.ents.get(e); if (!E || E.st !== 2 || E.stunBy !== by) return false; E.stunT = KR.t + 60; return true; }, [e2, aid], 8000), h3 = await hp(e2);
+    await boot(B, e2); await waitFor(host, ([e, h]) => KR.ents.get(e).hp < h - 0.01, [e2, h3], 8000); const h4 = await hp(e2);
+    ok('Tee-up: a boot into something a crewmate has just stunned hits three times as hard and sends it twice as far', teed && h3 - h4 >= 2.9 && await kr(host, e => Math.abs(KR.ents.get(e).vx) >= 500, e2) && await everyone('tee') && await told(B, 'Tee-up'), `${(h3 - h4).toFixed(2)} of harm`);
+
+    // a kicked boulder hurts what is in its way; and swing: A kicks one, B hooks it, and it comes back through a rock-eater at twice the harm
+    const R2 = await room(); await put(B, R2.x - 2, R2.y); await put(A, R2.x + 20, R2.y);
+    const e3 = await eater(R2.x + 55, R2.y - 6), b1 = await kr(host, s => KR.spawnEnt('boulder', s.x + 40, s.y - 8), R2); gone.push(e3, b1);
+    await waitFor(host, b => { const E = KR.ents.get(b); return E && !E.vx && !E.vy; }, b1, 8000);
+    await kr(A, q => KIT.net.send({ t: 'kick', x: q[0] - 12, y: q[1], f: 1 }), await at(b1));
+    ok('A kicked boulder hurts what it hits', await waitFor(host, e => KR.ents.get(e).hp <= 6.01, e3, 8000), `health 10 to ${(await hp(e3)).toFixed(2)}`);
+    await kr(host, ([e, b]) => { KR.ents.delete(e); KR.ents.delete(b); }, [e3, b1]);
+    const e4 = await eater(R2.x + 26, R2.y - 6), b2 = await kr(host, s => KR.spawnEnt('boulder', s.x + 62, s.y - 8), R2); gone.push(e4, b2);
+    await waitFor(host, b => { const E = KR.ents.get(b); return E && !E.vx && !E.vy; }, b2, 8000); const q2 = await at(b2);
+    await waitFor(B, ([b, x]) => { const E = KR.ents.get(b); return E && Math.abs(E.x - x) < 2; }, [b2, q2[0]], 8000);
+    // (B's own machine throws the hook the moment it sees the boulder move: the rule gives three seconds, and this takes a fraction of one)
+    const hooked = waitFor(B, ([b, x]) => { const E = KR.ents.get(b); if (!E || Math.abs(E.x - x) < 3) return false; KIT.net.send({ t: 'tool', k: 'hook', e: b, x: KR.me.x, y: KR.me.y - 13, a: 0 }); return true; }, [b2, q2[0]], 15000);
+    await kr(A, q => KIT.net.send({ t: 'kick', x: q[0] - 12, y: q[1], f: 1 }), q2);
+    ok('Swing: a boulder one miner kicked and another hooked comes round and hits twice as hard', await hooked && await everyone('swing') && await waitFor(host, e => KR.ents.get(e).hp <= 2.01, e4, 8000) && await told(B, 'Swing'), `health 10 to ${(await hp(e4)).toFixed(2)}`);
+
+    // skeet: A's charge on the far wall (a long fuse, so that the check does not race it), B's shot sets it off
+    const R3 = await room(); await put(A, R3.x, R3.y); await put(B, R3.x + 24, R3.y);
+    const c1 = await kr(host, ([s, by, b]) => { const id = KR.spawnEnt('charge', s.x + 99, s.y - 14), E = KR.ents.get(id); E.fuse = 600; E.by = by; E.stuck = 1; KR.givePack(b, [3, 0, 0]); return id; }, [R3, aid, bid]);
+    await pause(host, 400); const held = await kr(host, c => { const E = KR.ents.get(c); return !!E && E.stuck === 1; }, c1);
+    await kr(B, () => KR.fire('shot', -0.03));
+    ok('Skeet: a chunk from the launcher sets a crewmate\'s charge off there and then', held && await waitFor(host, c => !KR.ents.has(c), c1, 8000) && await everyone('skeet') && await told(A, 'Skeet'));
+
+    // packed charge: A's foam on the floor, B's charge on it, nobody near
+    const R4 = await room(); await put(A, R4.x, R4.y);
+    await kr(A, () => KR.fire('foam', 0.3));
+    const foamAt = s => kr(host, s => { const w = KR.w; let n = 0, sx = 0, sy = 0; for (let y = s.y / 4 - 10; y < s.y / 4; y++) for (let x = Math.floor(s.x / 4) - 6; x <= Math.floor(s.x / 4) + 26; x++) if (w.mat[y * 800 + x] === 14) { n++; sx += x * 4 + 2; sy += y * 4 + 2; } return n ? [sx / n, sy / n] : null; }, s);
+    await waitFor(host, s => { const w = KR.w; for (let y = s.y / 4 - 10; y < s.y / 4; y++) for (let x = Math.floor(s.x / 4) - 6; x <= Math.floor(s.x / 4) + 26; x++) if (w.mat[y * 800 + x] === 14) return true; return false; }, R4, 8000);
+    const fq = await foamAt(R4); await Promise.all([A, B].map(p => kr(p, () => KR.home()))); await pause(host, 600);
+    await kr(host, ([q, by]) => { const id = KR.spawnEnt('charge', q[0], q[1] - 7), E = KR.ents.get(id); E.fuse = 0.5; E.by = by; E.stuck = 1; }, [fq, bid]);
+    ok('Packed charge: a charge that goes off beside a crewmate\'s foam is packed by it', !!fq && await everyone('packed') && await told(B, 'Packed charge'));
+
+    // called shot: the scout's sonar shows it, B's lance goes through it
+    await kr(phone, () => KR.pickCrew('juno')); await agree(i => KR.cast[i] === 'juno', pid);
+    await kr(host, () => KR.givePoints(2, 'juno')); for (const i of ['j-s1', 'j-s2']) { await kr(phone, i => KR.buySkill(i), i); await pause(phone, 300); }
+    const pinger = await waitFor(phone, () => KR.my.act === 'sonar', null, 10000); await waitFor(phone, () => !(KR.actT > KR.t), null, 40000);
+    const R5 = await room(); await put(phone, R5.x - 4, R5.y); await put(B, R5.x + 10, R5.y);
+    const e5 = await eater(R5.x + 44, R5.y - 6); gone.push(e5);
+    await kr(phone, () => KR.useAct());
+    // (the ping lasts eight seconds: held open here, so that the check does not race it)
+    const pinged = await waitFor(host, i => { const S = KR.sonar; if (!S || S.by !== i || !(S.until > KR.t)) return false; S.until = KR.t + 60; return true; }, pid, 10000);
+    await kr(B, () => KR.fire('lance', 0));
+    ok('Called shot: a lance through something a crewmate\'s sonar is showing does double', pinger && pinged && await waitFor(host, e => KR.ents.get(e).hp <= 6.01, e5, 8000) && await everyone('called') && await told(phone, 'Called shot'), `health 10 to ${(await hp(e5)).toFixed(2)}`);
+
+    // the log book lists all six, and marks the ones done
+    await A.bringToFront(); await kr(A, () => KR.openBook(true)); await A.click('.kr-book [data-tab="combos"]', CLICK);
+    ok('The log book has a page of the combos, with what the crew has done marked', await waitFor(A, () => { const e = document.querySelector('.kr-book .kr-combos'); return !!e && e.querySelectorAll('p.h').length === 6 && e.querySelectorAll('small.on').length === 6 && /6 of 6 done/.test(document.querySelector('.kr-book .kr-hub-h').textContent); }, null, 8000));
+    await A.screenshot({ path: 'tests/out/combos.png' }); await kr(A, () => KR.openBook(false));
+    await kr(host, ids => { for (const i of ids) KR.ents.delete(i); for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'charge') KR.ents.delete(E.id); KR.simOff = false; }, gone);
+    await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000))); await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; KR.tank = 1; })));
+  }
+
   // ---- the Queen: the first layer's guardian, asleep in the nest the Rig comes to rest in ----
   {
     const others = k => kr(host, k => [...KR.ents.values()].filter(E => E.k === k).length, k), qs = () => kr(host, () => { const q = KR.queen(); return q ? `doing ${q.st}, health ${q.hp.toFixed(1)} of ${q.max}, rage ${q.rage}, at ${Math.round(q.x)},${Math.round(q.y)}` : 'no Queen'; });
@@ -828,6 +913,7 @@ try {
   ok('The recordings found and the mood ride down with the Rig, and are in the save', (await Promise.all(all.map(p => kr(p, l => KR.run.logs.length === l.length && l.every(i => KR.run.logs.includes(i)), told.logs)))).every(Boolean) && await kr(host, ([v, m, l]) => { const S = KR.readSave(); return !!S && S.mod.vote === v && S.mod.pick === 1 && Math.abs(S.mood - m) < 0.01 && S.logs.length === l.length && Object.keys(S.flags).length === 1 && Object.keys(KR.run.flags).length === 1; }, [told.vote, moodWant, told.logs]) && told.flags === 1);
   ok('Skills ride down with the Rig, every character two points richer, on every machine and in the save', await agree(was => Object.keys(was).every(c => KR.run.sk[c].p === was[c].p + 2 && KR.run.sk[c].got.join() === was[c].got.join()), sk0) && await kr(host, () => JSON.stringify(KR.readSave().sk) === JSON.stringify(KR.run.sk)) && await kr(phone, () => KR.my.act === 'sonar'), Object.entries(sk0).map(([c, v]) => `${c} ${v.got.length}`).join(', '));
   ok('Tool mastery rides down with the Rig too, on every machine and in the save', await agree(() => KR.run.ms && Object.values(KR.run.ms).filter(v => v.jack >= 400 && v.charge >= 12 && v.foam >= 480).length === 1 && Object.values(KR.run.ms).filter(v => Object.keys(v).length).length === 1, null) && await kr(host, () => JSON.stringify(KR.readSave().ms) === JSON.stringify(KR.run.ms)));
+  ok('So do the combos the crew has pulled off', await agree(() => Object.keys(KR.run.combos).length === 6 && Object.values(KR.run.combos).every(n => n === 1), null) && await kr(host, () => JSON.stringify(KR.readSave().combos) === JSON.stringify(KR.run.combos)));
   ok('The Rig brought its hopper down with it, and dinner counts', await waitFor(f2, d => KR.rig.ore === 23 && KR.run.buff === d, dinner, 10000) && await kr(host, d => KR.run.buff === d, dinner), dinner);
   await host.screenshot({ path: 'tests/out/layer2.png' });
 
@@ -853,6 +939,7 @@ try {
   ok('The heart cracked, so the saved descent is gone', await kr(host, () => !KR.readSave()));
   ok('Skills go when the descent does: one point each again, nothing learned, and the phone\'s button for the move is put away', await agree(() => Object.values(KR.run.sk).every(v => v.p === 1 && !v.got.length) && !KR.my.act, null) && await kr(phone, () => !!document.querySelector('#nk-touch .tb[data-act="skill"][hidden]')));
   ok('Tool mastery goes with it', await agree(() => Object.values(KR.run.ms).every(v => !Object.keys(v).length) && KR.cap.charge === 3 && !KR.my.foamStep, null));
+  ok('And so do the combos', await agree(() => !Object.keys(KR.run.combos).length, null));
 
   // ---- losing: the hull gives out ----
   await pause(host, 1500); await kr(host, () => KR.rigSet({ hull: 0 }));

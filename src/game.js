@@ -26,6 +26,7 @@ import { makeSave, writeSave, readSave, clearSave, downloadSave, loadFile, descr
 import { CREW, crewById, barkLine, barkCount, portrait } from './kr/crew.js';
 import { TREES, ACTS, skillById, cleanSkills, cantBuy, givePoints, statsOf, teamOf, NONE, CAMP_P, MOMENT_P } from './kr/skills.js';
 import { MASTER, RANK, TOOL_OF, rankOf, toNext, cleanMastery } from './kr/mastery.js';
+import { COMBOS, COMBO_IDS, cleanCombos } from './kr/combos.js';
 import { LOGS, LOG_N, logTitle, logIds, readBook, addToBook, MOOD, clampMood, moodWord, moodStep, raidEvery, beatEvery, voteFor, voteById, cleanMod, cleanLogs, CALL_S, CALL_AT, callFor, callById, tally, DIARY_MAX, HOW, cleanDiary, MOMENTS, cleanFlags, healAfter, healRate } from './kr/story.js';
 
 export const ACTIONS = {
@@ -343,6 +344,41 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     else if (s && m.by && net.players.has(m.by) && !TEST) feed(`<b>${esc(nameOf(m.by))}</b> learned ${esc(s.name)}`);
     else if (!m.by && m.why && G.run.sk[G.iAm] && G.run.sk[G.iAm].p > 0 && !TEST) feed(`<b>A skill point.</b> Pause, then Skills`);
   }
+  // ---------- team combos: two different miners' work meeting in one place (see combos.js) ----------
+  // host: has one happened? True only when a and b are two different miners of the crew, and only then does the caller give the bonus
+  function combo(k, a, b, x, y) {
+    if (!COMBOS[k] || a == null || b == null || a === b || !net.players.has(a) || !net.players.has(b) || G.over) return false;
+    const n = (G.run.combos[k] || 0) + 1; G.run.combos = { ...G.run.combos, [k]: n };
+    net.broadcast({ t: 'combo', k, a, b, x: r1(x), y: r1(y), n });
+    if (n === 1) { diary(`${whoOf(a).name} and ${whoOf(b).name} pulled off a ${COMBOS[k].name.toLowerCase()}.`); poop('combo', b, true); }
+    return true;
+  }
+  // host: a creature stuck in one miner's foam and hurt by another's anything is a sitting duck: double harm while the foam holds
+  const duckMul = (E, by) => { if (!(E.foam > 0) || E.foamBy == null || by == null || E.foamBy === by) return 1; if (!E.duck) E.duck = combo('duck', E.foamBy, by, E.x, E.y) ? 1 : -1; return E.duck === 1 ? 2 : 1; };
+  // everyone: the callout where it happened, and a line in the feed for the two who did it (and for all, the first time)
+  const popEl = div('kr-pops'); G.pops = [];
+  function gotCombo(m) {
+    const C = COMBOS[m.k]; if (!C || !isFinite(m.x) || !isFinite(m.y)) return; G.run.combos = cleanCombos({ ...G.run.combos, [m.k]: m.n });
+    const mine = m.a === net.myId || m.b === net.myId, el = div('kr-pop', popEl); el.textContent = C.name.toUpperCase() + '!'; G.pops.push({ el, x: m.x, y: m.y - 22, t: 1.6 });
+    ring(m.x, m.y, 60, [1, 0.85, 0.3], 26); dingAt(m.x, m.y, mine ? 0.9 : 0.5, 1.35); if (mine) input.rumble(0.6, 0.6, 180);
+    if (mine || m.n === 1) feed(`<b>COMBO: ${esc(C.name)}.</b> ${esc(nameOf(m.a))} + ${esc(nameOf(m.b))}${m.n === 1 ? ` · ${esc(C.bonus)}` : ''}`);
+    if (G.bookOpen) paintBook();
+  }
+  // a boulder somebody kicked or swung, still at speed, hits whatever is alive in its way (one that only fell on something is no attack)
+  function boulderHits(E) {
+    if (!E.vx && !E.vy) { E.kicked = null; E.swing = 0; return; }
+    if (Math.abs(E.vx) + Math.abs(E.vy) <= 170) return;
+    const mul = E.swing ? 2 : 1, Q = queenOf();
+    if (Q && Math.hypot(Math.max(0, Math.abs(E.x - Q.x) - 27), E.y - Q.y) < Q.r + E.r + 3) { queenHit(Q, E.kicked, 4 * mul, 'rock'); E.kicked = null; E.swing = 0; E.vx *= -0.3; E.vy = -90; return; }
+    for (const o of [...G.ents.values()]) {
+      if (!CRITTER[o.k] || o.k === 'queen' || (o.rockT || 0) > G.t || segDist(o.x, o.y, E.lx ?? E.x, E.ly ?? E.y, E.x, E.y) > o.r + E.r + 2) continue; // (along the whole of the frame's flight: a slow frame is longer than a rock-eater is wide)
+      o.rockT = G.t + 0.5; const by = E.kicked;
+      if (o.shell > 0) crack(o, by); // (a boulder is heavy enough for a glass shell)
+      else { o.hp -= 4 * mul * duckMul(o, by); if (o.hp < 1e-6) killCritter(o, by, 'rock'); else { o.vx = E.vx * 0.5; o.vy = -120; if (o.k === 'eater' || o.k === 'crawler') { o.st = 2; o.t = 1.5; } net.broadcast({ t: 'fx', k: 'hitc', x: r1(o.x), y: r1(o.y), c: o.k }); } }
+      E.vx *= 0.6; // it ploughs on, slower
+    }
+  }
+
   // ---------- tool mastery: a tool that is used gets better, for that character, for the rest of the descent (see mastery.js) ----------
   // host: a use that did something. The count goes to everyone at once when it makes a rank, and now and then besides (so the belt can show how far along it is)
   function useTool(from, k, n = 1) {
@@ -399,7 +435,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'rally': out.ids = near(A.r); for (const id of out.ids) G.rally[id] = G.t + A.s; out.heal = sk.rally2 ? 1 : 0; noise(x, y, 240); break;
       case 'stomp': { // everything alive nearby is knocked silly; with Aftershock, glass shells crack
         const r = A.r * (sk.stomp2 ? 1.5 : 1); out.r = r; let n = 0;
-        for (const E of alive(r)) { n++; if (E.k === 'queen') { queenHit(E, from, 0, 'stomp'); continue; } if (E.shell > 0) { if (sk.stomp2) crack(E, from); else { E.st = 2; E.t = A.s; E.vy = -110; } } else if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = A.s * sk.stun; E.vy = -110; } else if (E.k !== 'walker' || E.st === 0) { E.t = A.s * sk.stun; E.vy = -100; } }
+        for (const E of alive(r)) { n++; if (E.k === 'queen') { queenHit(E, from, 0, 'stomp'); continue; } if (E.shell > 0) { if (sk.stomp2) crack(E, from); else { E.st = 2; E.t = A.s; E.vy = -110; } } else if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = A.s * sk.stun; E.stunBy = from; E.stunT = G.t + E.t; E.vy = -110; } else if (E.k !== 'walker' || E.st === 0) { E.t = A.s * sk.stun; E.vy = -100; } }
         out.n = n; noise(x, y, 300); break;
       }
       case 'overclock': if (!RIG.insideRig(R, s.x, s.y - 13) || R.dead) return; G.ocT = G.t + A.s; out.s = A.s; break;
@@ -425,7 +461,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'rally': ring(m.x, m.y, A.r, [1, 0.75, 0.3]); dingAt(m.x, m.y, 0.6, 0.7); if (mine) { G.rallyT = G.t + A.s; if (m.heal && !G.dead) { G.suit = Math.min(1, G.suit + 0.15); G.tank = 1; } } feed(`${who} rallies the crew${mine ? ': a quarter faster for 12 seconds' : ''}`); break;
       case 'stomp': ring(m.x, m.y + 12, m.r, [0.85, 0.8, 0.7], 30); playAt('punch', m.x, m.y, 0.9, 0.5); if (Math.hypot(G.me.x - m.x, G.me.y - m.y) < 320) G.shake = Math.max(G.shake, 0.9); if (m.by === net.myId) input.rumble(1, 0.8, 220); break;
       case 'overclock': play('field', 0.6, 1.8); feed(`${who} overclocked the drill: ${m.s} seconds`); break;
-      case 'sonar': G.sonar = { x: m.x, y: m.y, r: m.r, until: G.t + m.s, deep: !!m.deep }; ring(m.x, m.y, m.r * 0.6, [0.3, 1, 0.9], 60); dingAt(m.x, m.y, 0.5, 1.9); break;
+      case 'sonar': G.sonar = { x: m.x, y: m.y, r: m.r, until: G.t + m.s, deep: !!m.deep, by: m.by }; ring(m.x, m.y, m.r * 0.6, [0.3, 1, 0.9], 60); dingAt(m.x, m.y, 0.5, 1.9); break;
       case 'patch': ring(m.x, m.y, A.r, [0.5, 1, 0.6], 30); playAt('field', m.x, m.y, 0.5, 1.4); if (mine && !G.dead) { G.suit = Math.min(1, G.suit + m.amt); if (m.air) G.tank = 1; if (m.by !== net.myId) feed(`${who} patched your suit`); } break;
       case 'bigone': playAt('soft', m.x, m.y, 0.6, 0.9); break;
       case 'hush': ring(m.x, m.y, m.r * 0.7, [0.7, 0.5, 1], 50); playAt('field', m.x, m.y, 0.4, 0.6); break;
@@ -455,11 +491,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // ---------- the log book: every recording this browser's crews have found ----------
   const bookEl = div('kr-cast kr-book'); bookEl.hidden = true;
   function paintBook(sel = G.bookSel) {
-    const have = new Set([...readBook(), ...G.run.logs]); if (sel == null || !have.has(sel)) sel = [...have].sort((a, b) => a - b)[0]; G.bookSel = sel; const tab = G.bookTab === 'diary' ? 'diary' : 'rec';
+    const have = new Set([...readBook(), ...G.run.logs]); if (sel == null || !have.has(sel)) sel = [...have].sort((a, b) => a - b)[0]; G.bookSel = sel; const tab = G.bookTab === 'diary' ? 'diary' : G.bookTab === 'combos' ? 'combos' : 'rec';
     const text = sel == null ? '<p class="h">Nothing yet.</p><p>Earlier crews left recordings down here, two to a layer. Find one and play it back.</p>' : logLines(sel).map((t, k) => `<p${k ? '' : ' class="h"'}>${esc(say(t))}</p>`).join('');
     const recs = `<div class="kr-book-b"><div class="kr-book-l">${LOGS.map((L, i) => have.has(i) ? `<button data-i="${i}" class="${i === sel ? 'on' : ''}">${esc(L.ship)}<small>${esc(L.when)}</small></button>` : '<button disabled>· · ·<small>not found</small></button>').join('')}</div><div class="kr-book-t">${text}</div></div>`;
     const D = G.run.diary, days = `<div class="kr-book-t kr-diary">${D.length ? D.map((e, k) => `${!k || D[k - 1].l !== e.l ? `<p class="h">${esc(layerName(G.run.seed, e.l, G.run.layers))}</p>` : ''}<p><small>${e.d} m</small> ${esc(say(e.x))}</p>`).join('') : '<p class="h">Nothing worth writing down yet.</p><p>The diary keeps what happens on this descent: who died and how, what was found, how the votes went.</p>'}</div>`;
-    bookEl.innerHTML = `<div class="kr-cast-in"><div class="kr-hub-h">LOG BOOK <small>${tab === 'rec' ? `${have.size} of ${LOG_N} recordings · found on any descent, by any crew you were in` : 'this descent, as it happened'}</small></div><div class="kr-tabs"><button data-tab="rec" class="${tab === 'rec' ? 'on' : ''}">Recordings</button><button data-tab="diary" class="${tab === 'diary' ? 'on' : ''}">Crew diary</button></div>${tab === 'rec' ? recs : days}<div class="kr-locker-f"><button class="kr-close" data-default>Done</button></div></div>`;
+    const done = COMBO_IDS.filter(k => G.run.combos[k]).length, team = `<div class="kr-book-t kr-combos">${COMBO_IDS.map(k => { const C = COMBOS[k], n = G.run.combos[k] || 0; return `<p class="h">${esc(C.name)} <small class="${n ? 'on' : ''}">${n ? `done ${n} time${n > 1 ? 's' : ''}` : 'not yet'}</small></p><p>${esc(C.how)} <i>${esc(C.bonus)}.</i></p>`; }).join('')}</div>`;
+    bookEl.innerHTML = `<div class="kr-cast-in"><div class="kr-hub-h">LOG BOOK <small>${tab === 'rec' ? `${have.size} of ${LOG_N} recordings · found on any descent, by any crew you were in` : tab === 'combos' ? `${done} of ${COMBO_IDS.length} done on this descent · each takes two of you` : 'this descent, as it happened'}</small></div><div class="kr-tabs"><button data-tab="rec" class="${tab === 'rec' ? 'on' : ''}">Recordings</button><button data-tab="diary" class="${tab === 'diary' ? 'on' : ''}">Crew diary</button><button data-tab="combos" class="${tab === 'combos' ? 'on' : ''}">Combos</button></div>${tab === 'rec' ? recs : tab === 'combos' ? team : days}<div class="kr-locker-f"><button class="kr-close" data-default>Done</button></div></div>`;
     for (const b of bookEl.querySelectorAll('[data-i]')) b.onclick = () => { paintBook(+b.dataset.i); input.menu(bookEl); };
     for (const b of bookEl.querySelectorAll('[data-tab]')) b.onclick = () => { G.bookTab = b.dataset.tab; paintBook(); input.menu(bookEl); };
     bookEl.querySelector('.kr-close').onclick = () => openBook(false); if (tab === 'diary') { const d = bookEl.querySelector('.kr-diary'); d.scrollTop = d.scrollHeight; }
@@ -610,8 +647,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       else if (!CRITTER[E.k] || segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach || hullBlocks(ax, ay, E.x, E.y)) continue; else n++;
       if (E.k === 'queen') { const sk = modOf(by); queenHit(E, by, dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1), kind); if (sk.mark) E.mark = G.t + 8; continue; }
       if (E.shell > 0) { shellHit(E, by, kind, ax, ay); continue; }
-      const sk = modOf(by), km = sk.knock * (sk['k_' + kind] || 1); E.hp -= dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1); if (sk.mark) E.mark = G.t + 8; if (E.hp < 1e-6) { killCritter(E, by, kind); continue; } // (five hits of 0.4 leave 2e-16 of a crawler, which is no crawler)
-      E.vx = vx * km; E.vy = vy * (0.5 + km * 0.5); if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = stun * sk.stun * (sk['s_' + kind] || 1); }
+      const sk = modOf(by); let km = sk.knock * (sk['k_' + kind] || 1), cm = duckMul(E, by);
+      // (combos: a boot into something a crewmate has just stunned; a lance into something a crewmate's sonar is showing)
+      if (kind === 'kick' && E.st === 2 && E.stunBy != null && G.t < E.stunT && combo('tee', E.stunBy, by, E.x, E.y)) { cm *= 3; km *= 2; E.stunBy = null; }
+      const S = G.sonar; if (kind === 'lance' && S && S.until > G.t && S.by != null && Math.hypot(E.x - S.x, E.y - S.y) < S.r) { if (E.pingT !== S.until) { E.pingT = S.until; E.pingOk = combo('called', S.by, by, E.x, E.y); } if (E.pingOk) cm *= 2; }
+      E.hp -= dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1) * cm; if (sk.mark) E.mark = G.t + 8; if (E.hp < 1e-6) { killCritter(E, by, kind); continue; } // (five hits of 0.4 leave 2e-16 of a crawler, which is no crawler)
+      E.vx = vx * km; E.vy = vy * (0.5 + km * 0.5); if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = stun * sk.stun * (sk['s_' + kind] || 1); E.stunBy = kind === 'kick' ? null : by; E.stunT = G.t + E.t; } // (stunBy, stunT: who set it up for a boot, and until when)
       net.broadcast({ t: 'fx', k: 'hitc', x: r1(E.x), y: r1(E.y), c: E.k });
     }
     return n;
@@ -624,7 +665,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (kind !== 'jack' && by != null && !G.said.clink) { G.said.clink = true; poop('clink', by, true); }
   }
   function crack(E, by) {
-    E.shell = 0; E.st = 2; E.t = 1.6; E.vy = -130; E.vx = (Math.random() - 0.5) * 140; E.y -= 2;
+    E.shell = 0; E.st = 2; E.t = 1.6; E.stunBy = by; E.stunT = G.t + 1.6; E.vy = -130; E.vx = (Math.random() - 0.5) * 140; E.y -= 2;
     spawnEnt('shard', E.x, E.y - 4, (Math.random() - 0.5) * 120, -120); net.broadcast({ t: 'fx', k: 'shatter', x: r1(E.x), y: r1(E.y) });
     if (by != null && !G.said.shatter) { G.said.shatter = true; poop('shatter', by, true); }
   }
@@ -810,6 +851,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     pos: id => posOf(id), hurt: (id, a, why) => net.sendTo(id, { t: 'hurt', a, why }), shove: (id, vx, vy) => net.sendTo(id, { t: 'shoved', vx, vy }),
     packOf: id => packOf(id), setPack: (id, p) => setPack(id, p), poop: (k, id, must) => poop(k, id, must), sendRig: () => sendRig(),
     wreck: (x, y, r) => { if (BUILD.wreck(G.things, x, y, r)) sendThings(); },
+    combo: (k, a, b, x, y) => combo(k, a, b, x, y), duck: (E, by) => duckMul(E, by), now: () => G.t,
     queenHit: (E, by, dmg, kind) => queenHit(E, by, dmg, kind), queenFoam: E => { if (G.t > (E.foamAt || 0) && E.st !== 3) { E.foam = 1.2; E.foamAt = G.t + 6; E.vx = 0; } }, // (foam holds her a second, and not again for six)
     crack: (E, by) => crack(E, by), clink: (E, by) => { const q = posOf(by); shellHit(E, by, 'shot', q ? q.x : E.x, q ? q.y - 13 : E.y); }, noise: (x, y, r) => noise(x, y, r),
   });
@@ -901,6 +943,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'story': gotStory(m); return;
       case 'sk': gotSkills(m); return;
       case 'ms': gotMastery(m); return;
+      case 'combo': gotCombo(m); return;
       case 'act': gotAct(m); return;
       case 'call': gotCall(m); return;
       case 'moment': if (m.who === G.cast[net.myId]) openMoment(m.who); return;
@@ -1021,7 +1064,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function hostKick(from, m) {
     if (G.over) return; const st = G.stats[from]; st && st.kicks++;
     const kx = m.x + m.f * 12, ky = m.y, R = G.rig;
-    for (const E of G.ents.values()) { if (CRITTER[E.k] || E.k === 'spore') continue; const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder', kf = modOf(from).kick; E.vx = m.f * (heavy ? 250 : 320) * kf + (m.ax || 0) * 60; E.vy = (heavy ? -150 : -200) * (0.5 + kf * 0.5); E.kicked = from; E.stuck = 0; }
+    for (const E of G.ents.values()) { if (CRITTER[E.k] || E.k === 'spore') continue; const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder', kf = modOf(from).kick; E.vx = m.f * (heavy ? 250 : 320) * kf + (m.ax || 0) * 60; E.vy = (heavy ? -150 : -200) * (0.5 + kf * 0.5); E.kicked = from; E.stuck = 0; if (heavy) { E.kickBy = from; E.kickT = G.t; } } // (kickBy, kickT: a crewmate who hooks it in the next three seconds has a swing)
     hitCritters(from, kx - m.f * 8, ky, kx + m.f * 10, ky, 12, 1, m.f * 260, -190, 1.6, 'kick'); noise(kx, ky, 110 * modOf(from).quiet); // a boot sends a mite flying and knocks an eater off the hull
     for (const P of G.players.values()) { if (P.id === from) continue; const s = P.id === net.myId ? { x: G.me.x, y: G.me.y } : P.last; if (!s) continue; if (Math.abs(s.x - kx) < 16 && Math.abs(s.y - 13 - ky) < 20) net.sendTo(P.id, { t: 'shoved', vx: m.f * 260, vy: -190 }); }
     // a jammed drill motor wants a boot
@@ -1228,7 +1271,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // (solo) a saved descent picked on the front page
     if (G.pending) { const S = G.pending; G.pending = null; seed = S.seed; m = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); G.saved = S; }
     const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
-    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms) };
+    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos) };
     if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
     const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last);
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
@@ -1252,7 +1295,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   };
 
   // ---------- the descent: layer after layer, with a camp night between ----------
-  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary, flags: G.run.flags, sk: G.run.sk, ms: G.run.ms });
+  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary, flags: G.run.flags, sk: G.run.sk, ms: G.run.ms, combos: G.run.combos });
   const depthNow = () => G.run.depth + Math.round((G.rig.cy - G.rig.cy0) * 0.5);
   const camp = createCamp({ net, input, pix: view.spritePix, rowOf, say, quick: TEST, points: () => { const v = G.run && G.run.sk[G.cast[net.myId]]; return v ? v.p : 0; }, busy: () => !!G.skOpen, on: {
     skills: () => openSkills(true),
@@ -1285,7 +1328,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     campCrew(); keepSave(''); sendCamp();
   }
   // the descent as it stands at this camp night, kept in the host's browser (and as a file, if the host wants one)
-  function keepSave(buff, mood = G.run.mood, mod = {}) { const S = G.campS, c = G.carry; G.saved = makeSave({ seed: c.seed, layer: c.layer, layers: G.run.layers, depth: S.depth, buff, rig: c.rig, tally: G.tally, hits: 0, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms }); S.saved = writeSave(G.saved); } // (the save is the descent as the next layer starts: the camp night's points are in it)
+  function keepSave(buff, mood = G.run.mood, mod = {}) { const S = G.campS, c = G.carry; G.saved = makeSave({ seed: c.seed, layer: c.layer, layers: G.run.layers, depth: S.depth, buff, rig: c.rig, tally: G.tally, hits: 0, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms, combos: G.run.combos }); S.saved = writeSave(G.saved); } // (the save is the descent as the next layer starts: the camp night's points are in it)
 
   function campMsg(from, m) {
     const S = G.campS; if (!S || !net.players.has(from)) return;
@@ -1308,13 +1351,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       mood = clampMood(mood + (o.mood || 0)); mod = cleanMod({ calm: o.calm, meaner: o.meaner, vote: V.id, pick });
     }
     keepSave(buff, mood, mod); G.campS = null;
-    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms });
+    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms, combos: G.run.combos });
   }
   // host: pick a saved descent up at its camp night. After losing the Rig it costs something: half the hopper, some fuel, some hull
   function resume(S, setback) {
     if (setback) { const rig = { ...S.rig }; rig.ore = Math.floor((rig.ore || 0) * 0.5); rig.fuel = Math.max(0.3, (rig.fuel || 0) * 0.8); rig.hull = Math.max(0.35, (rig.hull || 1) - 0.1); S = { ...S, rig }; writeSave(S); G.wentBack = true; }
     G.saved = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); net.started = true;
-    net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod, diary: S.diary, flags: S.flags, sk: S.sk, ms: S.ms });
+    net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod, diary: S.diary, flags: S.flags, sk: S.sk, ms: S.ms, combos: S.combos });
   }
   // the front page and the room: carry on with the descent this browser has saved, or load one from a file
   G.onLobby = () => {
@@ -1480,9 +1523,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       // boots on rock: a miner at a run can be heard a little way off (a slow walk, or standing still, can't)
       if ((G.stepT = (G.stepT || 0) + dt) > 0.25) { for (const P of G.players.values()) { const q = posOf(P.id); if (!q) continue; const o = P.heard; P.heard = [q.x, q.y]; if (o && !(P.id === net.myId ? G.dead : q.d)) { const v = Math.hypot(q.x - o[0], q.y - o[1]) / G.stepT; if (v > 75 && v < 900) noise(q.x, q.y - 13, 56); } } G.stepT = 0; }
       if ((G.tidyT += dt) > 1) { G.tidyT = 0; if (BUILD.tidy(w, G.things) || G.thingsDirty) { G.thingsDirty = false; sendThings(); } }
-      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder' && E.kicked != null) { // a boulder somebody kicked or swung, still at speed, hits the Queen (one that only fell on her is no attack)
-          if (!E.vx && !E.vy) E.kicked = null; else if (Math.abs(E.vx) + Math.abs(E.vy) > 170) { const Q = queenOf(); if (Q && Math.hypot(Math.max(0, Math.abs(E.x - Q.x) - 27), E.y - Q.y) < Q.r + E.r + 3) { queenHit(Q, E.kicked, 4, 'rock'); E.kicked = null; E.vx *= -0.3; E.vy = -90; } }
-        } } }
+      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
       hostQueen(dt);
       if (!G.simOff && !G.over && !G.calm) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
       if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
@@ -1656,6 +1697,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (!s) { b.el.hidden = true; continue; }
       const p = view.toScreen(s.x, s.y - (P.id === net.myId ? 36 : 52)); b.el.hidden = false; b.el.style.left = Math.round(p.x) + 'px'; b.el.style.top = Math.round(p.y) + 'px'; b.el.style.opacity = b.t < 0.4 ? (b.t / 0.4).toFixed(2) : '1';
     }
+    for (let k = G.pops.length - 1; k >= 0; k--) { const o = G.pops[k]; o.t -= dt; if (o.t <= 0) { o.el.remove(); G.pops.splice(k, 1); continue; } const p = view.toScreen(o.x, o.y - (1.6 - o.t) * 14); o.el.style.left = Math.round(p.x) + 'px'; o.el.style.top = Math.round(p.y) + 'px'; o.el.style.opacity = o.t < 0.5 ? (o.t / 0.5).toFixed(2) : '1'; }
     if (G.sayAt) { const S = G.sayAt, P = G.players.get(S.id), s = P && (P.id === net.myId ? B : P.s); const p = view.toScreen(s ? s.x : S.x, (s ? s.y : S.y) - 40); S.el.style.left = (p.x + 40) + 'px'; S.el.style.top = p.y + 'px'; }
 
     if (draw && !(DRAW > 1 && (G.drawN = (G.drawN || 0) + 1) % DRAW)) { view.render(w, G.t, pulse); G.lastDraws = renderer.info.render.calls; } else view.skip();

@@ -46,7 +46,20 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   | Foam gun | Big tank: ten more gobs | Tar: creatures stuck 60% longer | Stairs: every gob sets as a flat step |
   | Ore launcher | Rifled: chunks fly a fifth faster | Heavy load: one more harm a chunk | Recycler: every fourth shot is free |
 
-- Still to come in this phase: team combos, relics, more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate), and the guardians of the other layers.
+- **Team combos.** Six things two of the crew can do that neither can alone: one sets it up, the other finishes it, and the world pays a bonus. One miner's own two hands never make one. The words jump up where it happened, the two who did it are named in the feed, the first of each kind goes in the diary, and the log book has a page of all six with how each is done and how many the crew has pulled off. The count rides down with the Rig and is in the save.
+
+  | Combo | One of you | The other | What it is worth |
+  | --- | --- | --- | --- |
+  | Sitting duck | sticks a creature in foam | hits it while it is stuck | double harm for as long as the foam holds |
+  | Tee-up | stuns a creature (jackhammer, lance, quake-stomp) | boots it | the boot hits three times as hard and sends it twice as far |
+  | Swing | kicks a boulder | hooks it with the grapple inside three seconds | it comes round half as fast again and hits twice as hard |
+  | Skeet | throws a charge | shoots it with the ore launcher | it goes off there and then, a third wider |
+  | Packed charge | lays foam | sticks a charge on it or beside it | a blast 40% wider |
+  | Called shot | pings with the wrist sonar | runs a lance through something the ping shows | double harm |
+
+  A boulder that has been kicked or hooked now hurts any creature in its way (4 of harm, a glass crawler's shell is cracked instead), not only the Queen.
+
+- Still to come in this phase: relics, more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate), and the guardians of the other layers.
 
 ## Phase 3 and 4: the first chapter and the story
 
@@ -135,7 +148,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 247 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 258 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -157,6 +170,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
 | `src/kr/skills.js` | Skills: the seven trees, the special moves, points, and the sums that turn what a character has learned into their numbers and the crew's |
 | `src/kr/mastery.js` | Tool mastery: what each rank of each tool takes and does, and the check on a saved count |
+| `src/kr/combos.js` | Team combos: the six, what each is worth, and the check on a saved count |
 | `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules, each character's own moment |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, and the Queen's own rules and numbers |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |

@@ -227,3 +227,8 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-boss.calm u { background: linear-gradient(#ffe39a, #e0a040); } .kr-boss.calm i { border-color: #8a5a24; }
 .kr-boss small { display: block; font-size: 12px; color: #d9c6d0; }
 @media (max-height: 480px) { .kr-boss { font-size: 12px; width: min(260px, 34vw); } .kr-boss small { font-size: 10px; } .kr-boss i { height: 7px; } }
+/* a combo's callout, where it happened */
+.kr-pops { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.kr-pop { position: absolute; transform: translate(-50%, -100%); font: 22px/1 KPixel, monospace; letter-spacing: 2px; color: #ffd23f; text-shadow: 0 2px 0 #000, 0 0 8px #000, 0 0 2px #000; white-space: nowrap; }
+.kr-combos p.h small { margin-left: 8px; color: #5f9d7c; } .kr-combos p.h small.on { color: #06100b; background: #ffd23f; padding: 0 5px; } .kr-combos i { font-style: normal; color: #ffe9a8; }
+@media (max-height: 480px) { .kr-pop { font-size: 15px; } }
