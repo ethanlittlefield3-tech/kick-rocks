@@ -39,6 +39,8 @@ async function open(name, url, ctxOpts = {}, init) {
 const CLICK = { force: true, timeout: 30000 * SLOW };
 const kr = (page, fn, arg) => page.evaluate(fn, arg);
 const waitFor = async (page, fn, arg, ms = 45000) => { try { await page.waitForFunction(fn, arg, { timeout: ms * SLOW, polling: 200 }); return true; } catch { return false; } };
+// a test cave has reached this miner's machine: air where a miner put at (s.x, s.y) will stand. Wait for it before KR.goto there, or on a slow machine they arrive inside solid rock, pinned
+const caveAt = (p, s, ms = 15000) => waitFor(p, s => { const w = KR.w, x = Math.floor(s.x / 4); return w.mat[Math.floor((s.y - 2) / 4) * 800 + x] === 0 && w.mat[Math.floor((s.y - 22) / 4) * 800 + x] === 0; }, { x: s.x, y: s.y }, ms);
 const pause = (p, ms) => p.waitForTimeout(ms * SLOW);
 
 try {
@@ -139,8 +141,10 @@ try {
   const p1 = await own(pad);
   ok('An Xbox controller stick walks the miner', Math.abs(p1[0] - p0[0]) > 24, `${(p1[0] - p0[0]).toFixed(0)} px, device ${await kr(pad, () => KIT.input.device)}`);
   await kr(pad, () => { window.__pad.buttons[0].pressed = true; }); const padJump = await waitFor(pad, () => KR.me.vy < 0 || !KR.me.ground, null, 5000);
+  // (what the miner with the controller is up to, printed with the check: it missed once on the pipeline's first try and did not replay)
+  const padHow = padJump ? '' : await kr(pad, async () => { const t0 = KR.t; await new Promise(r => setTimeout(r, 300)); const B = KR.me; return `A held ${KIT.input.down('jump')}, device ${KIT.input.device}, on the ground ${B.ground ? 'yes' : 'no'}, tall ${B.h}, at ${Math.round(B.x)},${Math.round(B.y)}, menu wait ${Math.max(0, KR.menuT - KR.t).toFixed(1)}, open: ${['castOpen', 'bookOpen', 'momOpen', 'skOpen', 'lockerOpen', 'logAt', 'intro', 'pinned', 'dead'].filter(k => KR[k]).join(' ') || 'nothing'}, the clock moved ${(KR.t - t0).toFixed(2)} s in 0.3, focus ${document.hasFocus()}`; });
   await kr(pad, () => { window.__pad.buttons[0].pressed = false; });
-  ok('The A button jumps', padJump);
+  ok('The A button jumps', padJump, padHow);
   ok('A phone shows the touch buttons: jump, dig, tool, build, use, kick, lamp, hub (and no skill button until there is a move to make)', await kr(phone, () => document.getElementById('nk-touch').classList.contains('on') && [...document.querySelectorAll('#nk-touch .tb')].filter(b => !b.hidden).map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,LAMP,HUB' && !!document.querySelector('#nk-touch .tb[data-act="skill"][hidden]')));
   const cdp = await phone.context().newCDPSession(phone);
   const t0 = await own(phone);
@@ -352,17 +356,21 @@ try {
   ok('Standing next to your own charge kills you: the world hurts everyone', await waitFor(f4, () => KR.dead > 0 && /BLOWN/.test(document.querySelector('.kr-dead').textContent), null, 15000) && await waitFor(host, id => KR.stats[id].deaths === 1, f4id, 8000));
   await waitFor(f4, () => !KR.dead, null, 40000);
   // drill lance (how: what the miner holding the tool is up to, printed with the check, since a miss here does not always replay)
-  const how = p => kr(p, () => `dead ${(+KR.dead || 0).toFixed(1)}, in hand ${KR.held} of ${KR.belt.join('+')}, at ${Math.round(KR.me.x)},${Math.round(KR.me.y)} facing ${KR.me.face}, on the ground ${KR.me.ground ? 'yes' : 'no'}, pinned ${KR.pinned ? 'yes' : 'no'}, locker ${KR.lockerOpen ? 'open' : 'shut'}, menu wait ${Math.max(0, KR.menuT - KR.t).toFixed(1)}, suit ${Math.round(KR.suit * 100)}, air ${Math.round(KR.tank * 100)}, focus ${document.hasFocus()}`);
+  const how = p => kr(p, () => `dead ${(+KR.dead || 0).toFixed(1)}, in hand ${KR.held} of ${KR.belt.join('+')}, at ${Math.round(KR.me.x)},${Math.round(KR.me.y)} facing ${KR.me.face}, on the ground ${KR.me.ground ? 'yes' : 'no'}, pinned ${KR.pinned ? 'yes' : 'no'}, locker ${KR.lockerOpen ? 'open' : 'shut'}, menu wait ${Math.max(0, KR.menuT - KR.t).toFixed(1)}, suit ${Math.round(KR.suit * 100)}, air ${Math.round(KR.tank * 100)}, focus ${document.hasFocus()}; ${window.__pin || 'never pinned'}; told: ${[...document.querySelectorAll('.nk-feed div')].slice(-3).map(d => d.textContent.slice(0, 60)).join(' / ') || 'nothing'}`);
+  const fate = id => kr(host, id => `deaths ${(KR.stats[id] || {}).deaths}, the diary's last: ${(KR.run.diary || []).slice(-2).map(e => e.x).join(' / ') || 'nothing'}`, id);
   const spot3 = await kr(host, () => KR.makeSpot()), g3 = Math.floor(spot3.ty / 4) * 800 + Math.floor((spot3.tx + 44) / 4);
-  await waitFor(f4, i => KR.w.mat[i] === 1, g3, 15000);
+  // (the cave itself has to have reached this miner's machine, not only the rock beside it, which may have been soil all along: a miner put there before it has arrives inside solid rock, pinned, with a lance in hand instead of the burner)
+  await waitFor(f4, ([i, s]) => KR.w.mat[i] === 1 && KR.w.mat[Math.floor((s.y - 12) / 4) * 800 + Math.floor(s.x / 4)] === 0 && KR.w.mat[Math.floor((s.y - 2) / 4) * 800 + Math.floor(s.x / 4)] === 0, [g3, spot3], 15000);
+  // (a watcher for the first time this miner is pinned from here on: where, in what, and whether the test cave had reached this machine)
+  await kr(f4, s => { window.__pin = ''; clearInterval(window.__pinT); window.__pinT = setInterval(() => { if (!KR.pinned || window.__pin) return; const w = KR.w, B = KR.me, n = {}; for (let y = Math.floor((B.y - 24) / 4); y <= Math.floor((B.y - 1) / 4); y++) for (let x = Math.floor((B.x - 5) / 4); x <= Math.floor((B.x + 4) / 4); x++) { const m = w.mat[y * 800 + x]; if (m) n[m] = (n[m] || 0) + 1; } window.__pin = `pinned at ${Math.round(B.x)},${Math.round(B.y)} in grains by number ${JSON.stringify(n)}, tool in hand ${KR.held}, the cave ${w.mat[Math.floor((s.y - 12) / 4) * 800 + Math.floor(s.x / 4)] ? 'not here yet' : 'here'}`; }, 20); }, spot3);
   await kr(f4, s => { KR.setBelt('lance', 'cutter'); KR.hold(1); KR.goto(s.x, s.y); KR.me.face = 1; }, spot3); await f4.bringToFront(); await pause(f4, 600);
   await f4.keyboard.down('KeyJ');
-  ok('The drill lance bores a long thin hole, far past the burner\'s reach', await waitFor(host, i => KR.w.mat[i] === 0, g3, 30000), `spot ${spot3.x},${spot3.y}; ${await how(f4)}`);
+  ok('The drill lance bores a long thin hole, far past the burner\'s reach', await waitFor(host, i => KR.w.mat[i] === 0, g3, 30000), `spot ${spot3.x},${spot3.y}; ${await how(f4)}; ${await fate(f4id)}`);
   await f4.keyboard.up('KeyJ');
   // plasma cutter
   await kr(host, s => KR.fillDisc(s.x + 22, s.y - 13, 9, 7), spot3); await waitFor(f4, s => KR.w.mat[Math.floor((s.y - 13) / 4) * 800 + Math.floor((s.x + 22) / 4)] === 7, spot3, 8000);
   await kr(f4, () => KR.hold(2)); await waitFor(f4, () => KR.toolT === 0, null, 8000); await f4.keyboard.down('KeyJ');
-  ok('The plasma cutter melts ice to water and drains its battery', await waitFor(host, s => { const w = KR.w, cx = Math.floor(s.x / 4), cy = Math.floor(s.y / 4); for (let y = cy - 12; y <= cy + 4; y++) for (let x = cx; x <= cx + 24; x++) if (w.mat[y * 800 + x] === 12) return true; return false; }, spot3, 20000) && await waitFor(f4, () => KR.batt < 0.99, null, 8000), `battery ${(await kr(f4, () => KR.batt)).toFixed(2)}; ${await how(f4)}`);
+  ok('The plasma cutter melts ice to water and drains its battery', await waitFor(host, s => { const w = KR.w, cx = Math.floor(s.x / 4), cy = Math.floor(s.y / 4); for (let y = cy - 12; y <= cy + 4; y++) for (let x = cx; x <= cx + 24; x++) if (w.mat[y * 800 + x] === 12) return true; return false; }, spot3, 20000) && await waitFor(f4, () => KR.batt < 0.99, null, 8000), `battery ${(await kr(f4, () => KR.batt)).toFixed(2)}; ${await how(f4)}; ${await fate(f4id)}`);
   ok('Other miners see the beam', await waitFor(f1, id => { const P = KR.players.get(id); return P.s && P.s.w === 4 && P.s.s > 0; }, f4id, 8000));
   await f4.screenshot({ path: 'tests/out/cutter.png' }); await f4.keyboard.up('KeyJ');
   // foam gun
@@ -662,7 +670,7 @@ try {
     // far from the Rig: the foreman, the medic and one more. Everyone else stays on the bridge.
     const out = await kr(host, () => KR.makeSpot(600));
     await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000))); await Promise.all(all.map(p => kr(p, () => KR.home())));
-    for (const p of [dutch, pad, buddy]) await kr(p, s => KR.goto(s.x, s.y), out);
+    for (const p of [dutch, pad, buddy]) { await caveAt(p, out); await kr(p, s => KR.goto(s.x, s.y), out); }
     const [did, pid, bid] = [await idOf(dutch), await idOf(pad), await idOf(buddy)];
     await waitFor(host, ([ids, s]) => ids.every(id => { const q = id === KIT.net.myId ? KR.me : (KR.players.get(id) || {}).last; return q && Math.hypot(q.x - s.x, q.y - s.y) < 30; }), [[did, pid, bid], out], 10000);
     await kr(buddy, () => { KR.suit = 0.3; });
@@ -688,16 +696,20 @@ try {
     ok('Nobody starts a descent with any mastery, on any machine', await agree(() => Object.keys(KR.run.ms).length === 7 && Object.values(KR.run.ms).every(v => !Object.keys(v).length), null));
     await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000))); await Promise.all(all.map(p => kr(p, () => KR.home())));
     const cave = await kr(host, () => { KR.msOn = true; return KR.makeSpot(600); });
+    // (the host burns from where it has the miner: wait until it has them on the bridge, or a tick that gets there first burns the cave they stood in a moment ago)
+    const hm = await kr(f1, () => [KR.me.x, KR.me.y]); await waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [id, hm], 10000);
     // on the bridge: the jackhammer at the air and the burner at the hull do nothing, so they teach nothing
     for (let k = 0; k < 6; k++) { await kr(f1, () => { KR.fire('jack', -Math.PI / 2, KR.me.x, KR.me.y - 34); KIT.net.send({ t: 'dig', a: -Math.PI / 2, x: KR.me.x, y: KR.me.y }); }); await pause(f1, 110); }
     await pause(host, 500);
     const idle = [await used(who, 'jack'), await used(who, 'pick')];
+    // (what the host has around that miner, for the day the burner finds something to burn on the bridge: grains that are not air or hull by their number, and anything loose or alive)
+    const seen = await kr(host, i => { const q = (KR.players.get(i) || {}).last, w = KR.w; if (!q) return 'miner unknown'; const cx = Math.floor(q.x / 4), cy = Math.floor(q.y / 4), n = {}; for (let y = cy - 14; y <= cy; y++) for (let x = cx - 3; x <= cx + 3; x++) { const m = w.mat[y * 800 + x]; if (m) n[m] = (n[m] || 0) + 1; } const near = [...KR.ents.values()].filter(E => Math.hypot(E.x - q.x, E.y - q.y) < 70).map(E => `${E.k} ${Math.round(E.x - q.x)},${Math.round(E.y - q.y)}`); return `at ${Math.round(q.x)},${Math.round(q.y)}, grains by number ${JSON.stringify(n)}, near ${near.join('; ') || 'nothing'}`; }, id);
     // in a cave of the test's own: the floor under the boots is rock to bite
-    await kr(f1, s => { KR.goto(s.x, s.y); KR.setBelt('jack', 'charge'); KR.hold(1); }, cave);
+    await caveAt(f1, cave); await kr(f1, s => { KR.goto(s.x, s.y); KR.setBelt('jack', 'charge'); KR.hold(1); }, cave);
     await waitFor(host, ([i, s]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - s.x, q.y - s.y) < 30; }, [id, cave], 10000);
     const hitFloor = () => kr(f1, () => KR.fire('jack', Math.PI / 2, KR.me.x, KR.me.y + 5));
     await hitFloor();
-    ok('A use that does something is counted for the character, and one that does nothing is not', await waitFor(host, c => (KR.run.ms[c].jack || 0) >= 1, who, 8000) && idle.join() === '0,0', `in the air and on the hull ${idle.join(' and ')}, in the rock ${await used(who, 'jack')}`);
+    ok('A use that does something is counted for the character, and one that does nothing is not', await waitFor(host, c => (KR.run.ms[c].jack || 0) >= 1, who, 8000) && idle.join() === '0,0', `in the air and on the hull ${idle.join(' and ')} (${seen}), in the rock ${await used(who, 'jack')}`);
     // one short of the first rank, and then one more hit
     await kr(host, ([c, n]) => { KR.run.ms[c].jack = n; }, [who, J.at[0] - 1]);
     for (let k = 0; k < 40 && await used(who, 'jack') < J.at[0]; k++) { await hitFloor(); await pause(f1, 150); }
@@ -713,7 +725,7 @@ try {
     // (a test cave made 22 grains longer, so that the gob lands on the floor well clear of the miner and of the walls)
     const room = () => kr(host, () => { const s = KR.makeSpot(600), cx = (s.x - 2) / 4 - 5, cy = s.y / 4; for (let y = cy - 9; y < cy; y++) for (let x = cx + 9; x <= cx + 30; x++) KR.setCell(x, y, 0); return s; });
     const foamAt = s => kr(host, s => { const w = KR.w, rows = {}; let n = 0; for (let y = s.y / 4 - 10; y < s.y / 4; y++) for (let x = Math.floor(s.x / 4) - 6; x <= Math.floor(s.x / 4) + 26; x++) if (w.mat[y * 800 + x] === 14) { n++; rows[y] = (rows[y] || 0) + 1; } return { n, rows: Object.keys(rows).length, wide: Math.max(0, ...Object.values(rows)) }; }, s);
-    const gob = async s => { await kr(f1, s => KR.goto(s.x, s.y), s); await waitFor(host, ([i, s]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - s.x, q.y - s.y) < 12; }, [id, s], 10000); await kr(f1, () => KR.fire('foam', 0.37)); await waitFor(host, s => { const w = KR.w; for (let y = s.y / 4 - 10; y < s.y / 4; y++) for (let x = Math.floor(s.x / 4) - 6; x <= Math.floor(s.x / 4) + 26; x++) if (w.mat[y * 800 + x] === 14) return true; return false; }, s, 8000); return foamAt(s); };
+    const gob = async s => { await caveAt(f1, s); await kr(f1, s => KR.goto(s.x, s.y), s); await waitFor(host, ([i, s]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - s.x, q.y - s.y) < 12; }, [id, s], 10000); await kr(f1, () => KR.fire('foam', 0.37)); await waitFor(host, s => { const w = KR.w; for (let y = s.y / 4 - 10; y < s.y / 4; y++) for (let x = Math.floor(s.x / 4) - 6; x <= Math.floor(s.x / 4) + 26; x++) if (w.mat[y * 800 + x] === 14) return true; return false; }, s, 8000); return foamAt(s); };
     const blob = await gob(await room());
     await kr(host, c => KR.masterTo('foam', 3, c), who); await waitFor(f1, () => KR.my.foamStep === 1, null, 8000);
     const stair = await gob(await room());
@@ -729,7 +741,7 @@ try {
     const everyone = k => agree(k => KR.run.combos[k] === 1, k), told = (p, name) => waitFor(p, t => [...document.querySelectorAll('.nk-feed div')].some(d => d.textContent.includes(t)), `COMBO: ${name}.`, 8000);
     // a test cave made 22 grains longer: room for two miners, a creature and something thrown
     const room = () => kr(host, () => { const s = KR.makeSpot(600), cx = (s.x - 2) / 4 - 5, cy = s.y / 4; for (let y = cy - 9; y < cy; y++) for (let x = cx + 9; x <= cx + 30; x++) KR.setCell(x, y, 0); return s; });
-    const put = async (p, x, y) => { const i = await idOf(p); await kr(p, ([x, y]) => { KR.goto(x, y); KR.suit = 1; KR.tank = 1; }, [x, y]); await waitFor(host, ([i, x, y]) => { const q = i === KIT.net.myId ? KR.me : (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - x, q.y - y) < 10; }, [i, x, y], 10000); };
+    const put = async (p, x, y) => { const i = await idOf(p); await caveAt(p, { x, y }); await kr(p, ([x, y]) => { KR.goto(x, y); KR.suit = 1; KR.tank = 1; }, [x, y]); await waitFor(host, ([i, x, y]) => { const q = i === KIT.net.myId ? KR.me : (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - x, q.y - y) < 10; }, [i, x, y], 10000); };
     const eater = (x, y) => kr(host, ([x, y]) => { const id = KR.spawnEnt('eater', x, y); KR.ents.get(id).hp = 10; return id; }, [x, y]);
     const boot = async (p, e) => { const q = await at(e); await kr(p, q => KIT.net.send({ t: 'kick', x: q[0] - 14, y: q[1], f: 1 }), q); };
     const gone = [];
@@ -865,7 +877,7 @@ try {
   ok('On the floor of a layer the list says to pull the drop lever', await waitFor(f1, () => KR.todo()[0] === 'drop', null, 10000));
   const far = await kr(host, () => KR.makeSpot());
   await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000)));
-  await Promise.all(all.filter(p => p !== f1).map(p => kr(p, () => KR.home()))); await kr(f1, s => KR.goto(s.x, s.y), far); // everyone aboard but one
+  await Promise.all(all.filter(p => p !== f1).map(p => kr(p, () => KR.home()))); await caveAt(f1, far); await kr(f1, s => KR.goto(s.x, s.y), far); // everyone aboard but one
   await host.bringToFront(); await kr(host, () => { const s = KR.station('throttle'); KR.goto(s.x, s.y); }); await pause(host, 800);
   await waitFor(host, () => KR.t > KR.menuT, null, 8000); await host.keyboard.press('KeyE');
   ok('Pulling the lever starts a count that everyone sees', (await Promise.all(all.map(p => waitFor(p, () => KR.rig.drop > 0 && !document.querySelector('.kr-drop').hidden && /DROP IN/.test(document.querySelector('.kr-drop').textContent), null, 10000)))).every(Boolean));
