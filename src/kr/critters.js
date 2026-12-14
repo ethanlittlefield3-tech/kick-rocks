@@ -1,13 +1,19 @@
 // ---------- the planet's first creatures (host rules) ----------
 // Rock-eaters burrow through anything toward the Rig and chew holes in its hull. Frost mites sleep in the ice;
 // break their ice and they swarm whoever has a lamp on. Glass crawlers sleep by the crystal, blind under a shell nothing
-// but a jackhammer cracks; they go for what they hear. The host runs them; everyone else draws them from snapshots.
-import { CELL, WPX, HPX, M, solidPx, fillDisc, caveIn } from './world.js';
+// but a jackhammer cracks; they go for what they hear. Spore walkers amble about the Bloom, waddle up to anyone who
+// moves, swell and burst into a cloud nobody can see or breathe in; only fire kills one clean.
+// The host runs them; everyone else draws them from snapshots.
+import { CELL, WPX, HPX, M, solidPx, matPx, fillDisc, caveIn } from './world.js';
 import * as RIG from './rig.js';
 
-export const CRITTER = { eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 } };
+export const CRITTER = { eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 } };
+export const CLOUD = { r: 54, life: 16 }; // what a spore walker leaves behind
 const keep = m => m === M.METAL || m === M.DOOR || m === M.HEART || m === M.WATER; // what an eater can't get its teeth through
 // is there rock close enough to grip
+// is it standing on something: the same two corners the fall (stepEnt) lands on, and the middle. Asking only about
+// the middle froze anything that came to rest on the edge of a step, with its middle over the drop
+const onFloor = (w, E, r) => solidPx(w, E.x, E.y + r + 2) || solidPx(w, E.x - r + 1, E.y + r + 2) || solidPx(w, E.x + r - 1, E.y + r + 2);
 function grip(w, x, y, rad) { if (solidPx(w, x, y + rad)) return true; for (let a = 0; a < 7; a++) if (solidPx(w, x + Math.cos(a * 0.9 - 0.2) * rad, y + Math.sin(a * 0.9 - 0.2) * rad)) return true; return false; }
 
 export function initCritter(E, R) {
@@ -15,20 +21,47 @@ export function initCritter(E, R) {
   // an eater goes for the wall of the bridge, the reactor or coolant room, or the drill deck, at chest height: where a miner inside can get at the hole
   if (E.k === 'eater') { E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.ty = [10, 28, 37][Math.floor(Math.random() * 3)] * RIG.SQ * CELL - 14; }
   else if (E.k === 'crawler') { E.shell = CRITTER.crawler.shell; E.hx = E.x; E.hy = E.y; E.alert = 0; E.turn = Math.random() < 0.5 ? -1 : 1; E.ha = 0; E.best = 1e9; E.bestT = 0; E.follow = 0; E.lt = 0; }
+  else if (E.k === 'walker') { E.t = 0.4 + Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; }
   else { E.life = 70; E.t = 0.3 + Math.random() * 0.5; }
 }
 
-// when and where the next rock-eater turns up. D: { t }. ctx: { w, R, ents, crew, spawn(k, x, y), say(k) }
+// a place to stand out in the caves: open, on a floor, between r0 and r1 px from (x, y). Host only, so it may roll dice
+export function openSpot(w, x, y, r0, r1, room = 8) {
+  for (let k = 0; k < 60; k++) {
+    const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0); let px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.7;
+    if (px < 60 || px > WPX - 60 || py < 60 || py > HPX - 60 || solidPx(w, px, py)) continue;
+    let n = 0; while (n < 40 && !solidPx(w, px, py + room)) { py += CELL; n++; } if (n >= 40 || py > HPX - 50) continue;
+    if (solidPx(w, px, py - room) || solidPx(w, px - room, py) || solidPx(w, px + room, py) || matPx(w, px, py) === M.WATER) continue;
+    return { x: px, y: py };
+  }
+  return null;
+}
+// when the next thing turns up, what it is, and where. D: { t }. ctx: { w, R, ents, crew, crit, spawn(k, x, y), say(k) }
+// crit is the layer's mix (biome.js): how likely each family is when the director sends something
 export function director(D, dt, ctx) {
-  const { R, ents, crew } = ctx;
+  const { w, R, ents, crew } = ctx;
   if (R.done || R.dead || R.cy - R.cy0 < 8) return;        // nothing comes until the drill has gone a little way
   D.t -= dt * (RIG.drilling(R) ? 1 : 0.3);                 // it's the noise that brings them
   if (D.t > 0) return;
   D.t = (60 + Math.random() * 45) / (0.75 + 0.1 * crew);
-  let alive = 0; for (const E of ents.values()) if (E.k === 'eater') alive++;
-  if (alive >= 1 + (crew >= 3 ? 1 : 0) + (crew >= 6 ? 1 : 0)) return;
+  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
+  for (const k of fams) { roll -= mix[k]; if (roll <= 0) { fam = k; break; } }
+  const alive = k => { let n = 0; for (const E of ents.values()) if (E.k === k) n++; return n; };
+  const p = RIG.rigPx(R);
+  if (fam === 'walker') { // a few of them come out of the growth, off to one side
+    if (alive('walker') >= 8 + crew) return;
+    for (let n = 0, want = 2 + (crew >= 4 ? 1 : 0); n < want; n++) { const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 190, 420); if (q) ctx.spawn('walker', q.x, q.y - 2); }
+    ctx.say('walker'); return;
+  }
+  if (fam === 'crawler') { // one that was asleep out there has heard the drill
+    if (alive('crawler') >= 5 + Math.floor(crew / 2)) return;
+    const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 260, 480); if (!q) return;
+    const E = ctx.spawn('crawler', q.x, q.y + 1); E.hx = p.x + p.w / 2; E.hy = p.y + p.h * 0.7; E.alert = 14; E.st = 3; E.t = 0.6;
+    return;
+  }
+  if (alive('eater') >= 1 + (crew >= 3 ? 1 : 0) + (crew >= 6 ? 1 : 0)) return;
   // out in the rock to one side, level with the lower rooms
-  const p = RIG.rigPx(R), far = 210 + Math.random() * 90; let side = Math.random() < 0.5 ? -1 : 1;
+  const far = 210 + Math.random() * 90; let side = Math.random() < 0.5 ? -1 : 1;
   if ((side < 0 ? p.x - far : p.x + p.w + far) < 60 || (side < 0 ? p.x - far : p.x + p.w + far) > WPX - 60) side = -side;
   ctx.spawn('eater', side < 0 ? p.x - far : p.x + p.w + far, Math.min(HPX - 80, p.y + 100 + Math.random() * 190));
   ctx.say('eater');
@@ -37,7 +70,7 @@ export function director(D, dt, ctx) {
 // one frame of one creature. ctx: { w, R, bodies: [[id, x, y, lamp]], fall(E, dt), hurt(id, a, why), chew(E), remove(E) }
 export function stepCritter(E, dt, ctx) {
   E.t -= dt; E.bt -= dt;
-  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else stepMite(E, dt, ctx);
+  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else stepMite(E, dt, ctx);
 }
 
 function stepEater(E, dt, ctx) {
@@ -72,11 +105,28 @@ function stepMite(E, dt, ctx) {
   // the nearest lamp that's on
   let best = null, bd = 300; for (const b of ctx.bodies) { if (!b[3]) continue; const d = Math.hypot(b[1] - E.x, b[2] - 14 - E.y); if (d < bd) { bd = d; best = b; } }
   if (best && bd < 14 && E.bt <= 0) { E.bt = 1; if (best[0] != null) ctx.hurt(best[0], 0.025, 'mites'); } // (a lamp the crew built has no id: they swarm it and bite nothing)
-  if (E.vy === 0 && E.t <= 0 && solidPx(w, E.x, E.y + CRITTER.mite.r + 2)) {
+  if (E.vy === 0 && E.t <= 0 && onFloor(w, E, CRITTER.mite.r)) {
     if (best) { const dir = Math.sign(best[1] - E.x) || 1, up = best[2] - 14 < E.y - 16; E.vx = dir * (70 + Math.random() * 70); E.vy = -(up ? 235 : 150) - Math.random() * 40; E.t = 0.3 + Math.random() * 0.4; E.f = dir < 0 ? 1 : 0; E.life = Math.max(E.life, 20); }
     else { E.vx = (Math.random() - 0.5) * 80; E.vy = -90; E.t = 1.5 + Math.random() * 2.5; E.f = E.vx < 0 ? 1 : 0; }
   }
   if (E.life <= 0) ctx.remove(E); // nothing to chase: back into the cracks
+}
+
+// ---------- spore walkers ----------
+// st: 0 ambling, 1 swelling. It hops along the cave floor toward the nearest miner it can feel moving; close enough,
+// it plants its feet, swells for a breath and goes off (ctx.burst). Anything that kills it sets it off too, except fire.
+function stepWalker(E, dt, ctx) {
+  const { w } = ctx, r = CRITTER.walker.r; ctx.fall(E, dt);
+  if (E.st === 1) { E.vx = 0; if (E.t <= 0) ctx.burst(E, null); return; }
+  let best = null, bd = 230; for (const b of ctx.bodies) { if (b[0] == null) continue; const d = Math.hypot(b[1] - E.x, b[2] - 14 - E.y); if (d < bd) { bd = d; best = b; } }
+  if (best && bd < 44) { E.st = 1; E.t = 0.9; ctx.swell(E); return; }
+  if (E.vy === 0 && E.t <= 0 && onFloor(w, E, r)) {
+    if (best) E.dir = Math.sign(best[1] - E.x) || 1; else if (Math.random() < 0.22) E.dir = -E.dir;
+    const wall = solidPx(w, E.x + E.dir * (r + 3), E.y), high = solidPx(w, E.x + E.dir * (r + 3), E.y - 14), step = solidPx(w, E.x + E.dir * (r + 2), E.y + r - 3);
+    if (wall && high && !best) E.dir = -E.dir; // too tall to hop, and nobody to hop it for
+    const stuck = Math.abs(E.x - (E.lx ?? -99)) < 1.5; E.lx = E.x; // the last hop got it nowhere: jump for it
+    E.vx = E.dir * (best ? 48 : 24); E.vy = wall || stuck ? -150 : step ? -105 : -64; E.t = best ? 0.34 : 0.6 + Math.random() * 0.8; E.f = E.dir < 0 ? 1 : 0;
+  }
 }
 
 // ---------- glass crawlers ----------

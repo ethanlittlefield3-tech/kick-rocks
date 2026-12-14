@@ -21,8 +21,6 @@ export const TOASTS = [
   'Pass the salt. And the dynamite.',
   'Same time tomorrow, you beautiful idiots.',
 ];
-export const LAYER_NAMES = ['The Crust', 'The Deep', 'The Heart'];
-export const layerName = (i, n) => i >= n - 1 ? 'The Heart' : i === 0 ? 'The Crust' : `The Deep ${i}`;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hex = c => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);

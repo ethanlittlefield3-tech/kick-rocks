@@ -7,14 +7,15 @@
 // 4. a blit scales the small picture up to the screen with hard pixel edges.
 import * as THREE from 'three';
 import { TW, TH, CW, CH, TILE, CELL, NMAT, M, solidTile } from './world.js';
-import { ATLAS_W, ATLAS_H, SPR_W, SPR_H, makeTileAtlas, makeSprites, RIM } from './art.js';
+import { ATLAS_W, ATLAS_H, SPR_W, SPR_H, makeTileAtlas, makeSprites, RIM, rimFor } from './art.js';
+import { biome } from './biome.js';
 
 const W = TW, H = TH;
 const VS = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy * 2.0, 0.0, 1.0); }';
 
 const WORLD_FS = /* glsl */`
 precision highp float; precision highp int;
-uniform sampler2D uCells, uAtlas; uniform vec2 uCam, uView, uRig; uniform float uTime, uPulse; uniform vec3 uRim[${NMAT}];
+uniform sampler2D uCells, uAtlas; uniform vec2 uCam, uView, uRig; uniform float uTime, uPulse; uniform vec3 uRim[${NMAT}]; uniform vec3 uWall, uWater, uWaterTop;
 out vec4 fragColor;
 ivec4 C(ivec2 c){ if(c.x<0||c.y<0||c.x>=${CW}||c.y>=${CH}) return ivec4(3,3,0,0); return ivec4(texelFetch(uCells,c,0)*255.0+0.5); }
 bool sol(int m){ return m != 0 && m != ${M.WATER} && m != ${M.DOOR}; }
@@ -36,7 +37,7 @@ vec4 wall(int b, ivec2 wp, float shade){
     if (float(wp.y) > ridge) col = vec3(0.13,0.06,0.07);
     return enc(col, 0.0, 0.9);
   }
-  vec4 a = atl(b, wp); vec3 col = mix(a.rgb, vec3(dot(a.rgb, vec3(0.33))), 0.55) * vec3(0.36, 0.38, 0.46);
+  vec4 a = atl(b, wp); vec3 col = mix(a.rgb, vec3(dot(a.rgb, vec3(0.33))), 0.55) * uWall;
   return enc(col * (0.35 + 0.65 * shade), hOf(a.a) * 0.3, 0.0);
 }
 void main(){
@@ -47,7 +48,7 @@ void main(){
   // most of the picture is deep inside rock or well out in the open: the grain map says so, and those pixels are cheap
   if (c.a == 1) {
     int m = c.r; vec4 a = atl(m, wp); vec3 col = a.rgb; float h = hOf(a.a), e = a.a >= 0.74 ? (a.a - 0.75) / 0.25 : 0.0;
-    if (m == ${M.HEART}) { e *= 0.35 + uPulse * 0.9; col *= 0.85 + uPulse * 0.25; } else if (e > 0.0) e = m == ${M.CRYST} ? e * 0.3 : 0.0;
+    if (m == ${M.HEART}) { e *= 0.35 + uPulse * 0.9; col *= 0.85 + uPulse * 0.25; } else if (e > 0.0) e = m == ${M.CRYST} ? e * 0.3 : m == ${M.FUNGUS} ? e : 0.0;
     if (c.b > 0) { float k = hsh(vec2(wp >> 1) + 7.0); col *= 1.0 - 0.1 * float(c.b); if (k < 0.14 * float(c.b)) { col *= 0.25; h = 0.0; e = 0.0; } }
     fragColor = enc(col, h, e); return;
   }
@@ -67,8 +68,9 @@ void main(){
     else if (oL || oR || oD) { col *= 0.4; h = 0.05; }
     else if (!S(p + vec2(-2,0)) || !S(p + vec2(2,0)) || !S(p + vec2(0,2))) { col = mix(col, uRim[m], 0.28); h = 0.8; }
     if (m == ${M.HEART} && e > 0.0) e *= 0.35 + uPulse * 0.9;
+    if (m == ${M.FLESH} && e > 0.0) e *= 0.2 + uPulse * 0.9; // the veins in a cut wall throb with it
     bool open = !(sU && sD && sL && sR && sU2 && sD2 && sL2 && sR2);
-    if (e > 0.0 && m != ${M.HEART} && !open) e = m == ${M.CRYST} ? e * 0.3 : 0.0; // buried ore keeps its glint to itself
+    if (e > 0.0 && m != ${M.HEART} && m != ${M.FUNGUS} && !open) e = m == ${M.CRYST} ? e * 0.3 : 0.0; // buried ore keeps its glint to itself
     if (m == ${M.HEART}) col *= 0.85 + uPulse * 0.25;
     // cracks: a grain that has taken hits goes dark and pitted before it breaks
     if (st > 0) { float k = hsh(vec2(wp >> 1) + 7.0); col *= 1.0 - 0.1 * float(st); if (k < 0.14 * float(st)) { col *= 0.25; h = 0.0; e = 0.0; } }
@@ -85,7 +87,7 @@ void main(){
     float wave = surface ? floor(sin(uTime*2.6 + float(wp.x)*0.35) * 0.9 + 0.5) : -1.0;
     if (float(l.y) >= wave) {
       bool isTop = surface && float(l.y) < wave + 1.0;
-      vec3 wc = isTop ? vec3(0.55,0.85,1.0) : mix(fragColor.rgb, vec3(0.1,0.3,0.48), 0.7);
+      vec3 wc = isTop ? uWaterTop : mix(fragColor.rgb, uWater, 0.7);
       fragColor = enc(wc, 0.3, isTop ? 0.35 : 0.0);
     }
   }
@@ -166,7 +168,15 @@ export function createView(renderer, colors) {
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.PlaneGeometry(1, 1);
   const pass = (fs, uniforms) => { const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending }); const s = new THREE.Scene(); const m = new THREE.Mesh(quad, mat); m.frustumCulled = false; s.add(m); return { s, u: uniforms }; };
   const rim = RIM.map(c => new THREE.Vector3(...c));
-  const world = pass(WORLD_FS, { uCells: { value: cells }, uAtlas: { value: atlas }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uRig: { value: new THREE.Vector2() }, uTime: { value: 0 }, uPulse: { value: 0 }, uRim: { value: rim } });
+  const world = pass(WORLD_FS, { uCells: { value: cells }, uAtlas: { value: atlas }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uRig: { value: new THREE.Vector2() }, uTime: { value: 0 }, uPulse: { value: 0 }, uRim: { value: rim }, uWall: { value: new THREE.Vector3(0.36, 0.38, 0.46) }, uWater: { value: new THREE.Vector3(0.1, 0.3, 0.48) }, uWaterTop: { value: new THREE.Vector3(0.55, 0.85, 1) } });
+  // a layer's own paint: its ground, the dust on it, the dark behind it, its water and the light there is with the lamps off
+  let biomeKey = 'crust';
+  V.setBiome = key => {
+    if (key === biomeKey) return; biomeKey = key; const b = biome(key);
+    atlas.image.data.set(makeTileAtlas(b.pal)); atlas.needsUpdate = true;
+    rimFor(b.rim).forEach((c, m) => rim[m].set(...c));
+    world.u.uWall.value.set(...b.wall); world.u.uWater.value.set(...b.water); world.u.uWaterTop.value.set(...b.waterTop); V.amb = b.amb.slice();
+  };
   const light = pass(LIGHT_FS, { uAlb: { value: rtA.texture }, uLight: { value: lightTex }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uWorld: { value: new THREE.Vector2(W * TILE, H * TILE) }, uSteps: { value: 6 }, uAmb: { value: new THREE.Vector3() } });
   const blit = pass(BLIT_FS, { uSrc: { value: rtB.texture }, uScale: { value: 4 }, uOff: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() } });
 

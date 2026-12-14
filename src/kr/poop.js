@@ -41,6 +41,8 @@ export const LINES = {
   eater: ['Something is burrowing toward us. Listen for it.', 'Rock-eaters. They like the taste of hull.'],
   mite: ['Frost mites. They go for heat and lamps. Go dark or go loud.', 'Mites are out. Lamps off, or get swarmed.'],
   crawler: ['Glass crawler. Blind as a brick, but it hears every fucking thing. Tiptoe, or jackhammer the shell off it.', 'That clicking is a glass crawler. It hunts noise. So maybe stop making some.'],
+  walker: ['Things are walking about out there. Mushrooms. With legs. Do not let them get close.', 'Spore walkers. They waddle up, they swell, they pop. Burn them or keep your distance.'],
+  spores: ['That was a spore walker, and that is a spore cloud. Nobody can see or breathe in it. Fire clears it: cutter or charges.', 'Somebody popped a mushroom man. Stay out of the cloud, or burn it off with the cutter.'],
   clink: ['That bounced right off. Jackhammer the shell first, genius.', 'Nothing gets through that shell but a jackhammer. Or a bomb. I like the bomb.'],
   shatter: ['{n} cracked it open. It is just meat now. Finish it.', 'Shell is off. Hit it, {n}, before it sulks.'],
   glass: ['{n} got julienned. Stand still next time, or do not.', '{n} is in ribbons. The crawlers hunt by sound, you loud bastard.'],
@@ -70,4 +72,4 @@ const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'h
 export const clean = (text, full) => full ? text : MILD.reduce((s, [a, b]) => s.replace(a, b), text);
 export function line(k, n = '') { const l = LINES[k] || LINES.ore; return l[Math.floor(Math.random() * l.length)].replace(/\{n\}/g, n); }
 // what the death notice says for each way to go
-export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND' };
+export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM' };

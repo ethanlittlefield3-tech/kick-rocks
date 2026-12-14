@@ -33,6 +33,12 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - Losing the Rig below the first layer puts the crew back at the last camp night with half the hopper, less fuel and a dent in the hull, instead of ending the descent.
 - The crash site. The wreck of the Lucky Strike lies on the surface beside the crater, broken in two, with a couple of fires still going. Its plating is scrap: a pick breaks it up and it comes away as ore for the reactor, so stripping the ship is the crew's first fuel. There are a few chunks of ore and ice left in the hold, and the flight recorder in the nose plays back the last minute of the flight.
 - The opening. A new descent starts with a look at the wreck and three lines, then the camera comes home to the bridge. Any button cuts it short, and someone who joins a dig under way does not get it.
+- **Four layers, each its own place.** A descent is now the Crust, then the Bloom and the Glass in the order the planet's seed picks, then the Heart's layer. Each has its own rock, its own paint (the ground atlas is repainted for the layer), its own glow, its own water and its own dark.
+  - **The Bloom**: black loam and slate, caverns big enough for mushrooms the size of trees. A cap is a platform; chop the stem and the whole thing comes down. Fungus lines the walls and lights them teal.
+  - **The Glass**: midnight slabs seamed with crystal, tall narrow rifts, spires on the floors and roofs, and geodes shut in the rock with shards inside. More glass crawlers sleep here.
+  - **The Heart's layer**: the planet's shell thins into flesh. It is soft, it bleeds where it is cut (and the blood stays on the walls), its veins throb with the heartbeat and the whole layer brightens with each beat. Ribs of bone arch over the heart, through the caves, and the drill jams on them.
+- **Spore walkers** (the Bloom's own). Fat mushrooms on two legs that amble about the caves. One waddles up to the nearest miner, swells for a breath and bursts into a cloud: inside it a miner sees about as far as their own hands, and the suit's air goes three times as fast. Hitting one sets it off. Fire is the only clean answer: the plasma cutter or a charge kills a walker with no cloud and burns a cloud off.
+- What turns up while the drill runs depends on the layer: rock-eaters everywhere, walkers in the Bloom, crawlers that heard the drill in the Glass and the Heart's layer.
 - Still to come in this phase: the first guardian.
 
 ## Phase 2: the Rig
@@ -75,10 +81,10 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 142 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 156 checks
 ```
 
-Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`.
+Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's).
 In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up), `KIT` the kit.
 
 ## Where things are
@@ -93,7 +99,8 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/build.js` | Building: where a ladder, brace, lamp or air pod may go, what it costs, and what takes it down again |
 | `src/kr/camp.js` | The camp night screen (the galley, POOP's read-back, the dinner vote, the toasts), the meals and what they do |
 | `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
-| `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites and glass crawlers (and what they can hear) |
+| `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, and what the director sends in each layer |
+| `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |
 | `src/kr/world.js` | The world of grains: materials, the seeded cave, pick bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |

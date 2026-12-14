@@ -41,6 +41,20 @@ const waitFor = async (page, fn, arg, ms = 45000) => { try { await page.waitForF
 const pause = (p, ms) => p.waitForTimeout(ms * SLOW);
 
 try {
+  // ---- the kinds of layer, built here in node the way every machine builds them ----
+  {
+    const WD = await import('../src/kr/world.js'), BIO = await import('../src/kr/biome.js'), { M, NC } = WD;
+    const share = (w, m) => { let n = 0; for (let i = 0; i < NC; i++) if (w.mat[i] === m) n++; return n / NC; };
+    const twice = (layer, last, biome) => { const a = WD.createWorld(4242, { layer, last, biome }), b = WD.createWorld(4242, { layer, last, biome }); return [a, WD.checksum(a) === WD.checksum(b)]; };
+    const [bloom, s1] = twice(1, false, 'fungal'), [glass, s2] = twice(2, false, 'crystal'), [heart, s3] = twice(3, true, 'living');
+    ok('The Bloom, the Glass and the Heart\'s layer each build the same every time', s1 && s2 && s3);
+    ok('The Bloom is loam and caverns full of glowing fungus', share(bloom, M.FUNGUS) > 0.015 && share(bloom, M.AIR) > 0.25 && !share(bloom, M.HEART), `${(share(bloom, M.FUNGUS) * 100).toFixed(1)}% fungus`);
+    ok('The Glass is slabs seamed with crystal, with geodes shut in the rock', share(glass, M.CRYST) > 0.025 && glass.geodes.length >= 3 && !share(glass, M.FUNGUS), `${(share(glass, M.CRYST) * 100).toFixed(1)}% crystal, ${glass.geodes.length} geodes`);
+    ok('The Heart\'s layer is flesh with ribs of bone through it, and the heart at the bottom', share(heart, M.FLESH) > 0.35 && share(heart, M.BONE) > 0.02 && share(heart, M.HEART) > 0, `${(share(heart, M.FLESH) * 100).toFixed(0)}% flesh, ${(share(heart, M.BONE) * 100).toFixed(1)}% bone`);
+    const orders = new Set(); let ends = true;
+    for (let seed = 1; seed <= 40; seed++) { const o = [0, 1, 2, 3].map(i => BIO.biomeOf(seed, i, 4)); ends = ends && o[0] === 'crust' && o[3] === 'living' && o.slice(1, 3).sort().join() === 'crystal,fungal'; orders.add(o.join('>')); }
+    ok('A descent is the Crust, then the Bloom and the Glass in the order the planet\'s seed picks, then the Heart', ends && orders.size === 2, [...orders].join(' | '));
+  }
   const host = await open('host', `${BASE}&autohost=1&name=Host&code=${CODE}`);
   ok('The host opens a room with a code', await waitFor(host, c => window.KIT && KIT.net.code === c, CODE), CODE);
   const join = `${BASE}&room=${CODE}&autojoin=1`;
@@ -260,7 +274,7 @@ try {
   // foam gun
   const e2 = await kr(host, s => KR.spawnEnt('eater', s.x - 24, s.y - 13), spot3);
   await kr(f4, () => { KR.setBelt('foam', 'launcher'); KR.hold(1); KR.me.face = -1; }); await pause(f4, 400); await f4.keyboard.down('KeyJ');
-  ok('The foam gun sprays foam that sets where it lands', await waitFor(host, s => { const w = KR.w, cx = Math.floor(s.x / 4), cy = Math.floor(s.y / 4); let n = 0; for (let y = cy - 12; y <= cy + 2; y++) for (let x = cx - 12; x <= cx + 2; x++) if (w.mat[y * 800 + x] === 14) n++; return n >= 4; }, spot3, 20000) && await kr(f4, () => KR.ammo.foam < 40), `${await countIn(host, 14, spot3)} grains, ${await kr(f4, () => KR.ammo.foam)} shots left`);
+  ok('The foam gun sprays foam that sets where it lands', await waitFor(host, s => { const w = KR.w, cx = Math.floor(s.x / 4), cy = Math.floor(s.y / 4); let n = 0; for (let y = cy - 12; y <= cy + 2; y++) for (let x = cx - 12; x <= cx + 2; x++) if (w.mat[y * 800 + x] === 14) n++; return n >= 4; }, spot3, 20000) && await kr(f4, () => KR.ammo.foam < 40), `${await countIn(host, 14, spot3)} grains, ${await kr(f4, () => KR.ammo.foam)} shots left; ${await kr(host, ([s, id, eid]) => { const q = KR.players.get(id).last, E = KR.ents.get(eid), m = KR.w.mat; let all = 0; for (let i = 0; i < m.length; i++) if (m[i] === 14) all++; return `foam anywhere ${all}, miner ${q ? `${Math.round(q.x - s.x)},${Math.round(q.y - s.y)}${q.d ? ' down' : ''} suit ${q.h} air ${q.o}` : 'unknown'}, eater ${E ? `${Math.round(E.x - s.x)},${Math.round(E.y - s.y)} foam ${(E.foam || 0).toFixed(1)}` : 'gone'}`; }, [spot3, f4id, e2])}`);
   ok('Foam sticks a creature where it is', await waitFor(host, id => { const E = KR.ents.get(id); return E && E.foam > 0; }, e2, 20000));
   await f4.keyboard.up('KeyJ'); await f4.screenshot({ path: 'tests/out/foam.png' });
   // ore launcher
@@ -348,7 +362,28 @@ try {
   await f4.keyboard.up('KeyJ');
   ok('Without its shell it dies like anything else, and the host counts the kill', dead && await kr(host, ([id, k]) => KR.stats[id].kills === k + 1, [f4id, kills0]));
   await f4.screenshot({ path: 'tests/out/crawler.png' });
-  await kr(f4, () => { KR.hold(0); KR.suit = 1; KR.home(); }); await pause(f4, 400);
+
+  // ---- spore walkers: they waddle up, swell and burst into a cloud nobody can see in; only fire clears it ----
+  const clouds = p => kr(p, () => [...KR.ents.values()].filter(E => E.k === 'spore').length);
+  await kr(f4, d => { KR.setBelt('cutter', 'jack'); KR.hold(0); KR.goto(d.x + 6, d.y - 4); KR.me.face = 1; KR.suit = 1; }, den); await pause(f4, 800);
+  const wk = await kr(host, d => KR.spawnEnt('walker', d.x + 130, d.y - 10), den);
+  ok('A spore walker waddles up to the nearest miner, and every miner sees it', await waitFor(f1, id => KR.ents.has(id), wk, 8000) && await waitFor(host, ([id, x]) => { const E = KR.ents.get(id); return !E || E.x < x + 90; }, [wk, den.x], 40000));
+  ok('Close enough, it swells and bursts into a spore cloud that everyone sees, and POOP says what it is', await waitFor(host, id => !KR.ents.has(id) && [...KR.ents.values()].some(E => E.k === 'spore') && KR.said.spores === true, wk, 30000) && await waitFor(f1, () => [...KR.ents.values()].some(E => E.k === 'spore'), null, 8000));
+  await kr(f4, () => { const c = [...KR.ents.values()].find(E => E.k === 'spore'); if (c) KR.goto(c.x, c.y + 8); });
+  ok('A miner inside the cloud can hardly see', await waitFor(f4, () => KR.blind > 0.9 && !document.querySelector('.kr-spore').hidden, null, 10000));
+  await f4.screenshot({ path: 'tests/out/spores.png' });
+  await kr(f4, d => { KR.goto(d.x + 6, d.y - 4); KR.me.face = 1; }, den); await pause(f4, 600); await kr(f4, () => KR.fire('cut', 0));
+  ok('The plasma cutter burns the cloud off, for everyone', await waitFor(host, () => ![...KR.ents.values()].some(E => E.k === 'spore'), null, 8000) && await waitFor(f1, () => ![...KR.ents.values()].some(E => E.k === 'spore'), null, 8000), `clouds left ${await clouds(host)}`);
+  ok('With the cloud gone the miner can see again', await waitFor(f4, () => KR.blind < 0.05 && document.querySelector('.kr-spore').hidden, null, 10000));
+  await kr(host, () => { KR.simOff = true; }); const wk2 = await kr(host, d => KR.spawnEnt('walker', d.x + 36, d.y - 10), den);
+  for (let k = 0; k < 8 && await kr(host, id => KR.ents.has(id), wk2); k++) { await kr(f4, () => KR.fire('cut', 0)); await pause(f4, 300); }
+  ok('Burned with the cutter, a walker dies without a cloud', await kr(host, id => !KR.ents.has(id) && ![...KR.ents.values()].some(E => E.k === 'spore'), wk2));
+  const wk3 = await kr(host, d => KR.spawnEnt('walker', d.x + 30, d.y - 10), den); await kr(f4, () => KIT.net.send({ t: 'swing', a: 0 }));
+  ok('A pick sets one off', await waitFor(host, id => !KR.ents.has(id) && [...KR.ents.values()].some(E => E.k === 'spore'), wk3, 8000));
+  await kr(host, () => { const c = [...KR.ents.values()].find(E => E.k === 'spore'); if (c) KR.boom(c.x + 70, c.y - 10, 40); });
+  ok('A blast clears a cloud too', await waitFor(host, () => ![...KR.ents.values()].some(E => E.k === 'spore'), null, 8000));
+  await kr(host, () => { KR.simOff = false; });
+  await kr(f4, () => { KR.setBelt('jack', 'charge'); KR.hold(0); KR.suit = 1; KR.home(); }); await pause(f4, 400);
 
   // ---- kick: a boulder flies, and lands in the same place for everyone ----
   const bx = await kr(f1, () => [KR.me.x, KR.me.y]);
@@ -467,6 +502,7 @@ try {
   const sum2 = await kr(host, () => KR.checksum());
   ok('It is the same sealed cave for everyone', (await Promise.all(all.map(p => waitFor(p, h => KR.checksum() === h && KR.w.mat[4 * 800 + 400] === 3, sum2, 20000)))).every(Boolean), sum2);
   await kr(host, () => { KR.simOff = false; });
+  ok('It is the planet\'s living layer: flesh and bone, in its own colours', (await Promise.all(all.map(p => kr(p, () => { let f = 0, b = 0; const m = KR.w.mat; for (let i = 0; i < m.length; i += 7) { if (m[i] === 18) f++; else if (m[i] === 19) b++; } return KR.w.biome === 'living' && f > 15000 && b > 800 && KR.view.amb[0] > KR.view.amb[2]; })))).every(Boolean));
   ok('The Rig brought its hopper down with it, and dinner counts', await waitFor(f2, d => KR.rig.ore === 23 && KR.run.buff === d, dinner, 10000) && await kr(host, d => KR.run.buff === d, dinner), dinner);
   await host.screenshot({ path: 'tests/out/layer2.png' });
 

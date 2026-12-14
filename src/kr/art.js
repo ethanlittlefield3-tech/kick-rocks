@@ -37,19 +37,22 @@ const ROCKY = (pal, cs, seed, o = {}) => (x, y) => {
   if (edge < 1.1) { c = c.map(v => v * 0.38); h = 0; }
   return [c, h * (o.flat || 1), e];
 };
-const GEN = [
+// P: the layer's palettes (biome.js); a layer that names none gets the Crust's
+const gens = (P = {}) => {
+  const ORE_BASE = ROCKY(P.ore || ['#4f4650', '#5a4f57', '#463e47'], 16, 16, { strata: 1 }), CRYST_BASE = ROCKY(P.cryst || ['#2c2a36', '#34303f'], 8, 22);
+  return [
   null,
   // regolith: rusty, crumbly, small cells
-  ROCKY(['#6e3f2b', '#804b32', '#5c3424', '#8d5838', '#744430'], 8, 11, { pebbles: 1 }),
+  ROCKY(P.dirt || ['#6e3f2b', '#804b32', '#5c3424', '#8d5838', '#744430'], 8, 11, { pebbles: 1 }),
   // rock: cold grey-violet slabs with strata
-  ROCKY(['#4b4654', '#58525f', '#403b48', '#625b6b'], 16, 12, { strata: 1, squash: 1.4 }),
+  ROCKY(P.rock || ['#4b4654', '#58525f', '#403b48', '#625b6b'], 16, 12, { strata: 1, squash: 1.4 }),
   // bedrock: near black, flat
-  ROCKY(['#211f28', '#28252f', '#1b1a21'], 16, 13, { flat: 0.6 }),
+  ROCKY(P.bed || ['#211f28', '#28252f', '#1b1a21'], 16, 13, { flat: 0.6 }),
   // sand: loose grains and ripples
-  (x, y) => { const g = hp(x, y, 14, 128), rip = vnp(x * 0.125, y * 0.5, 15, 16); let c = hx(['#b48c55', '#c49e62', '#a07a47', '#d2ae72'][Math.floor(g * 4)]); c = c.map(v => v * (0.88 + rip * 0.2)); return [c, 0.3 + g * 0.25 + rip * 0.2, 0]; },
+  (x, y) => { const g = hp(x, y, 14, 128), rip = vnp(x * 0.125, y * 0.5, 15, 16); let c = hx((P.sand || ['#b48c55', '#c49e62', '#a07a47', '#d2ae72'])[Math.floor(g * 4)]); c = c.map(v => v * (0.88 + rip * 0.2)); return [c, 0.3 + g * 0.25 + rip * 0.2, 0]; },
   // ore: rock with copper-gold nuggets that catch the light
   (x, y) => {
-    const base = ROCKY(['#4f4650', '#5a4f57', '#463e47'], 16, 16, { strata: 1 })(x, y), { edge, r } = cells(x, y, 8, 17);
+    const base = ORE_BASE(x, y), { edge, r } = cells(x, y, 8, 17);
     if (r < 0.34 && edge > 1.2) { const n = vnp(x * 0.5, y * 0.5, 18, 64); let c = hx(n > 0.5 ? '#e0a040' : '#b8702c'); let e = 0; if (hp(x, y, 19, 128) < 0.1 && edge > 2.2) { c = hx('#fff0b0'); e = 0.9; } return [c, 0.55 + clamp(edge / 4) * 0.4, e]; }
     return base;
   },
@@ -57,7 +60,7 @@ const GEN = [
   (x, y) => {
     const { edge, r } = cells(x, y, 8, 20, 0.7);
     if (r < 0.55) { const t = clamp(edge / 4); let c = [0.18 + t * 0.35, 0.55 + t * 0.4, 0.75 + t * 0.25]; let e = edge > 2.6 ? 0.35 : 0; if (hp(x, y, 21, 128) < 0.05 && edge > 2) { c = [0.85, 1, 1]; e = 1; } return [c, 0.45 + t * 0.5, e]; }
-    return ROCKY(['#2c2a36', '#34303f'], 8, 22)(x, y);
+    return CRYST_BASE(x, y);
   },
   // ice: pale blue blocks with white cracks
   (x, y) => { const { edge, r } = cells(x, y, 16, 23, 1.2); let c = hx(r < 0.5 ? '#9fd3e6' : '#b9e3f0').map(v => v * (0.85 + vnp(x * 0.25, y * 0.25, 24, 32) * 0.2)); let h = 0.45 + clamp(edge / 6) * 0.3, e = 0.1; if (edge < 1) { c = [0.92, 0.97, 1]; h = 0.2; e = 0; } return [c, h, e]; },
@@ -73,9 +76,9 @@ const GEN = [
   // the heart: wet red tissue with glowing veins (the shader makes them throb)
   (x, y) => { const { edge, r } = cells(x, y, 16, 27); const n = vnp(x * 0.25, y * 0.25, 28, 32); if (edge < 1.6) return [[1, 0.25 + n * 0.2, 0.3], 0.2, 0.7]; const t = clamp(edge / 7); return [[0.35 + t * 0.25 + r * 0.1, 0.07 + t * 0.05, 0.1 + t * 0.05], 0.35 + t * 0.5, 0]; },
   // soil: loose regolith, every grain its own clod
-  (x, y) => { const g = hp(x >> 2, y >> 2, 30, 32), f = hp(x, y, 31, 128); let c = hx(['#7a4a33', '#8b563a', '#66392a', '#96603f'][Math.floor(g * 4)]); c = c.map(v => v * (0.85 + f * 0.25)); const lx = (x & 3) - 1.5, ly = (y & 3) - 1.5; return [c, 0.75 - (lx * lx + ly * ly) * 0.11, 0]; },
+  (x, y) => { const g = hp(x >> 2, y >> 2, 30, 32), f = hp(x, y, 31, 128); let c = hx((P.soil || ['#7a4a33', '#8b563a', '#66392a', '#96603f'])[Math.floor(g * 4)]); c = c.map(v => v * (0.85 + f * 0.25)); const lx = (x & 3) - 1.5, ly = (y & 3) - 1.5; return [c, 0.75 - (lx * lx + ly * ly) * 0.11, 0]; },
   // gravel: loose grey stones
-  (x, y) => { const g = hp(x >> 2, y >> 2, 32, 32), f = hp(x, y, 33, 128); let c = hx(['#5f5968', '#6c6675', '#524c5b', '#77717f'][Math.floor(g * 4)]); c = c.map(v => v * (0.85 + f * 0.22)); const lx = (x & 3) - 1.5, ly = (y & 3) - 1.5; return [c, 0.85 - (lx * lx + ly * ly) * 0.13, 0]; },
+  (x, y) => { const g = hp(x >> 2, y >> 2, 32, 32), f = hp(x, y, 33, 128); let c = hx((P.gravel || ['#5f5968', '#6c6675', '#524c5b', '#77717f'])[Math.floor(g * 4)]); c = c.map(v => v * (0.85 + f * 0.22)); const lx = (x & 3) - 1.5, ly = (y & 3) - 1.5; return [c, 0.85 - (lx * lx + ly * ly) * 0.13, 0]; },
   // water: the shader draws it; this is only its colour
   () => [[0.12, 0.32, 0.5], 0.3, 0],
   // door: hazard-striped plate (miners walk through; the game draws the open and shut halves)
@@ -95,16 +98,50 @@ const GEN = [
     if (hp(x, y, 62, 128) < 0.012) { c = hx('#c9722e'); h = 0.6; }
     return [c, h, 0];
   },
-];
-
-export function makeTileAtlas() {
-  const d = new Uint8Array(ATLAS_W * ATLAS_H * 4);
-  const put = (x, y, c, a) => { const o = (y * ATLAS_W + x) * 4; d[o] = clamp(c[0]) * 255; d[o + 1] = clamp(c[1]) * 255; d[o + 2] = clamp(c[2]) * 255; d[o + 3] = a; };
-  for (let m = 1; m < NMAT; m++) for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const [c, h, e] = GEN[m](x, y); put(x, m * 128 + y, c, ENC(h, e)); }
+  // fungus: teal meat, fibres running up it (a stem's grain, a cap's gills), pores, and freckles that give their own light
+  (x, y) => {
+    const n = vnp(x * 0.25, y * 0.25, 71, 32), band = vnp(x * 0.5, y * 0.0625, 70, 8), big = vnp(x * 0.0625, y * 0.0625, 69, 8), fib = (x + Math.floor(band * 3)) % 5;
+    let c = [0.1 + big * 0.08, 0.4 + band * 0.2 + big * 0.12, 0.36 + band * 0.12 + n * 0.08], h = 0.45 + band * 0.3 + n * 0.15, e = 0;
+    if (fib === 0) { c = c.map(v => v * 0.62); h = 0.15; } else if (fib === 1) { c = c.map(v => v * 1.18); h = 0.8; }
+    const { edge, r } = cells(x, y, 8, 72, 1);
+    if (edge > 2 && r < 0.2) { const k = clamp((edge - 2) / 1.5); c = [0.35 + k * 0.3, 0.92, 0.66 + k * 0.16]; e = 0.4 + k * 0.5; h = 0.9; } // a glowing freckle
+    else if (hp(x, y, 73, 128) < 0.02) { c = c.map(v => v * 0.45); h = 0.05; } // a pore
+    return [c, h, e];
+  },
+  // flesh: wet red muscle in bundles, the grain of it running sideways, pale sinew, and veins the shader makes throb with the heart
+  (x, y) => {
+    const f = vnp(x * 0.0625, y * 0.5, 73, 8), n = vnp(x * 0.25, y * 0.25, 74, 32), big = vnp(x * 0.0625, y * 0.0625, 81, 8), { edge } = cells(x, y, 32, 75, 1.6);
+    let c = [0.66 + f * 0.26 + big * 0.08, 0.16 + f * 0.12 + big * 0.05, 0.2 + n * 0.12], h = 0.3 + f * 0.5, e = 0;
+    if (f < 0.3) { c = c.map(v => v * 0.7); h = 0.15; }                     // the furrow between two bundles
+    else if (f > 0.74 && n > 0.42) { c = [0.98, 0.7, 0.64]; h = 0.9; }      // sinew
+    if (edge < 1.3) { c = [1, 0.4, 0.34]; e = 0.75; h = 0.3; }              // a vein
+    else if (edge < 2.5) c = c.map(v => v * 0.55);
+    else if (hp(x, y, 80, 128) < 0.012) { c = [1, 0.75, 0.7]; h = 1; }     // a wet glint
+    return [c, h, e];
+  },
+  // bone: old ivory, grained along its length, with hairline cracks and pores
+  (x, y) => {
+    const n = vnp(x * 0.25, y * 0.25, 76, 32), g = vnp(x * 0.5, y * 0.0625, 77, 8), { edge } = cells(x, y, 16, 78, 1.8);
+    let c = hx('#d9cfb8').map(v => v * (0.8 + n * 0.14 + g * 0.12)), h = 0.6 + n * 0.25;
+    if (edge < 0.8) { c = hx('#8f8672'); h = 0.2; }
+    else if (hp(x, y, 79, 128) < 0.03) { c = hx('#a89d86'); h = 0.3; }
+    return [c, h, 0];
+  },
+  ];
+};
+// the materials whose paint changes from layer to layer; the rest are painted once
+const BY_LAYER = [1, 2, 3, 4, 5, 6, 10, 11];
+let BASE = null;
+export function makeTileAtlas(P) {
+  const put = (d, x, y, c, a) => { const o = (y * ATLAS_W + x) * 4; d[o] = clamp(c[0]) * 255; d[o + 1] = clamp(c[1]) * 255; d[o + 2] = clamp(c[2]) * 255; d[o + 3] = a; };
+  const paint = (d, G, list) => { for (const m of list) for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const [c, h, e] = G[m](x, y); put(d, x, m * 128 + y, c, ENC(h, e)); } };
+  if (!BASE) { BASE = new Uint8Array(ATLAS_W * ATLAS_H * 4); const all = []; for (let m = 1; m < NMAT; m++) all.push(m); paint(BASE, gens(), all); }
+  const d = BASE.slice(); if (P && Object.keys(P).length) paint(d, gens(P), BY_LAYER);
   return d;
 }
+export const rimFor = R => RIM.map((c, m) => (R && R[m]) || c);
 // the colour the top edge of each material gets (dust, frost, rust)
-export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5]];
+export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88]];
 
 // ---------- sprites ----------
 export const SPR_W = 512, SPR_H = 768;
@@ -154,7 +191,7 @@ export const RG = {
 };
 export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 // creatures: two frames each, drawn facing right
-export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]] };
+export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]] };
 
 // tools held in the hands: 28 x 28 cells, 16 angles each, the grip in the middle of the cell. Each tool is a shape
 // in its own space (u along the aim, v across it, in px) that answers a colour, a height and a glow, or nothing.
@@ -399,6 +436,20 @@ function drawCritters(put) {
     for (let y = 0; y < 5; y++) for (let x = 1; x < 7; x++) { const q = Math.hypot((x - 3.5) / 2.9, (y - 2.2) / 2.4); if (q > 1) continue; P(ox + x, oy + y, q > 0.75 ? '#5d8fa8' : y < 2 ? '#f2fdff' : '#bfe6f5', 0.6, q > 0.75 ? 0 : 0.35); }
     P(ox + 5, oy + 2, '#10222c', 0.2); P(ox + 6, oy + 3, '#ff7a6a', 0.5, 0.8);
     for (const lx of [1, 3, 5]) P(ox + lx + (f ? 1 : 0), oy + 5 + ((lx + f) & 1), '#10222c', 0.2);
+  });
+  // spore walker: a fat mushroom on two stub legs; the third frame is the cap swollen tight and about to go
+  CR.walker.forEach(([ox, oy], f) => {
+    const big = f === 2, cw = big ? 7.9 : 6.8, chh = big ? 9.4 : 7.4, base = big ? 10 : 9;
+    for (let y = 0; y <= base; y++) for (let x = 0; x < 16; x++) {
+      const dx = (x - 7.5) / cw, dy = (y - base) / chh, q = dx * dx + dy * dy; if (q > 1) continue;
+      const edge = q > 0.74 || y === base, spot = !edge && ((x * 5 + y * 3) % 7) === 0;
+      P(ox + x, oy + y, edge ? '#0f2a26' : spot ? (big ? '#f6ffb4' : '#b8ffd8') : big ? (y < 5 ? '#cfee70' : '#93c44e') : (y < 4 ? '#3fae94' : '#2b8372'), edge ? 0.1 : 0.5 + (1 - q) * 0.45, edge ? 0 : spot ? (big ? 1 : 0.6) : big ? 0.4 : 0);
+    }
+    for (let x = 4; x < 12; x++) P(ox + x, oy + base + 1, (x & 1) ? '#dbe8cc' : '#8da58c', 0.3);                           // gills
+    for (let y = base + 2; y < 17; y++) for (let x = 5; x < 11; x++) { const e = x === 5 || x === 10; P(ox + x, oy + y, e ? '#3d4a3c' : y > 14 ? '#a9b89b' : '#e2ead0', e ? 0.15 : 0.6); } // the stalk
+    P(ox + 8, oy + base + 3, '#0c1410', 0.2); P(ox + 10, oy + base + 3, '#0c1410', 0.2); P(ox + 9, oy + base + 5, big ? '#0c1410' : '#77806a', 0.3); // two eyes, and a mouth it opens at the end
+    const [la, lb] = big ? [4, 11] : f ? [5, 9] : [6, 10];
+    for (const [lx, up] of [[la, f === 1 ? 1 : 0], [lb, 0]]) { P(ox + lx, oy + 17 - up, '#3d4a3c', 0.2); P(ox + lx, oy + 18 - up, '#3d4a3c', 0.2); P(ox + lx + (lx < 8 ? -1 : 1), oy + 19 - up, '#1d2620', 0.2); P(ox + lx, oy + 19 - up, '#1d2620', 0.2); }
   });
   // glass crawler: a blind, flat thing under a shell of grown crystal; and the same with the shell knocked off (soft, pink, and angry)
   for (const [name, bare] of [['crawler', 0], ['crawlerBare', 1]]) CR[name].forEach(([ox, oy], f) => {

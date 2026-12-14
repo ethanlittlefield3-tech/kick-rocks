@@ -10,7 +10,7 @@ export const CELL = 4, TILE = 16, CPT = TILE / CELL;
 export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
 export const W = TW, H = TH; // the world in tiles, for things that think in tiles
 export const WPX = CW * CELL, HPX = CH * CELL;
-export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16 };
+export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19 };
 // hard: how much a grain takes before it breaks (0: the pickaxe can't). snd: the sound a hit makes.
 // rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
@@ -32,6 +32,9 @@ export const MAT = [
   { n: 'foam', solid: 1, hard: 1, snd: 'soft' }, // sprayed from the foam gun: sets where it lands, holds a roof, picks off easily
   { n: 'brace', solid: 1, hard: 9, snd: 'metal' }, // a steel beam the crew built: holds whatever rock touches it
   { n: 'scrap', solid: 1, hard: 6, snd: 'metal', drop: 'ore', per: 12, rub: 11, rubP: 0.05 }, // the wreck of the Lucky Strike: plating a pick can break up, and the reactor will burn
+  { n: 'fungus', solid: 1, hard: 1, snd: 'soft', rub: 10, rubP: 0.1 }, // the Bloom's glowing growth: mats on the walls and mushrooms the size of trees
+  { n: 'flesh', solid: 1, hard: 2, snd: 'flesh', rub: 11, rubP: 0.04 }, // what the planet is under its shell: soft, wet, and it bleeds
+  { n: 'bone', solid: 1, hard: 8, snd: 'rock' }, // ribs the size of mountains
 ];
 export const NMAT = MAT.length;
 export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
@@ -88,15 +91,15 @@ export const layerSeed = (seed, layer) => (layer ? Math.floor(hash(seed | 0, lay
 export function createWorld(seed, opt = {}) {
   const layer = Math.max(0, opt.layer | 0), last = opt.last !== false;
   const w = {
-    seed: layerSeed(seed, layer), planet: seed >>> 0, layer, last, mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
+    seed: layerSeed(seed, layer), planet: seed >>> 0, layer, last, biome: opt.biome || (layer ? (last ? 'living' : 'fungal') : 'crust'), mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
     fill: new Uint8Array(TW * TH),   // solid grains in each tile (16 is full): the light map's walls
-    glow: new Uint8Array(TW * TH * 3), // grains of crystal, ore and ice in each tile: where the glints come from
+    glow: new Uint8Array(TW * TH * 4), // grains of crystal, ore, ice and fungus in each tile: where the glints come from
     awake: new Uint8Array(CXN * CYN),
     changed: new Set(), // grains changed since the host last sent them
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT),
-    boulders: [], loot: [], site: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], site: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -116,10 +119,10 @@ export const bodyPx = (w, px, py) => BODY[matPx(w, px, py)] === 1;
 export const waterPx = (w, px, py) => matPx(w, px, py) === M.WATER ? FULL : 0;
 export const solidTile = (w, tx, ty) => tx < 0 || ty < 0 || tx >= TW || ty >= TH || w.fill[ty * TW + tx] >= 7;
 
-const GLOW = new Int8Array(NMAT).fill(-1); GLOW[M.CRYST] = 0; GLOW[M.ORE] = 1; GLOW[M.ICE] = 2;
+const GLOW = new Int8Array(NMAT).fill(-1); GLOW[M.CRYST] = 0; GLOW[M.ORE] = 1; GLOW[M.ICE] = 2; GLOW[M.FUNGUS] = 3;
 function recount(w) {
   w.fill.fill(0); w.glow.fill(0);
-  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) { const m = w.mat[y * CW + x], t = (y >> 2) * TW + (x >> 2); if (SOLID[m]) w.fill[t]++; const g = GLOW[m]; if (g >= 0 && w.glow[t * 3 + g] < 255) w.glow[t * 3 + g]++; }
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) { const m = w.mat[y * CW + x], t = (y >> 2) * TW + (x >> 2); if (SOLID[m]) w.fill[t]++; const g = GLOW[m]; if (g >= 0 && w.glow[t * 4 + g] < 255) w.glow[t * 4 + g]++; }
 }
 function wake(w, i) {
   const cx = ((i % CW) / CS) | 0, cy = (((i / CW) | 0) / CS) | 0;
@@ -131,7 +134,7 @@ export function setCell(w, i, m, quiet) {
   const was = w.mat[i]; if (was === m && !w.dmg[i] && !w.stg[i]) return;
   const t = (((i / CW) | 0) >> 2) * TW + ((i % CW) >> 2);
   if (SOLID[was] !== SOLID[m]) w.fill[t] += SOLID[m] ? 1 : -1;
-  const g0 = GLOW[was], g1 = GLOW[m]; if (g0 !== g1) { if (g0 >= 0 && w.glow[t * 3 + g0]) w.glow[t * 3 + g0]--; if (g1 >= 0 && w.glow[t * 3 + g1] < 255) w.glow[t * 3 + g1]++; }
+  const g0 = GLOW[was], g1 = GLOW[m]; if (g0 !== g1) { if (g0 >= 0 && w.glow[t * 4 + g0]) w.glow[t * 4 + g0]--; if (g1 >= 0 && w.glow[t * 4 + g1] < 255) w.glow[t * 4 + g1]++; }
   w.mat[i] = m; w.dmg[i] = 0; w.stg[i] = 0;
   if (!quiet) { mark(w, i); wake(w, i); }
 }
@@ -144,7 +147,7 @@ function swap(w, i, j) {
 }
 
 function generate(w) {
-  const R = rng(w.seed), s = w.seed % 100003;
+  const R = rng(w.seed), s = w.seed % 100003, B = w.biome;
   const { mat, back } = w;
   const sealed = w.layer > 0; // no sky: rock to the top, and the Rig comes in through the roof
   const craterX = Math.floor(TW / 2 + (R() - 0.5) * 50), ground = 16; // in tiles
@@ -158,6 +161,31 @@ function generate(w) {
     const i = y * CW + x, u = (x + 0.5) / CPT, v = (y + 0.5) / CPT, d = v - surf[x];
     let m, b;
     if (d < 0) { m = M.AIR; b = 0; }
+    else if (B === 'fungal') {
+      // the Bloom: black loam shot through with slate, drifts of spores, and caverns big enough to grow a forest in
+      m = b = vnoise(u * 0.07, v * 0.09, s + 2) > 0.6 ? M.ROCK : M.DIRT;
+      if (vnoise(u * 0.11, v * 0.13, s + 3) > 0.81) m = M.SAND;
+      else if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.75 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
+      const cave = fbm(u * 0.042, v * 0.062, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
+      if (cave > 0.575) m = M.AIR;
+    }
+    else if (B === 'crystal') {
+      // the Glass: midnight slabs, seams of crystal running through them, and tall narrow rifts
+      m = b = vnoise(u * 0.07, v * 0.09, s + 2) > 0.84 ? M.DIRT : M.ROCK;
+      if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.73 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
+      else if (vnoise(u * 0.12, v * 0.12, s + 5) > 0.85) m = M.ICE;
+      else if (Math.abs(vnoise(u * 0.085, v * 0.085, s + 8) - 0.5) < 0.012 && vnoise(u * 0.4, v * 0.4, s + 9) > 0.3) m = M.CRYST;
+      const cave = fbm(u * 0.078, v * 0.044, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
+      if (cave > 0.645) m = M.AIR;
+    }
+    else if (B === 'living') {
+      // the Heart's layer: the planet's shell thins out into meat, with vessels winding through it and a few wide chambers
+      const meat = Math.min(1, Math.max(0, (v - 10) / 40));
+      m = b = vnoise(u * 0.06, v * 0.08, s + 2) > 0.3 + meat * 0.5 ? M.ROCK : M.FLESH;
+      if (m === M.ROCK && vnoise(u * 0.19, v * 0.19, s + 4) > 0.74 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
+      const tube = Math.abs(vnoise(u * 0.034, v * 0.058, s + 6) - 0.5), wide = 0.03 + vnoise(u * 0.09, v * 0.09, s + 45) * 0.045;
+      if (tube < wide || fbm(u * 0.05, v * 0.075, s + 46) > 0.69) m = M.AIR;
+    }
     else {
       const upper = d < 34;
       m = upper ? (vnoise(u * 0.08, v * 0.08, s + 1) > 0.7 ? M.ROCK : M.DIRT) : (vnoise(u * 0.07, v * 0.09, s + 2) > 0.74 ? M.DIRT : M.ROCK);
@@ -173,6 +201,19 @@ function generate(w) {
     }
     if (x < 8 || x >= CW - 8 || y >= CH - 8 || (sealed && y < 8)) { m = M.BED; b = M.BED; }
     mat[i] = m; back[i] = b;
+  }
+  // ribs: arcs of bone over the heart, each bigger than the last. They run on through the caves, so they bridge them
+  if (B === 'living') {
+    const hx = craterX + 0.5, hy = TH - 16 + 0.5;
+    for (let y = 9; y < CH - 9; y++) for (let x = 9; x < CW - 9; x++) {
+      const u = (x + 0.5) / CPT - hx, v = (y + 0.5) / CPT - hy; if (v > 4) continue;
+      for (let k = 0; k < 5; k++) {
+        const rx = 26 + k * 21, ry = 17 + k * 15, e = Math.sqrt((u * u) / (rx * rx) + (v * v) / (ry * ry));
+        if (Math.abs(e - 1) * ry > 1.05 + (vnoise(x * 0.06, y * 0.06, s + 60 + k) - 0.5) * 0.7) continue;
+        if (vnoise((u + 200) * 0.045, k * 9.5, s + 61) < 0.3) continue; // a break in it
+        mat[y * CW + x] = M.BONE; break;
+      }
+    }
   }
   const disc = (cx, cy, r, f) => { for (let y = Math.max(1, Math.floor(cy - r)); y <= Math.min(CH - 9, Math.ceil(cy + r)); y++) for (let x = Math.max(8, Math.floor(cx - r)); x <= Math.min(CW - 9, Math.ceil(cx + r)); x++) { const dx = x + 0.5 - cx, dy = y + 0.5 - cy; if (dx * dx + dy * dy <= r * r) f(y * CW + x, x, y); } };
   const rigCx = Math.round((craterX * CPT - RIG_W / 2) / CPT) * CPT, rigCy = sealed ? 24 : Math.round(surf[craterX * CPT] * CPT); // the Rig's top-left grain
@@ -204,15 +245,21 @@ function generate(w) {
       if (d < 7.2 && (y + 0.5) / CPT > hy + 3.8 && Math.abs((x + 0.5) / CPT - hx - 0.5) < 8) mat[i] = M.ROCK; // a floor to stand on, close enough to kick from
     }
   }
-  // crystals grow on deep cave walls
-  for (let y = 3; y < CH - 3; y++) for (let x = 3; x < CW - 3; x++) {
+  // crystals grow on deep cave walls (in the Glass, on most of them); in the Bloom it is fungus, on rock and loam alike
+  if (B === 'crust' || B === 'crystal') for (let y = 3; y < CH - 3; y++) for (let x = 3; x < CW - 3; x++) {
     const i = y * CW + x; if (mat[i] !== M.ROCK || y / CPT - surf[x] < 45) continue;
-    const u = x / CPT, v = y / CPT; if (vnoise(u * 0.33, v * 0.33, s + 7) <= 0.66) continue;
+    const u = x / CPT, v = y / CPT; if (vnoise(u * 0.33, v * 0.33, s + 7) <= (B === 'crystal' ? 0.5 : 0.66)) continue;
     let open = false; for (let k = 1; k <= 3 && !open; k++) open = !mat[i - k] || !mat[i + k] || !mat[i - k * CW] || !mat[i + k * CW];
     if (open) mat[i] = M.CRYST;
   }
+  if (B === 'fungal') for (let y = 9; y < CH - 9; y++) for (let x = 9; x < CW - 9; x++) {
+    const i = y * CW + x; if (mat[i] !== M.ROCK && mat[i] !== M.DIRT) continue;
+    const u = x / CPT, v = y / CPT; if (vnoise(u * 0.21, v * 0.21, s + 7) <= 0.5) continue;
+    let open = false; for (let k = 1; k <= 2 && !open; k++) open = !mat[i - k] || !mat[i + k] || !mat[i - k * CW] || !mat[i + k * CW];
+    if (open) mat[i] = M.FUNGUS;
+  }
   // pools of water in cave floors, filled level
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0, pools = B === 'fungal' ? 26 : B === 'crystal' ? 10 : B === 'living' ? 9 : 14; k < pools; k++) {
     let x = 16 + Math.floor(R() * (CW - 32)), top = sealed ? 2 : surf[x], y = Math.floor((top + 18) * CPT + R() * (CH - top * CPT - 160));
     if (mat[y * CW + x] !== M.AIR) continue;
     while (y < CH - 10 && mat[(y + 1) * CW + x] === M.AIR) y++;
@@ -245,6 +292,46 @@ function generate(w) {
     w.rigStart = { cx, cy, stopCy };
   }
   if (!sealed) wreck(w, surf, craterX);
+  // what grows in a layer once its caves are there. Nothing grows where the Rig is going to come down
+  const clearOfRig = x => x < rigCx - 8 || x > rigCx + RIG_W + 8;
+  const floorUnder = (x, y) => { while (y < CH - 10 && !SOLID[mat[(y + 1) * CW + x]] && mat[(y + 1) * CW + x] !== M.WATER) y++; return y; };
+  if (B === 'fungal') {
+    // mushrooms the size of trees: a stem rooted in the cave floor and a cap a miner can stand on. Chop the stem and it all comes down
+    for (let k = 0; k < 150; k++) {
+      const x = 14 + Math.floor(R() * (CW - 28)), y0 = 40 + Math.floor(R() * (CH - 70)), tall = 14 + Math.floor(R() * 30), half = 7 + Math.floor(R() * 12), dome = 4 + Math.floor(R() * 5), lean = (R() - 0.5) * 0.3;
+      if (mat[y0 * CW + x] !== M.AIR || !clearOfRig(x)) continue;
+      const fy = floorUnder(x, y0); if (!RIGID[mat[(fy + 1) * CW + x]]) continue;
+      let room = 0; while (room < tall + dome + 3 && mat[(fy - room) * CW + x] === M.AIR) room++;
+      const hgt = Math.min(tall, room - dome - 3); if (hgt < 9) continue;
+      const sw = hgt > 26 ? 2 : 1, topX = x + Math.round(lean * hgt), topY = fy - hgt;
+      for (let j = 0; j <= hgt; j++) { const sx = x + Math.round(lean * j); for (let q = -sw; q <= sw; q++) { const i = (fy - j) * CW + sx + q; if (mat[i] === M.AIR) mat[i] = M.FUNGUS; } }
+      for (let dy = -dome; dy <= 1; dy++) for (let dx = -half; dx <= half; dx++) {
+        const X = topX + dx, Y = topY + dy; if (X < 9 || X >= CW - 9 || Y < 9) continue;
+        const e = (dx * dx) / (half * half) + (dy < 0 ? (dy * dy) / (dome * dome) : dy * 0.6); if (e > 1) continue;
+        if (dy === 1 && Math.abs(dx) < half * 0.45) continue; // hollow under the middle of the cap
+        const i = Y * CW + X; if (mat[i] === M.AIR) mat[i] = M.FUNGUS;
+      }
+    }
+  }
+  if (B === 'crystal') {
+    // geodes: a shell of crystal round a hollow, shut in the rock until somebody cracks one
+    for (let k = 0; k < 12; k++) {
+      const cx = 30 + Math.floor(R() * (CW - 60)), cy = 90 + Math.floor(R() * (CH - 150)), rx = 10 + Math.floor(R() * 10), ry = 7 + Math.floor(R() * 7);
+      if (!clearOfRig(cx - rx) || !clearOfRig(cx + rx) || !clearOfRig(cx) || mat[cy * CW + cx] !== M.ROCK) continue;
+      for (let y = cy - ry; y <= cy + ry; y++) for (let x = cx - rx; x <= cx + rx; x++) {
+        const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, e = dx * dx + dy * dy + (hash(x >> 1, y >> 1, s + 62) - 0.5) * 0.16; if (e > 1) continue;
+        const i = y * CW + x; if (e > 0.5) mat[i] = M.CRYST; else { mat[i] = M.AIR; back[i] = M.ROCK; }
+      }
+      w.geodes.push({ x: (cx + 0.5) * CELL, y: (cy + ry * 0.6) * CELL });
+    }
+    // spires: spikes of crystal standing on cave floors and hanging from the roofs
+    for (let k = 0; k < 260; k++) {
+      const x = 14 + Math.floor(R() * (CW - 28)), y0 = 40 + Math.floor(R() * (CH - 70)), up = R() < 0.4, len = 5 + Math.floor(R() * 13), base = 1 + Math.floor(R() * 2.4), lean = (R() - 0.5) * 0.5;
+      if (mat[y0 * CW + x] !== M.AIR || !clearOfRig(x)) continue;
+      let y = y0; if (up) { while (y > 10 && mat[(y - 1) * CW + x] === M.AIR) y--; if (!RIGID[mat[(y - 1) * CW + x]]) continue; } else { y = floorUnder(x, y0); if (!RIGID[mat[(y + 1) * CW + x]]) continue; }
+      for (let j = -2; j < len; j++) { const wdt = Math.round(base * (1 - Math.max(0, j) / len)), Y = up ? y + j : y - j, X = x + Math.round(lean * Math.max(0, j)); if (Y < 9 || Y >= CH - 9) break; for (let q = -wdt; q <= wdt; q++) { const i = Y * CW + X + q; if (X + q > 8 && X + q < CW - 9 && mat[i] === M.AIR) mat[i] = M.CRYST; } }
+    }
+  }
   // boulders sit on cave floors
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
     const i = y * CW + x;

@@ -119,3 +119,6 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-log p { margin: 0 0 6px; animation: kr-campin .4s ease-out; } .kr-log p.h { font: 14px KPixel, monospace; letter-spacing: .12em; color: #e8791e; margin-bottom: 9px; }
 .kr-log small { display: block; text-align: right; color: #7d8a80; font-size: 11px; }
 
+
+/* inside a spore cloud: a green murk with a small clear patch round the miner */
+.kr-spore { position: fixed; inset: 0; z-index: 3; pointer-events: none; }

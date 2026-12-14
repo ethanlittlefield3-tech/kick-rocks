@@ -105,7 +105,8 @@ export function createTools(c) {
     for (const E of [...c.ents.values()]) {
       const dx = E.x - x, dy = E.y - y, d = Math.hypot(dx, dy); if (d > far) continue; const k = 1 - d / far, q = d || 1;
       if (E.k === 'charge') { E.fuse = Math.min(E.fuse, 0.1 + Math.random() * 0.12); E.stuck = 0; } // one sets off the next
-      if (c.isCrit(E)) { if (E.shell > 0 && d >= r * 1.3) c.crack(E, by); else { E.hp -= d < r * 1.3 ? 6 : 2; if (E.hp <= 0) { c.kill(E, by); continue; } } E.st = 2; E.t = 1.5; } // (the edge of a blast only takes a glass crawler's shell off)
+      if (E.k === 'spore') { c.burn(E); continue; } // fire is the one thing that clears spores
+      if (c.isCrit(E)) { if (E.shell > 0 && d >= r * 1.3) c.crack(E, by); else { E.hp -= d < r * 1.3 ? 6 : 2; if (E.hp <= 0) { c.kill(E, by, 'boom'); continue; } } E.st = 2; E.t = 1.5; } // (the edge of a blast only takes a glass crawler's shell off)
       E.vx = (E.vx || 0) + dx / q * 420 * k; E.vy = (E.vy || 0) + dy / q * 420 * k - 140 * k;
     }
     for (const [id, bx, byy] of c.bodies()) {
@@ -121,9 +122,14 @@ export function createTools(c) {
   // ---- a gob of foam: where it lands it sets, in air and water only, and never around a miner ----
   T.stepFoam = (E, dt) => {
     const w = c.w; E.life -= dt; E.vy += 260 * dt;
-    const nx = E.x + E.vx * dt, ny = E.y + E.vy * dt; let land = E.life <= 0 || solidPx(w, nx, ny);
-    if (!land) for (const o of c.ents.values()) if (c.isCrit(o) && Math.hypot(o.x - nx, o.y - ny) < o.r + 4) { land = true; break; }
-    if (!land) { E.x = nx; E.y = ny; return; }
+    // in steps of 3 px at most: on a slow machine a frame's flight is longer than a thin wall is thick
+    const dx = E.vx * dt, dy = E.vy * dt, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 3)); let land = E.life <= 0;
+    for (let k = 0; k < n && !land; k++) {
+      const nx = E.x + dx / n, ny = E.y + dy / n; land = solidPx(w, nx, ny);
+      if (!land) for (const o of c.ents.values()) if (c.isCrit(o) && Math.hypot(o.x - nx, o.y - ny) < o.r + 4) { land = true; break; }
+      if (!land) { E.x = nx; E.y = ny; }
+    }
+    if (!land) return;
     c.remove(E); T.splat(E.x, E.y, 7, E.by);
   };
   T.splat = (px, py, r, by) => {
