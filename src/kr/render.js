@@ -303,6 +303,8 @@ export function createView(renderer, colors) {
     renderer.setRenderTarget(null); renderer.render(blit.s, quadCam);
     renderer.autoClear = ac; n = 0;
   };
+  // a frame nobody will see: drop what was queued for the picture
+  V.skip = () => { n = 0; V.lights.length = 0; };
   V.resize();
   return V;
 }

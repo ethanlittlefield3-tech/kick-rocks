@@ -52,6 +52,8 @@ const INTRO = /[?&]intro=1/.test(location.search); // tests skip the opening unl
 // layers in a descent, for now: the Crust, the Bloom and the Glass in the order the planet's seed picks, then the Heart's.
 // The crew test runs the top and the bottom (?layers=N for any other number)
 const LAYERS = +((/[?&]layers=(\d+)/.exec(location.search) || [])[1]) || (TEST ? 2 : 4);
+// tests: ?draw=N draws the picture on every Nth frame only (seven software-drawn pages on four cores is most of a test machine's work)
+const DRAW = TEST ? Math.max(1, +((/[?&]draw=(\d+)/.exec(location.search) || [])[1]) || 1) : 1;
 // floors, px down from the hull's top: bridge, airlock, reactor and coolant, drill deck
 const F1 = sq(10), F2 = sq(19), F3 = sq(28), F4 = sq(37);
 
@@ -914,7 +916,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     return ['use', G.holdT > 0 ? `${weld ? 'Welding' : 'Patching'} ${'#'.repeat(Math.ceil(G.holdT / (weld ? 0.1 : 0.2)))}` : weld ? 'Hold to weld the hull shut' : 'Hold to patch the hull'];
   }
 
-  G.frame = dt => {
+  // draw false: a step nobody will see (a slow machine catching up on its clock, a hidden tab): everything but the picture
+  G.frame = (dt, draw = true) => {
     if (!G.running) return;
     G.t += dt; const w = G.w, B = G.me, R = G.rig, rp = RIG.rigPx(R);
     // heartbeat: two thumps every 1.6 s, felt more the closer you are
@@ -1136,8 +1139,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     if (G.sayAt) { const S = G.sayAt, P = G.players.get(S.id), s = P && (P.id === net.myId ? B : P.s); const p = view.toScreen(s ? s.x : S.x, (s ? s.y : S.y) - 40); S.el.style.left = (p.x + 40) + 'px'; S.el.style.top = p.y + 'px'; }
 
-    view.render(w, G.t, pulse);
-    G.lastDraws = renderer.info.render.calls;
+    if (draw && !(DRAW > 1 && (G.drawN = (G.drawN || 0) + 1) % DRAW)) { view.render(w, G.t, pulse); G.lastDraws = renderer.info.render.calls; } else view.skip();
 
     // ---- HUD ----
     hud.bar('suit', { label: 'Suit', color: '#9dff5a' }).set(G.suit);

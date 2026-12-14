@@ -41,6 +41,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - What turns up while the drill runs depends on the layer: rock-eaters everywhere, walkers in the Bloom, crawlers that heard the drill in the Glass and the Heart's layer.
 - **The crew of the Lucky Strike.** Every miner plays one of seven people: Dutch Varga the foreman, Mo Okafor the driller, Pip Rasku the engineer, Juno Kale the scout, Doc Halloran the medic, Boom Santos the blaster, Ada Wren the geologist. Each has a face, a role, and a belt they start with (anyone can still swap tools at the locker). The roster is at the tool locker and in the pause menu, and opens by itself the first time someone plays. Nobody shares: pick a crewmate's character and the two of you trade places. Your browser remembers who you were and asks for them back next time, if they are free.
 - **They talk.** Short speech bubbles over a miner's head, in that character's voice: Boom cheers a blast, Doc counts body bags, Mo talks to the drill, Ada apologises to the rock. They remark on ore, hauls, kills, knocks, deaths, fixes, each new layer and the heart. The host picks who speaks and which line, so the whole crew sees the same bubble. Whoever of the seven nobody is playing stays aboard and comes in on the radio. The gore and language switch tones their lines down too.
+- **Slow machines keep time.** The game's clock used to stop at 50 ms a frame, so at 5 frames a second everything ran at a quarter speed (and a slow player walked slower than the rest). Now a slow frame is made up in up to 8 steps, with only the last one drawn.
 - Still to come in this phase: the first guardian.
 
 ## Phase 2: the Rig
@@ -87,6 +88,7 @@ npm test        # build, then a headless crew of 7 (keyboard, controller, phone)
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
+`?draw=N` (tests only) draws the picture on every Nth frame: seven software-drawn pages are most of a test machine's work.
 The crew test plays a new planet each run and prints its seed; `TEST_SEED=N npm test` plays that planet again. `TEST_SLOW=3` stretches its waits for a slow machine.
 In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up; `KR.openCast(true)` opens the roster, `KR.pickCrew('boom')` picks, `KR.bark(id, 'blast')` and `KR.radio('hi')` make the crew talk), `KIT` the kit.
 
