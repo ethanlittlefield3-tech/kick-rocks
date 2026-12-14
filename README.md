@@ -7,7 +7,27 @@ Play: **https://ethanlittlefield3-tech.github.io/kick-rocks/** (one person hosts
 
 Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The full design is in the scope doc; this repo builds it in phases.
 
-## Phase 2: the Rig (this build)
+## Phase 3: the first chapter (this build, in progress)
+
+- The tool belt. Every miner carries the pickaxe and two tools picked at the locker in the airlock; the swap button changes what is in your hands. A tool never hurts a crewmate; a blast, a cave-in or a flood hurts whoever is standing there.
+  - Jackhammer: ten narrow bites a second, stuns and knocks back what it hits, overheats.
+  - Charges: three sticks. A thrown one sticks where it lands and goes off after a short fuse: a round hole (bedrock too, near the middle), cracked rock around it, anything loose thrown, anything close dead. One sets off the next. A blast against the hull costs hull.
+  - Drill lance: a slow thrust that bores a long thin hole far past a pick's reach, through whatever is in it.
+  - Plasma cutter: a short beam that cuts every rock at the same speed (crystal like dirt), turns ice to water, burns creatures and welds a hull breach shut in half the time. Runs off a battery that charges aboard.
+  - Grapple: the hook holds in rock (hold to reel in, down to pay out, jump to let go) or yanks a loose thing, a creature or a crewmate toward you.
+  - Foam gun: gobs of foam that set hard in air and water: plugs, steps, bridges. A creature caught in it is stuck for a while. Foam with nothing to hold on to falls apart.
+  - Ore launcher: fires chunks out of your pack. They hurt, they can be caught by a crewmate, and ore that lands under the turning drill goes up into the hopper.
+- Building. The build button opens the kit: a ghost of the piece shows where it will go (green if it fits and you can pay, red if not), dig places it, the build button again steps to the next piece and then puts the kit away. Pieces are paid for out of your pack, on the spot.
+  - Ladder (1 ore): stands on the ground, or on top of another ladder; up to 40 px a piece, shorter under a low roof.
+  - Brace (1 ore): a steel beam of real grains, up to 32 px wide, with posts down to the floor if it is near. It holds up a roof that would cave in, bridges a gap and can be stood on. A blast still takes it.
+  - Lamp (1 crystal): sticks to rock and lights the cave. Frost mites go for it before they go for you.
+  - Air pod (2 ore + 1 ice): about a minute of air for anyone standing by it, away from the Rig's lines.
+  - What the crew built goes when its rock goes, when a blast reaches it or when the Rig comes down on it.
+- Glass crawlers, the third creature family. They sleep in the caves beside the crystal, blind, under a shell of grown glass. They hunt by sound: a pick, a tool, a blast, a cave-in, a kick or boots at a run all carry (a jackhammer much further than a pick). One that hears something goes to where the sound was, jumps the last stretch, cuts whoever it finds and, with nothing more to hear, settles back to sleep. Standing still or walking slowly is safe. The shell turns picks, the lance, the cutter and launched chunks; a jackhammer cracks it off (so does the edge of a blast, and the middle of a blast just kills it), and then it dies like anything else and drops a crystal.
+- Long messages. The network library refuses a message of 16 KB or more, which dropped anyone who joined a dig that was well under way. The kit now sends long messages in pieces (fixed in `src/kit/net.js`, and sent back to nunchuck-kit).
+- Still to come in this phase: layers with a camp night and saving between them, the crash site, the first guardian.
+
+## Phase 2: the Rig
 
 - The crew's drill ship, a cutaway hull stamped into the cave's grains: bridge, airlock, reactor, coolant and drill deck, with ladders between them, an airlock door on each side and a hatch in the roof. The drill grinds the rock under it a row at a time and the whole Rig sinks, leaving an open shaft behind.
 - Keeping it alive: the reactor burns fuel (stoke it with ore from the hopper), the drill makes heat (the coolant loop holds it down and uses coolant; flush the valve to dump heat; ice refills the tanks), the breaker trips at full throttle (no lights, no air), hard rock jams the motor (kick it), and at 100 % heat the Rig shuts down and the hull takes a hit. Hull at zero: "The Rig is scrap."
@@ -31,8 +51,10 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 | --- | --- | --- | --- |
 | Move / climb | A D, W S on a ladder, hold W on a wall | Left stick | Left thumb |
 | Aim | Mouse | Right stick (else the left stick, else facing) | The stick direction |
-| Dig | Left click (hold), or J | RT | DIG |
-| Use | E (hold at the reactor and at a hull breach) | B | USE |
+| Dig, or use the tool in your hands | Left click (hold), or J | RT | DIG |
+| Swap tool (pickaxe, belt 1, belt 2) | R | RB | TOOL |
+| Build (ladder, brace, lamp, air pod, put away) | B | LB | BUILD |
+| Use (stations, the tool locker) | E (hold at the reactor and at a hull breach) | B | USE |
 | Kick | Right click, or Q | X | KICK |
 | Jump | Space | A | JUMP |
 | Lamp | F | Y | LAMP |
@@ -45,11 +67,11 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole dig: 78 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole dig: 118 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`.
-In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host), `KIT` the kit.
+In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up), `KIT` the kit.
 
 ## Where things are
 
@@ -59,7 +81,9 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/rig.js` | The Rig: its floor plan, stations, the rules for fuel, heat, coolant, air, hull and the drill, stamping the hull into the grains, POOP's to-do list |
 | `src/kr/hub.js` | The hub: the strip and the big screen |
 | `src/kr/poop.js` | POOP's lines, and the mild versions |
-| `src/kr/critters.js` | The creatures' rules (host): rock-eaters and frost mites |
+| `src/kr/tools.js` | The tool belt: the seven tools, and what the host makes of each (bores, cuts, charges and blasts, foam, launched chunks, the hook) |
+| `src/kr/build.js` | Building: where a ladder, brace, lamp or air pod may go, what it costs, and what takes it down again |
+| `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites and glass crawlers (and what they can hear) |
 | `src/kr/world.js` | The world of grains: materials, the seeded cave, pick bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |

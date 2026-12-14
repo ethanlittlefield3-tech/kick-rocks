@@ -80,6 +80,10 @@ const GEN = [
   () => [[0.12, 0.32, 0.5], 0.3, 0],
   // door: hazard-striped plate (miners walk through; the game draws the open and shut halves)
   (x, y) => { const st = (((x + y) >> 2) & 1); return [hx(st ? '#e0a020' : '#23211f'), (y & 7) === 0 ? 0.2 : 0.6, 0]; },
+  // foam: pale bubbles, set hard
+  (x, y) => { const { edge, r } = cells(x, y, 8, 50), n = vnp(x * 0.5, y * 0.5, 51, 64); if (edge < 0.9) return [hx('#8c9c64'), 0.15, 0]; const c = hx(['#d6e6a4', '#c6da8e', '#e4eebc'][Math.floor(r * 3)]).map(v => v * (0.9 + n * 0.15)); return [c, 0.4 + clamp(edge / 4) * 0.5, 0]; },
+  // brace: a steel beam, one grain tall: a bright top flange, a web with rivets, a dark bottom flange
+  (x, y) => { const v = y & 3, u = x & 15; let c = hx('#7d848e'), h = 0.7; if (v === 0) { c = hx('#b9bfc8'); h = 0.92; } else if (v === 3) { c = hx('#3a3e46'); h = 0.3; } else if (u === 4 || u === 12) { c = hx('#d5dae0'); h = 0.98; } if (u === 0) { c = hx('#2a2d33'); h = 0.2; } return [c, h, 0]; },
 ];
 
 export function makeTileAtlas() {
@@ -89,10 +93,10 @@ export function makeTileAtlas() {
   return d;
 }
 // the colour the top edge of each material gets (dust, frost, rust)
-export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3]];
+export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9]];
 
 // ---------- sprites ----------
-export const SPR_W = 512, SPR_H = 512;
+export const SPR_W = 512, SPR_H = 768;
 const BODY = [
   '......kkkkkk......',
   '....kkGGGGGGkk....',
@@ -129,17 +133,94 @@ function suitPal(col) {
   const c = [(col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255];
   return { k: hx('#16110e'), G: hx('#b9bfc6'), g: hx('#6d727a'), v: hx('#173247'), V: hx('#8fdcff'), y: hx('#fff2b0'), o: shade(c, 0.78), O: c, d: shade(c, 0.45), s: hx('#e9e1c9'), b: hx('#3a2e27') };
 }
-export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8] };
+export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8] };
 export const pickFrame = i => [144 + (i % 8) * 20, 32 + Math.floor(i / 8) * 20, 20, 20];
 // the Rig's machines and fittings
 export const RG = {
   reactor: [0, 256, 44, 56], tanks: [48, 256, 36, 56], console: [88, 256, 34, 22], lever: [124, 256, 18, 22], screen: [144, 256, 30, 22],
   chute: [176, 256, 40, 26], air: [220, 256, 30, 40], breaker: [252, 256, 14, 20], motor: [0, 316, 64, 40], ladder: [120, 316, 16, 8],
-  lamp: [140, 316, 12, 6], breach: [156, 316, 12, 16], ping: [172, 316, 9, 12], valve: [184, 316, 14, 16], beacon: [200, 316, 6, 10],
+  lamp: [140, 316, 12, 6], breach: [156, 316, 12, 16], ping: [172, 316, 9, 12], valve: [184, 316, 14, 16], beacon: [200, 316, 6, 10], locker: [272, 256, 22, 34], pod: [300, 256, 16, 22],
 };
 export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 // creatures: two frames each, drawn facing right
-export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]] };
+export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]] };
+
+// tools held in the hands: 28 x 28 cells, 16 angles each, the grip in the middle of the cell. Each tool is a shape
+// in its own space (u along the aim, v across it, in px) that answers a colour, a height and a glow, or nothing.
+export const TOOL_IDS = ['pick', 'jack', 'charge', 'lance', 'cutter', 'grapple', 'foam', 'launcher'];
+export const toolFrame = (k, f) => [(f & 15) * 28, 520 + (k - 1) * 28, 28, 28];
+const TOOL_SHAPE = {
+  pick(u, v) { const a = Math.abs(v); if (u > 7 - v * v * 0.07 && u <= 9.6 - v * v * 0.07 && a <= 5.6) return [a > 4.4 ? '#ffffff' : '#c9ced4', 0.9]; if (u >= -5 && u <= 8 && a <= 0.9) return ['#7a5232', 0.55]; return null; },
+  jack(u, v) {
+    const a = Math.abs(v);
+    if (u >= -8 && u <= -5.6 && a <= 5) return ['#3a2e27', 0.5];
+    if (u > -5.6 && u <= 5 && a <= 3.2) return [(Math.floor((u + 6) / 2.6) & 1) ? '#e8a422' : '#1d1b19', 0.75];
+    if (u > 5 && u <= 7 && a <= 2.2) return ['#6d727a', 0.6];
+    if (u > 7 && u <= 13 && a <= 1.7 - (u - 7) * 0.17) return [u > 11 ? '#ffffff' : '#c9ced4', 0.95];
+    return null;
+  },
+  charge(u, v) {
+    const a = Math.abs(v);
+    if (u >= 0 && u <= 8 && a <= 3.2) return [Math.abs(u - 2.4) < 0.7 || Math.abs(u - 5.8) < 0.7 ? '#2a1a16' : a < 1 ? '#e05a48' : '#c0392b', 0.5 + (3.2 - a) * 0.12];
+    if (u > 8 && u <= 10.5 && a <= 0.9) return ['#e9e1c9', 0.5];
+    if (u > 10.5 && u <= 12 && a <= 1.1) return ['#ffcf6a', 0.5, 1];
+    return null;
+  },
+  lance(u, v) {
+    const a = Math.abs(v);
+    if (u >= -8 && u <= 0 && a <= 3.6) return u > -3 && u < -1 && a < 1.2 ? ['#ffb347', 0.5, 0.8] : [a > 2.4 ? '#3e424a' : '#5a606b', 0.65];
+    if (u > 0 && u <= 10.5 && a <= 1.7) return [((Math.floor(u + v * 0.9) & 3) < 2) ? '#c9ced4' : '#737a85', 0.85];
+    if (u > 10.5 && u <= 13.6 && a <= (13.6 - u) * 0.6) return ['#ffffff', 0.95, 0.3];
+    return null;
+  },
+  cutter(u, v) {
+    const a = Math.abs(v);
+    if (u >= -5 && u <= -2 && v > 2 && v <= 6.4) return ['#2a2d33', 0.4];
+    if (u >= -5.5 && u <= 4 && a <= 2.6) return [v < -1 ? '#5f8fb0' : '#3f6a8a', 0.7];
+    if (u > 4 && u <= 8 && a <= 1.5) return ['#8a9099', 0.75];
+    if (u > 8 && u <= 9.8 && a <= 1.2) return ['#b9f0ff', 0.5, 1];
+    return null;
+  },
+  grapple(u, v) {
+    const a = Math.abs(v);
+    if (u >= -6 && u <= -2.5 && v > 2.4 && v <= 6) return ['#e9e1c9', 0.5];
+    if (u >= -6.5 && u <= 5 && a <= 2.6) return [a > 1.7 ? '#4a4f58' : '#6d727a', 0.7];
+    if (u > 5 && u <= 7 && a <= 3.4) return ['#8a9099', 0.75];
+    if (u > 7 && u <= 11.5 && (a <= 0.9 || (a >= 2.2 + (u - 7) * 0.3 && a <= 3.8 + (u - 7) * 0.3))) return ['#e3e7ec', 0.95];
+    return null;
+  },
+  foam(u, v) {
+    const a = Math.abs(v);
+    if (u >= -5 && u <= 2 && v > 1.6 && v <= 7) return [v > 5.8 || u < -4 || u > 1 ? '#6f9a5c' : '#a9dc92', 0.6];
+    if (u >= -6 && u <= 5 && a <= 2.2) return ['#6d727a', 0.7];
+    if (u > 5 && u <= 9.5 && a <= 1 + (u - 5) * 0.5) return ['#e9e1c9', 0.8];
+    return null;
+  },
+  launcher(u, v) {
+    const a = Math.abs(v);
+    if (u >= -3.5 && u <= 3 && v < -3 && v >= -7.4) return [v < -6.2 ? '#fff0b0' : '#e8a422', 0.7];
+    if (u >= -5 && u <= -2 && v > 3 && v <= 6.6) return ['#2a2d33', 0.4];
+    if (u > 8.6 && u <= 11 && a <= 4.2) return [a < 2 ? '#16110e' : '#8a9099', a < 2 ? 0.1 : 0.85];
+    if (u >= -7 && u <= 8.6 && a <= 3.2) return [a > 2.1 ? '#3e424a' : '#5a606b', 0.7];
+    return null;
+  },
+};
+// one tool into a 28 x 28 cell at an angle. Pointing left it is mirrored, so its top stays up
+function drawTool(id, ang, dot) {
+  const sh = TOOL_SHAPE[id], c = Math.cos(ang), s = Math.sin(ang), mir = c < -0.01 ? -1 : 1;
+  const at = (x, y) => { const dx = x - 13.5, dy = y - 13.5; return sh(dx * c + dy * s, (-dx * s + dy * c) * mir); };
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) {
+    const q = at(x, y);
+    if (q) dot(x, y, hx(q[0]), ENC(q[1], q[2] || 0));
+    else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) dot(x, y, hx('#16110e'), ENC(0.08));
+  }
+}
+// a tool as a little picture for the belt and the locker (a canvas, drawn large with hard pixels)
+export function toolIcon(id) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 28; const g = cv.getContext('2d'), im = g.createImageData(28, 28);
+  drawTool(id, -0.5, (x, y, c) => { const o = (y * 28 + x) * 4; im.data[o] = c[0] * 255; im.data[o + 1] = c[1] * 255; im.data[o + 2] = c[2] * 255; im.data[o + 3] = 255; });
+  g.putImageData(im, 0, 0); return cv;
+}
 
 export function makeSprites(colors) {
   const d = new Uint8Array(SPR_W * SPR_H * 4);
@@ -176,6 +257,18 @@ export function makeSprites(colors) {
     for (let t = -4; t <= 4; t += 0.5) { const bend = (t * t) * 0.06; dot(cx + dx * (8 - bend) + px * t, cy + dy * (8 - bend) + py * t, t > 3 ? [1, 1, 1] : hx('#c9ced4'), 0.9, 0); }
     dot(cx + dx * 7.6 + px * 4.4, cy + dy * 7.6 + py * 4.4, [1, 1, 0.9], 0.9, 0.7);
   }
+  // the tools at 16 angles
+  TOOL_IDS.forEach((id, k) => { if (k) for (let f = 0; f < 16; f++) { const [ox, oy] = toolFrame(k, f); drawTool(id, (f / 16) * Math.PI * 2, (x, y, c, al) => put(ox + x, oy + y, c, al)); } });
+  // a charge: three sticks, a strap, and a lamp that blinks faster as the fuse runs down
+  SP.charge.forEach(([ox, oy], f) => {
+    for (let y = 2; y < 10; y++) for (let x = 0; x < 8; x++) { const edge = !x || x === 7 || y === 2 || y === 9, strap = y === 5 || y === 6; put(ox + x, oy + y, edge ? hx('#2a1a16') : strap ? hx('#3a2e27') : hx((x % 3) === 1 ? '#e05a48' : '#c0392b'), ENC(edge ? 0.1 : 0.6)); }
+    put(ox + 3, oy + 1, f ? [1, 0.9, 0.5] : hx('#5a1a14'), ENC(0.5, f ? 1 : 0)); put(ox + 4, oy + 1, f ? [1, 0.9, 0.5] : hx('#5a1a14'), ENC(0.5, f ? 1 : 0)); if (f) { put(ox + 3, oy, [1, 0.5, 0.2], ENC(0, 1)); put(ox + 4, oy, [1, 0.5, 0.2], ENC(0, 1)); }
+  });
+  // a gob of foam in flight, and the grapple's hook
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) { const q = Math.hypot(x - 3, y - 3); if (q < 3.4) put(SP.foam[0] + x, SP.foam[1] + y, q > 2.5 ? hx('#8c9c64') : q < 1.3 ? hx('#f2f8d8') : hx('#d6e6a4'), ENC(0.9 - q * 0.2)); }
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) { const q = Math.hypot(x - 3, y - 3); if ((q > 1.9 && q < 3.3 && x >= 2) || (y === 3 && x < 4)) put(SP.hook[0] + x, SP.hook[1] + y, hx('#e3e7ec'), ENC(0.9)); }
+  // a work lamp the crew sticks to the rock: a bright bulb in a cage
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = Math.hypot(x - 3.5, y - 3.5); if (q > 4.2) continue; const cage = q > 3.1 || x === 0 || y === 0; put(SP.blamp[0] + x, SP.blamp[1] + y, cage ? hx('#3a2e27') : q < 1.6 ? [1, 1, 0.9] : [1, 0.85, 0.5], cage ? ENC(0.3) : ENC(0, 1)); }
   drawRig(put);
   drawCritters(put);
   return d;
@@ -250,6 +343,16 @@ function drawRig(put) {
   for (let j = 0; j < 12; j++) for (let i = 0; i < 9; i++) { const q = Math.abs(i - 4); if ((j < 7 && q <= 1) || (j >= 6 && q <= 11 - j)) P(ix + i, iy + j, '#ffd23f', 0.5, 1); }
   const [vx, vy] = RG.valve;
   { box(vx + 5, vy, 4, 16, '#6d727a', 0.5); disc(vx + 7, vy + 7, 6, '#c0392b', 0.85); disc(vx + 7, vy + 7, 2, '#20252b', 0.3); box(vx + 1, vy + 6, 12, 2, '#e05a48', 0.95); box(vx + 6, vy + 1, 2, 12, '#e05a48', 0.95); }
+  const [ox, oy] = RG.locker;
+  { // tool locker: a tall cabinet, two doors with vents, a striped foot, a green lamp
+    plate(ox, oy, 22, 30, '#56606e', 0.65); box(ox + 10, oy + 2, 2, 26, '#20252b', 0.1);
+    for (const o of [3, 13]) { for (let j = 5; j < 12; j += 2) box(ox + o, oy + j, 6, 1, '#20252b', 0.15); box(ox + o + (o < 10 ? 5 : 0), oy + 16, 1, 4, '#c9ced4', 0.95); }
+    plate(ox, oy + 30, 22, 4, '#3e424a', 0.5); stripes(ox + 2, oy + 31, 18, 2); P(ox + 10, oy + 1, '#9dff5a', 0.5, 1); P(ox + 11, oy + 1, '#9dff5a', 0.5, 1);
+  }
+  const [ax2, ay2] = RG.pod;
+  { // air pod: a squat white tank on a foot, a blue band, a mask on a hook, a lamp on top (the game lights it)
+    tank(ax2 + 2, ay2 + 4, 12, 15, '#d5dae0'); box(ax2 + 3, ay2 + 9, 10, 3, '#3fb4e8', 0.8); box(ax2 + 6, ay2 + 1, 4, 3, '#6d727a', 0.6); plate(ax2, ay2 + 19, 16, 3, '#4a4f58', 0.6); P(ax2 + 13, ay2 + 6, '#16110e', 0.2); P(ax2 + 14, ay2 + 7, '#16110e', 0.2); P(ax2 + 14, ay2 + 8, '#e9e1c9', 0.6); P(ax2 + 15, ay2 + 8, '#e9e1c9', 0.6);
+  }
   const [kx, ky] = RG.beacon;
   { box(kx + 2, ky + 4, 2, 6, '#6d727a', 0.6); box(kx + 1, ky, 4, 4, '#ff5040', 0.5, 0.2); }
 }
@@ -275,5 +378,23 @@ function drawCritters(put) {
     for (let y = 0; y < 5; y++) for (let x = 1; x < 7; x++) { const q = Math.hypot((x - 3.5) / 2.9, (y - 2.2) / 2.4); if (q > 1) continue; P(ox + x, oy + y, q > 0.75 ? '#5d8fa8' : y < 2 ? '#f2fdff' : '#bfe6f5', 0.6, q > 0.75 ? 0 : 0.35); }
     P(ox + 5, oy + 2, '#10222c', 0.2); P(ox + 6, oy + 3, '#ff7a6a', 0.5, 0.8);
     for (const lx of [1, 3, 5]) P(ox + lx + (f ? 1 : 0), oy + 5 + ((lx + f) & 1), '#10222c', 0.2);
+  });
+  // glass crawler: a blind, flat thing under a shell of grown crystal; and the same with the shell knocked off (soft, pink, and angry)
+  for (const [name, bare] of [['crawler', 0], ['crawlerBare', 1]]) CR[name].forEach(([ox, oy], f) => {
+    for (let y = 7; y < 14; y++) for (let x = 1; x < 21; x++) {
+      const dx = (x - 10.5) / 10, dy = (y - 13.5) / 7, q = dx * dx + dy * dy; if (q > 1) continue;
+      const edge = q > 0.76, fold = bare && ((x * 3 + y) % 5) === 0;
+      P(ox + x, oy + y, edge ? '#120d1c' : bare ? (fold ? '#7d4a66' : y < 10 ? '#d3a0b0' : '#a8788e') : (y < 10 ? '#5b5f8a' : '#3d3f63'), edge ? 0.1 : 0.4 + (1 - q) * 0.35);
+    }
+    P(ox + 18, oy + 12, '#1a0f1f', 0.1); P(ox + 19, oy + 12, '#f4f0ff', 0.8, 0.4); P(ox + 20, oy + 11, '#f4f0ff', 0.8, 0.4); P(ox + 17, oy + 11, '#f4f0ff', 0.7, 0.3); // a mouth and no eyes
+    for (const lx of [3, 8, 13]) { P(ox + lx + (f ? 1 : 0), oy + 14, '#120d1c', 0.2); P(ox + lx + (f ? 2 : -1), oy + 15, '#120d1c', 0.2); P(ox + lx + 3 - (f ? 1 : 0), oy + 14, '#120d1c', 0.2); }
+    // the shell: five blades of crystal up its back (or the stumps of them)
+    for (const [sx, h, lean] of [[3, 4, -1], [7, 7, 0], [11, 9, 0], [15, 6, 1], [18, 4, 1]]) {
+      const tall = bare ? (sx % 4 === 3 ? 2 : 1) : h;
+      for (let j = 0; j < tall; j++) {
+        const half = bare ? 0 : Math.min(2, Math.floor((j + 1) / 2.6)), cx = sx + Math.round(lean * (tall - 1 - j) / 3), y = 9 - tall + j; if (y < 0) continue;
+        for (let i = -half; i <= half; i++) P(ox + cx + i, oy + y, bare ? '#6aa9c2' : j === tall - 1 ? '#3b8fb0' : i < 0 ? '#eafcff' : i > 0 ? '#59b8d8' : j === 0 ? '#ffffff' : '#a6ecff', bare ? 0.5 : 0.95 - j * 0.03, bare ? 0 : j === 0 ? 0.9 : i === 0 ? 0.4 : 0.2);
+      }
+    }
   });
 }

@@ -10,7 +10,7 @@ export const CELL = 4, TILE = 16, CPT = TILE / CELL;
 export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
 export const W = TW, H = TH; // the world in tiles, for things that think in tiles
 export const WPX = CW * CELL, HPX = CH * CELL;
-export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13 };
+export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15 };
 // hard: how much a grain takes before it breaks (0: the pickaxe can't). snd: the sound a hit makes.
 // rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
@@ -29,6 +29,8 @@ export const MAT = [
   { n: 'gravel', solid: 1, hard: 1, snd: 'rock', fall: 1 },
   { n: 'water', liquid: 1 },
   { n: 'door', solid: 1, hard: 0, snd: 'metal', door: 1 },
+  { n: 'foam', solid: 1, hard: 1, snd: 'soft' }, // sprayed from the foam gun: sets where it lands, holds a roof, picks off easily
+  { n: 'brace', solid: 1, hard: 9, snd: 'metal' }, // a steel beam the crew built: holds whatever rock touches it
 ];
 export const NMAT = MAT.length;
 export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
@@ -287,14 +289,14 @@ export function caveIn(w, bx0, by0, bx1, by1, drops) {
   for (let x = x0; x <= x1; x++) { push(x, y0); push(x, y1); }
   for (let y = y0; y <= y1; y++) { push(x0, y); push(x1, y); }
   // anything fixed inside the window holds too
-  for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) { const m = mat[y * CW + x]; if (m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR) push(x, y); }
+  for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) { const m = mat[y * CW + x]; if (m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR || m === M.BRACE) push(x, y); }
   while (sp) { const k = stack[--sp], x = x0 + k % ww, y = y0 + ((k / ww) | 0); if (x > x0) push(x - 1, y); if (x < x1) push(x + 1, y); if (y > y0) push(x, y - 1); if (y < y1) push(x, y + 1); }
   let fell = 0;
   for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) {
     const k = (y - y0) * ww + (x - x0); if (seenBuf[k]) continue; const i = y * CW + x, m = mat[i]; if (!RIGID[m]) continue;
     const T = MAT[m]; fell++;
     if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; drops && drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } }
-    setCell(w, i, T.rub && T.rub !== m ? T.rub : m === M.ICE || m === M.CRYST ? M.AIR : M.GRAVEL);
+    setCell(w, i, T.rub && T.rub !== m ? T.rub : m === M.ICE || m === M.CRYST || m === M.FOAM ? M.AIR : M.GRAVEL);
   }
   return fell;
 }
@@ -319,6 +321,44 @@ export function fillDisc(w, px, py, r, m, keep) {
   const x0 = Math.max(1, Math.floor((px - r) / CELL)), x1 = Math.min(CW - 2, Math.floor((px + r) / CELL)), y0 = Math.max(1, Math.floor((py - r) / CELL)), y1 = Math.min(CH - 2, Math.floor((py + r) / CELL)); let n = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = (x + 0.5) * CELL - px, dy = (y + 0.5) * CELL - py; if (dx * dx + dy * dy > r * r) continue; const i = y * CW + x, was = w.mat[i]; if (was === m || was === M.BED || (keep && keep(was))) continue; setCell(w, i, m); n++; }
   return n;
+}
+
+// A blast (host only): a round hole, bedrock too near the middle; the rock around it cracks, bits fly, and whatever
+// was left hanging comes down. Hull, doors and the heart hold. Returns what happened, for the sounds and the drops.
+export function blast(w, px, py, r, rnd = Math.random) {
+  const out = { n: 0, drops: [], fell: 0 }, R2 = r + 10;
+  const x0 = Math.max(2, Math.floor((px - R2) / CELL)), x1 = Math.min(CW - 3, Math.floor((px + R2) / CELL)), y0 = Math.max(2, Math.floor((py - R2) / CELL)), y1 = Math.min(CH - 10, Math.floor((py + R2) / CELL));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const dx = (x + 0.5) * CELL - px, dy = (y + 0.5) * CELL - py, d = Math.sqrt(dx * dx + dy * dy); if (d > R2) continue;
+    const i = y * CW + x, m = w.mat[i]; if (m === M.AIR || m === M.METAL || m === M.HEART || m === M.DOOR) continue;
+    const T = MAT[m], hp = HP[m]; let gone = false;
+    if (d <= r) gone = m !== M.BED || d <= r * 0.55;
+    else if (hp) { const dm = w.dmg[i] + Math.round(hp * (1 - (d - r) / 10) * (0.5 + rnd() * 0.6)); if (dm >= hp) gone = true; else { w.dmg[i] = dm; const st = Math.min(3, Math.ceil((dm / hp) * 3)); if (st !== w.stg[i]) { w.stg[i] = st; mark(w, i); } } }
+    if (!gone) continue;
+    if (SOLID[m]) out.n++;
+    if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } }
+    if (T.rub && rnd() < 0.07 && w.chips.length < 400) { const k = 120 + rnd() * 200, q = d || 1; w.chips.push({ x: (x + 0.5) * CELL, y: (y + 0.5) * CELL, vx: dx / q * k, vy: dy / q * k - 80, m: T.rub, t: 0 }); }
+    setCell(w, i, M.AIR);
+  }
+  out.fell = caveIn(w, x0, y0, x1, y1, out.drops);
+  return out;
+}
+// The plasma cutter (host only): everything breakable in a small round spot takes the same share of its strength,
+// so crystal cuts as fast as dirt; ice turns to water. Returns what happened.
+export function cutDisc(w, px, py, r, frac) {
+  const out = { n: 0, hit: 0, m: 0, drops: [], fell: 0, melted: 0 };
+  const x0 = Math.max(1, Math.floor((px - r) / CELL)), x1 = Math.min(CW - 2, Math.floor((px + r) / CELL)), y0 = Math.max(1, Math.floor((py - r) / CELL)), y1 = Math.min(CH - 2, Math.floor((py + r) / CELL));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const dx = (x + 0.5) * CELL - px, dy = (y + 0.5) * CELL - py; if (dx * dx + dy * dy > r * r) continue;
+    const i = y * CW + x, m = w.mat[i], hp = HP[m]; if (!hp) { if (SOLID[m] && !out.m) out.m = m; continue; }
+    out.hit++; out.m = m;
+    if (m === M.ICE) { setCell(w, i, M.WATER); out.melted++; out.n++; continue; }
+    const d = w.dmg[i] + Math.max(1, Math.ceil(hp * frac));
+    if (d >= hp) { const T = MAT[m]; setCell(w, i, M.AIR); out.n++; if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } } }
+    else { w.dmg[i] = d; const st = Math.min(3, Math.ceil((d / hp) * 3)); if (st !== w.stg[i]) { w.stg[i] = st; mark(w, i); } }
+  }
+  if (out.n) out.fell = caveIn(w, x0, y0, x1, y1, out.drops);
+  return out;
 }
 
 // ---------- over the network ----------

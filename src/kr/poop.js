@@ -40,6 +40,10 @@ export const LINES = {
   patch: ['{n} patched the hull. I feel whole again.', 'Hole closed. Thanks, {n}.'],
   eater: ['Something is burrowing toward us. Listen for it.', 'Rock-eaters. They like the taste of hull.'],
   mite: ['Frost mites. They go for heat and lamps. Go dark or go loud.', 'Mites are out. Lamps off, or get swarmed.'],
+  crawler: ['Glass crawler. Blind as a brick, but it hears every fucking thing. Tiptoe, or jackhammer the shell off it.', 'That clicking is a glass crawler. It hunts noise. So maybe stop making some.'],
+  clink: ['That bounced right off. Jackhammer the shell first, genius.', 'Nothing gets through that shell but a jackhammer. Or a bomb. I like the bomb.'],
+  shatter: ['{n} cracked it open. It is just meat now. Finish it.', 'Shell is off. Hit it, {n}, before it sulks.'],
+  glass: ['{n} got julienned. Stand still next time, or do not.', '{n} is in ribbons. The crawlers hunt by sound, you loud bastard.'],
   kill: ['{n} popped one. Lovely mess.', 'Splat. Nice one, {n}.', '{n} is now covered in bug.'],
   line: ['{n} is off the air line. Clock is ticking.', 'Line is off, {n}. Hope you can hold your breath.'],
   far: ['Hey. {n}. The Rig is leaving without you.', '{n}, we are a long way down from you now.'],
@@ -48,10 +52,15 @@ export const LINES = {
   done: ['We are through. The drill has it pinned. Get down there and kick it.', 'Breakthrough. It is right below us. Go put a boot in it.'],
   notyet: ['Kicking it does nothing until the drill has it pinned. Get me down there.', 'Save your foot, {n}. I need to be on top of it first.'],
   kick: ['It flinched. Again.', 'Harder, {n}. Like it owes you money.', 'The rock is pissed now.'],
+  blast: ['{n} stood next to the bang. There is {n} on everything.', '{n} is now a fine red mist. Fuse discipline, people.', 'Boom. No more {n}. Throw it, then RUN, you muppets.'],
+  boom: ['Fire in the hole. Thank you for the warning, {n}. Oh wait.', 'Boom. {n} is redecorating.', 'That was a perfectly good wall, {n}.', 'I felt that one in my bolts.'],
+  blasthull: ['{n} just set a charge off against MY hull. Are you fucking kidding me?', 'That was me, {n}. You blew up me. Do it out there.'],
+  built: ['{n} is building things. Look at us, civilised.', 'Construction, on a planet that eats ships. Carry on, {n}.', '{n} put something up. Try not to blow it down.'],
+  locker: ['Tool locker is in the airlock. Two tools each. Try not to blow yourselves up.'],
   dead: ['Hull is gone. That is it. I am scrap. You are all fired.', 'Well. Shit. The Rig is done. So are we.'],
 };
 const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'heck'], [/shit/gi, 'crud'], [/bitch/gi, 'jerk'], [/bastards?/gi, 'pals'], [/dumbass/gi, 'genius'], [/ass\b/gi, 'butt'], [/damn /gi, ''], [/pissing/gi, 'a rest stop'], [/pissed/gi, 'cross']];
 export const clean = (text, full) => full ? text : MILD.reduce((s, [a, b]) => s.replace(a, b), text);
 export function line(k, n = '') { const l = LINES[k] || LINES.ore; return l[Math.floor(Math.random() * l.length)].replace(/\{n\}/g, n); }
 // what the death notice says for each way to go
-export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH' };
+export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS' };

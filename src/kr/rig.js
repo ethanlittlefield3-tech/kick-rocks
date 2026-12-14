@@ -65,6 +65,7 @@ export const STATIONS = {
   throttle: { room: 'bridge', x: sq(9.5), y: sq(10), w: 26, label: 'Drill throttle' },
   screen: { room: 'bridge', x: sq(13.5), y: sq(10), w: 30, label: 'Hub screen' },
   chute: { room: 'airlock', x: sq(14.5), y: sq(19), w: 40, label: 'Ore chute' },
+  locker: { room: 'airlock', x: sq(22.4), y: sq(19), w: 22, label: 'Tool locker' },
   breaker: { room: 'reactor', x: sq(3.5), y: sq(28), w: 22, label: 'Breaker' },
   reactor: { room: 'reactor', x: sq(9), y: sq(28), w: 34, label: 'Reactor' },
   valve: { room: 'coolant', x: sq(23), y: sq(28), w: 22, label: 'Coolant valve' },
@@ -120,7 +121,8 @@ export function stampRig(w, R, fromCy = R.cy) {
   }
   // ladders, as boxes in world px
   const px = R.cx * CELL, py = R.cy * CELL;
-  w.ladders = LADDERS.map(([c, r0, r1, top]) => ({ x0: px + sq(c) + 2, x1: px + sq(c + 2) - 2, y0: py + sq(r0), y1: py + sq(r1), top: !!top }));
+  w.rigLadders = LADDERS.map(([c, r0, r1, top]) => ({ x0: px + sq(c) + 2, x1: px + sq(c + 2) - 2, y0: py + sq(r0), y1: py + sq(r1), top: !!top }));
+  w.ladders = w.rigLadders.concat(w.built || []); // the Rig's own, and the ones the crew built
   w.rig = { x: px, y: py, w: RW * CELL, h: RH * CELL };
   // wake the grains around it, so sand and water resting on the hull follow it down
   for (let y = Math.max(0, y0 - 16); y < Math.min(CH, y1 + 16); y += 12) for (let x = Math.max(0, x0 - 16); x < Math.min(CW, x0 + RW + 16); x += 12) w.awake[((y / 16) | 0) * Math.ceil(CW / 16) + ((x / 16) | 0)] = 6;

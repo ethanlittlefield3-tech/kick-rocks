@@ -39,6 +39,35 @@ body[data-device="touch"] #nk-hud { display: none; }
 .kr-list { margin: 3px 0 0; padding-left: 24px; } .kr-list li { margin: 1px 0; }
 .kr-crew div { display: grid; grid-template-columns: 10px 1fr auto 62px 66px; gap: 6px; align-items: center; font-size: 16px; } .kr-crew i { width: 8px; height: 8px; } .kr-crew em { font-style: normal; color: #7fc79f; } .kr-crew b { color: #7fc79f; text-align: right; } .kr-crew b.bad { color: #ff6a5a; } .kr-crew .dead { opacity: .5; }
 @media (max-height: 480px) { .kr-hub-in { font-size: 15px; padding: 6px 10px; } .kr-bp { height: 72vh; } .kr-strip { font-size: 14px; width: 214px; } .kr-g span { font-size: 11px; } .kr-hop { font-size: 12px; } .kr-todo { font-size: 13px; } }
-/* six touch buttons: the ones used most sit lowest, under the thumb */
-#nk-touch .tb[data-act="hub"] { order: 1; } #nk-touch .tb[data-act="lamp"] { order: 2; } #nk-touch .tb[data-act="use"] { order: 3; } #nk-touch .tb[data-act="kick"] { order: 4; } #nk-touch .tb[data-act="dig"] { order: 5; } #nk-touch .tb[data-act="jump"] { order: 6; }
+/* ---------- the belt: the pickaxe and two tools, bottom middle ---------- */
+.kr-belt { position: fixed; left: 50%; bottom: max(46px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; pointer-events: none; font: 14px/1 KPixel, monospace; color: #b9f5cf; text-shadow: 0 1px 0 #000; }
+.kr-belt[hidden], .kr-locker[hidden] { display: none; }
+.kr-slot { width: 74px; padding: 3px 4px 4px; background: rgba(6, 16, 11, .72); border: 2px solid #1d3d2c; text-align: center; opacity: .7; }
+.kr-slot.on { border-color: #ffd23f; opacity: 1; background: rgba(20, 30, 14, .88); }
+.kr-slot canvas, .kr-tool canvas { width: 42px; height: 42px; image-rendering: pixelated; display: block; margin: -4px auto -6px; }
+.kr-slot b { display: block; font-weight: 400; font-size: 13px; white-space: nowrap; overflow: hidden; color: #7fc79f; } .kr-slot.on b { color: #ffe9a8; }
+.kr-slot span { display: block; height: 12px; margin-top: 2px; color: #ffe9a8; }
+.kr-slot i { display: block; height: 6px; margin: 3px 4px 0; background: #0b2016; border: 1px solid #2c5a41; } .kr-slot u { display: block; height: 100%; background: #ffb347; } .kr-slot i.hot u { background: #ff5a4a; } .kr-slot i.hot { animation: kr-blink .3s steps(2) infinite; } .kr-slot i.bat u { background: #8fdcff; }
+body[data-device="touch"] .kr-belt { bottom: max(8px, env(safe-area-inset-bottom)); }
+/* build mode: a line over the belt */
+.kr-build { position: fixed; left: 50%; bottom: calc(max(46px, env(safe-area-inset-bottom)) + 84px); transform: translateX(-50%); z-index: 6; pointer-events: none; font: 16px/1.2 KPixel, monospace; color: #b9f5cf; background: rgba(6, 16, 11, .82); border: 2px solid #ffd23f; padding: 4px 10px 5px; text-align: center; text-shadow: 0 1px 0 #000; white-space: nowrap; }
+.kr-build[hidden] { display: none; }
+.kr-build b { color: #ffd23f; font-weight: 400; margin-right: 6px; } .kr-build i { font-style: normal; color: #3d8a60; margin: 0 5px; } .kr-build i.on { color: #06100b; background: #ffd23f; padding: 0 5px; }
+.kr-build em { font-style: normal; color: #ffe9a8; } .kr-build em.no { color: #ff6a5a; } .kr-build div { font-size: 14px; color: #7fc79f; } .kr-build small { font-size: 13px; color: #7fc79f; } .kr-build small kbd { font-size: 11px; }
+body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 84px); } body[data-device="touch"] .kr-build small { display: none; }
+@media (max-height: 480px) { .kr-build { font-size: 12px; bottom: calc(max(46px, env(safe-area-inset-bottom)) + 60px); } body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px); } .kr-build div { font-size: 11px; } }
+/* the tool locker */
+.kr-locker { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.kr-locker-in { pointer-events: auto; font: 18px/1.15 KPixel, monospace; color: #b9f5cf; background: rgba(6, 16, 11, .95); border: 3px solid #2c5a41; box-shadow: 0 0 0 3px #06100b, 0 0 40px rgba(95, 208, 138, .18); padding: 10px 14px 12px; width: min(94vw, 640px); max-height: 94vh; overflow: auto; text-shadow: 0 1px 0 #000; }
+.kr-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.kr-tool { display: flex; gap: 8px; align-items: center; text-align: left; font: inherit; color: inherit; background: #0b2016; border: 2px solid #1d3d2c; padding: 5px 8px; cursor: pointer; min-height: 58px; }
+.kr-tool canvas { flex: none; margin: 0; width: 48px; height: 48px; } .kr-tool div { min-width: 0; }
+.kr-tool b { color: #ffe9a8; font-weight: 400; font-size: 20px; } .kr-tool em { font-style: normal; font-size: 13px; color: #06100b; background: #ffd23f; padding: 0 4px; margin-left: 6px; } .kr-tool em:empty { display: none; }
+.kr-tool span { display: block; font-size: 15px; color: #7fc79f; }
+.kr-tool.on { border-color: #ffd23f; background: #18260f; } .kr-tool:hover, .kr-tool.nk-foc { border-color: #5fd08a; } .kr-tool.on:hover, .kr-tool.on.nk-foc { border-color: #fff2b0; }
+.kr-locker-f { margin-top: 8px; text-align: right; } .kr-close { font: 20px KPixel, monospace; color: #06100b; background: #5fd08a; border: 0; padding: 4px 18px 6px; cursor: pointer; }
+@media (max-height: 480px) { .kr-belt { font-size: 11px; gap: 4px; } .kr-slot { width: 56px; padding: 2px; } .kr-slot canvas { width: 28px; height: 28px; margin: -2px auto -4px; } .kr-slot b { font-size: 11px; } .kr-locker-in { font-size: 14px; padding: 6px 10px; } .kr-tool { min-height: 44px; padding: 3px 6px; } .kr-tool canvas { width: 34px; height: 34px; } .kr-tool b { font-size: 16px; } .kr-tool span { font-size: 12px; } }
+/* eight touch buttons: hub and build are two flat bars on top, the ones used most sit lowest, under the thumb */
+#nk-touch .tb[data-act="hub"], #nk-touch .tb[data-act="build"] { width: auto; height: 30px; border-radius: 15px; }
+#nk-touch .tb[data-act="hub"] { order: 1; } #nk-touch .tb[data-act="build"] { order: 2; } #nk-touch .tb[data-act="lamp"] { order: 3; } #nk-touch .tb[data-act="swap"] { order: 4; } #nk-touch .tb[data-act="use"] { order: 5; } #nk-touch .tb[data-act="kick"] { order: 6; } #nk-touch .tb[data-act="dig"] { order: 7; } #nk-touch .tb[data-act="jump"] { order: 8; }
 @media (max-height: 480px) { #nk-touch .btns { grid-template-columns: repeat(2, 62px); gap: 8px; } #nk-touch .tb { width: 62px; height: 62px; } }
