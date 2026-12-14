@@ -372,10 +372,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
   // a boulder somebody kicked or swung, still at speed, hits whatever is alive in its way (one that only fell on something is no attack)
   function boulderHits(E) {
-    if (!E.vx && !E.vy) { E.kicked = null; E.swing = 0; return; }
-    if (Math.abs(E.vx) + Math.abs(E.vy) <= 170) return;
+    // (fast at the start of the frame or at its end: on a slow frame a boulder can pass a creature and hit the wall behind it, and the wall
+    // has slowed or stopped it before this looks along where it went)
+    const was = E.fast; E.fast = Math.abs(E.vx) + Math.abs(E.vy) > 170;
+    if (!was && !E.fast) { if (!E.vx && !E.vy) { E.kicked = null; E.swing = 0; } return; }
     const mul = E.swing ? 2 : 1, Q = queenOf();
-    if (Q && Math.hypot(Math.max(0, Math.abs(E.x - Q.x) - 27), E.y - Q.y) < Q.r + E.r + 3) { queenHit(Q, E.kicked, 4 * mul, 'rock'); E.kicked = null; E.swing = 0; E.vx *= -0.3; E.vy = -90; return; }
+    if (Q && Math.hypot(Math.max(0, Math.abs(E.x - Q.x) - 27), E.y - Q.y) < Q.r + E.r + 3) { queenHit(Q, E.kicked, 4 * mul, 'rock'); E.kicked = null; E.swing = 0; E.fast = false; E.vx *= -0.3; E.vy = -90; return; }
     for (const o of [...G.ents.values()]) {
       if (!CRITTER[o.k] || o.k === 'queen' || (o.rockT || 0) > G.t || segDist(o.x, o.y, E.lx ?? E.x, E.ly ?? E.y, E.x, E.y) > o.r + E.r + 2) continue; // (along the whole of the frame's flight: a slow frame is longer than a rock-eater is wide)
       o.rockT = G.t + 0.5; const by = E.kicked;
@@ -801,7 +803,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const B = bulbsOf(), first = B.find(b => b.i === E.order[E.n]); for (const b of B) if (b.st !== 2) b.st = 0; if (first) first.st = E.st === 6 ? 3 : 1;
     net.broadcast({ t: 'fx', k: 'bwake', x: r1(E.x), y: r1(E.y), c: E.st === 6 ? 1 : 0 }); noise(E.x, E.y, 420);
     if (was === 6) poop('broodMad', by, true);
-    else if (!E.woke) { E.woke = 1; poop(E.st === 6 ? 'broodCalm' : 'brood', by, true); diary(E.st === 6 ? 'The Broodmother woke up, and only asked for something' : 'The Broodmother woke up'); if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'brood', true) : barkNear(E.x, E.y, 620, 'brood', null, true)), 2400); }
+    else if (!E.woke) { E.woke = 1; poop(E.st === 6 ? 'broodCalm' : 'broodUp', by, true); diary(E.st === 6 ? 'The Broodmother woke up, and only asked for something' : 'The Broodmother woke up'); if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'brood', true) : barkNear(E.x, E.y, 620, 'brood', null, true)), 2400); }
     sendBoss();
   }
   // anything the crew does to her or to a bulb. kind: pick (the burner), cut, boom are fire; everything else is not

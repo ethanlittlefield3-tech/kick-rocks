@@ -175,8 +175,10 @@ export function createTools(c) {
   // (along the whole of the frame's flight, from where the chunk was last looked at: at 560 px a second a slow frame is 30 px long,
   // and a chunk that only looked at where the frame ended went through a rock-eater without touching it)
   const along = (o, E, r) => { const x0 = E.lx ?? E.x, y0 = E.ly ?? E.y, dx = E.x - x0, dy = E.y - y0, l2 = dx * dx + dy * dy, ox = o.k === 'queen' ? Math.max(o.x - 27, Math.min(o.x + 27, E.x)) : o.x; const u = l2 ? Math.max(0, Math.min(1, ((ox - x0) * dx + (o.y - y0) * dy) / l2)) : 0; return Math.hypot(ox - x0 - dx * u, o.y - y0 - dy * u) <= r; };
+  // (a chunk is looked at while it is fast at the start of a frame: on a slow frame it can reach a charge or a creature and hit the wall
+  // behind it, and the wall has slowed it before this looks along where it went. So the flight is looked along first, and only then is
+  // a chunk the wall has slowed spent)
   T.stepShot = E => {
-    if (Math.hypot(E.vx, E.vy) < 220) { spent(E); return; }
     const hit = (o, r) => along(o, E, r), seen = () => { E.lx = E.x; E.ly = E.y; };
     // (combo: a chunk that hits a charge sets it off there and then; a crewmate's charge, a third wider)
     for (const o of c.ents.values()) if (o.k === 'charge' && hit(o, E.r + 7)) { if (c.combo('skeet', o.by, E.shot, o.x, o.y)) o.wide = 1.33; o.fuse = 0; E.vx *= -0.25; E.vy = -90; spent(E); return; }
@@ -190,6 +192,7 @@ export function createTools(c) {
       if (o.hp <= 0) c.kill(o, by); else { o.vx = E.vx * -1.4; o.vy = -110; o.st = 2; o.t = 1; c.fx({ k: 'hitc', x: r1(o.x), y: r1(o.y), c: o.k }); }
       return;
     }
+    if (Math.hypot(E.vx, E.vy) < 220) { spent(E); return; }
     seen();
   };
   return T;

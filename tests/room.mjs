@@ -781,13 +781,18 @@ try {
     await kr(A, q => KIT.net.send({ t: 'kick', x: q[0] - 12, y: q[1], f: 1 }), await at(b1));
     ok('A kicked boulder hurts what it hits', await waitFor(host, e => KR.ents.get(e).hp <= 6.01, e3, 8000), `health 10 to ${(await hp(e3)).toFixed(2)}`);
     await kr(host, ([e, b]) => { KR.ents.delete(e); KR.ents.delete(b); }, [e3, b1]);
-    const e4 = await eater(R2.x + 26, R2.y - 6), b2 = await kr(host, s => KR.spawnEnt('boulder', s.x + 62, s.y - 8), R2); gone.push(e4, b2);
+    const e4 = await eater(R2.x + 12, R2.y - 6), b2 = await kr(host, s => KR.spawnEnt('boulder', s.x + 62, s.y - 8), R2); gone.push(e4, b2);
     await waitFor(host, b => { const E = KR.ents.get(b); return E && !E.vx && !E.vy; }, b2, 8000); const q2 = await at(b2);
     await waitFor(B, ([b, x]) => { const E = KR.ents.get(b); return E && Math.abs(E.x - x) < 2; }, [b2, q2[0]], 8000);
-    // (B's own machine throws the hook the moment it sees the boulder move: the rule gives three seconds, and this takes a fraction of one)
-    const hooked = waitFor(B, ([b, x]) => { const E = KR.ents.get(b); if (!E || Math.abs(E.x - x) < 3) return false; KIT.net.send({ t: 'tool', k: 'hook', e: b, x: KR.me.x, y: KR.me.y - 13, a: 0 }); return true; }, [b2, q2[0]], 15000);
+    // (B's own machine throws the hook once it has seen the boulder fly and come down again: the rule gives three seconds, and this takes
+    // well under one. Hooked while it is still in the air off the far wall, it comes round high and can sail over what it was meant for.
+    // The eater stands just in front of B, where the boulder comes in at chest height whatever its arc)
+    const hooked = waitFor(B, ([b, x, y]) => { const E = KR.ents.get(b); if (!E) return false; if (E.y < y - 6) window.__flew = 1; if (!window.__flew || Math.abs(E.x - x) < 3 || E.y < y - 2) return false; KIT.net.send({ t: 'tool', k: 'hook', e: b, x: KR.me.x, y: KR.me.y - 13, a: 0 }); return true; }, [b2, q2[0], q2[1]], 15000);
     await kr(A, q => KIT.net.send({ t: 'kick', x: q[0] - 12, y: q[1], f: 1 }), q2);
-    ok('Swing: a boulder one miner kicked and another hooked comes round and hits twice as hard', await hooked && await everyone('swing') && await waitFor(host, e => KR.ents.get(e).hp <= 2.01, e4, 8000) && await told(B, 'Swing'), `health 10 to ${(await hp(e4)).toFixed(2)}`);
+    const hk = await hooked, sw = hk && await everyone('swing'), hit2 = sw && await waitFor(host, e => KR.ents.get(e).hp <= 2.01, e4, 8000);
+    // (for the day it misses: whether the hook went, the swing was counted, and where the boulder, the eater and the hooker are on the host)
+    const where = await kr(host, ([b, e, i]) => { const B = KR.ents.get(b), E = KR.ents.get(e), q = (KR.players.get(i) || {}).last; return `boulder ${B ? `${Math.round(B.x)},${Math.round(B.y)} v${Math.round(B.vx || 0)},${Math.round(B.vy || 0)} kicked ${B.kicked != null} swing ${B.swing}` : 'gone'}, eater ${E ? `${Math.round(E.x)},${Math.round(E.y)}` : 'gone'}, hooker ${q ? `${Math.round(q.x)},${Math.round(q.y)}` : '?'}`; }, [b2, e4, bid]);
+    ok('Swing: a boulder one miner kicked and another hooked comes round and hits twice as hard', hit2 && await told(B, 'Swing'), `health 10 to ${(await hp(e4)).toFixed(2)}; hook sent ${hk}, swing counted ${sw}, ${where}`);
 
     // skeet: A's charge on the far wall (a long fuse, so that the check does not race it), B's shot sets it off
     const R3 = await room(); await put(A, R3.x, R3.y); await put(B, R3.x + 24, R3.y);
