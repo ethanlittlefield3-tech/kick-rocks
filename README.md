@@ -33,7 +33,20 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   - **Killing her** frees the lever, leaves ore and shards, sours the planet, and gives every one of the seven a skill point. The last blow can be a boot.
   - **A planet the crew has been kind to has a Queen who only wants feeding.** She sits on the hull, harms nobody and holds the Rig all the same. Stand beside her and use: she takes ore out of your pack (4 alone, 10 for seven). Fed, she lets go, goes back into the rock, the planet likes the crew better, and everyone gets the same skill point. Hurt her while she begs and she is a fight again.
   - Foam holds her for a second, and not again for six. A grapple does not move her. Hush makes her stop and wait a few seconds.
-- Still to come in this phase: tools that get better with use, team combos, relics, more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate), and the guardians of the other layers.
+- **Tool mastery.** A tool gets better the more a character uses it, for the rest of the descent: three ranks a tool, a named upgrade at each. Only a use that does something counts (rock worked on, something alive hit, a charge thrown, a chunk fired, a hook that caught), so hammering the air teaches nothing. Like skills, mastery belongs to the character, rides down with the Rig, is in the save, and is gone when the descent is. The rank shows in the corner of the tool on the belt, with a thin line for how far the next one is, and the locker lists what each tool has learned and what comes next.
+
+  | Tool | I | II | III |
+  | --- | --- | --- | --- |
+  | Burner | Hot lens: burns 15% faster | Sparks: double harm to anything alive | White heat: a fifth faster again |
+  | Jackhammer | Knockback: throws what it hits twice as hard | Cold bit: runs a quarter cooler | Rattler: bites deeper, stuns longer |
+  | Charges | Good arm: thrown a quarter further | Fourth stick: one more on the belt | Packed tight: a blast 15% wider |
+  | Drill lance | Long bit: bores a fifth deeper | Barbed: double harm | Quick hands: thrusts a quarter faster |
+  | Plasma cutter | Fat cell: battery lasts a third longer | Hot arc: double harm | Wide arc: cuts a wider hole |
+  | Grapple | Long line: a fifth more rope | Fast reel: reels in 40% faster | Iron grip: yanks 40% harder |
+  | Foam gun | Big tank: ten more gobs | Tar: creatures stuck 60% longer | Stairs: every gob sets as a flat step |
+  | Ore launcher | Rifled: chunks fly a fifth faster | Heavy load: one more harm a chunk | Recycler: every fourth shot is free |
+
+- Still to come in this phase: team combos, relics, more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate), and the guardians of the other layers.
 
 ## Phase 3 and 4: the first chapter and the story
 
@@ -122,7 +135,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 236 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 247 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -143,6 +156,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/camp.js` | The camp night screen (the galley, POOP's read-back, the crew vote, the dinner vote, the toasts), the meals and what they do |
 | `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
 | `src/kr/skills.js` | Skills: the seven trees, the special moves, points, and the sums that turn what a character has learned into their numbers and the crew's |
+| `src/kr/mastery.js` | Tool mastery: what each rank of each tool takes and does, and the check on a saved count |
 | `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules, each character's own moment |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, and the Queen's own rules and numbers |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |

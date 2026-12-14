@@ -25,6 +25,7 @@ import { biome, biomeOf, layerName } from './kr/biome.js';
 import { makeSave, writeSave, readSave, clearSave, downloadSave, loadFile, describe } from './kr/save.js';
 import { CREW, crewById, barkLine, barkCount, portrait } from './kr/crew.js';
 import { TREES, ACTS, skillById, cleanSkills, cantBuy, givePoints, statsOf, teamOf, NONE, CAMP_P, MOMENT_P } from './kr/skills.js';
+import { MASTER, RANK, TOOL_OF, rankOf, toNext, cleanMastery } from './kr/mastery.js';
 import { LOGS, LOG_N, logTitle, logIds, readBook, addToBook, MOOD, clampMood, moodWord, moodStep, raidEvery, beatEvery, voteFor, voteById, cleanMod, cleanLogs, CALL_S, CALL_AT, callFor, callById, tally, DIARY_MAX, HOW, cleanDiary, MOMENTS, cleanFlags, healAfter, healRate } from './kr/story.js';
 
 export const ACTIONS = {
@@ -99,6 +100,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // the belt: which two tools, which is in my hands (0 the burner), and firing one without the buttons
   G.setBelt = (a, b) => { G.belt = [a, b]; G.held = 0; G.hook = null; paintBelt(); };
   G.hold = n => { G.held = n; G.hook = null; paintBelt(); };
+  G.openLocker = on => openLocker(on);
   G.fire = (k, a = 0, x, y) => { const B = G.me; net.send({ t: 'tool', k, x: x ?? r1(B.x), y: y ?? r1(B.y - 13), a }); };
   G.boom = (x, y, r = 40) => tools.boom(x, y, r, net.myId);
   G.noise = (x, y, r = 150) => noise(x, y, r); G.seedCrawlers = () => seedCrawlers();
@@ -133,13 +135,14 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const icons = {}, icon = id => { const c = icons[id] ||= toolIcon(id), n = document.createElement('canvas'); n.width = n.height = 28; n.getContext('2d').drawImage(c, 0, 0); return n; };
   function paintBelt() {
     beltEl.innerHTML = '';
-    ['pick', ...G.belt].forEach((id, k) => { const d = div('kr-slot' + (k === G.held ? ' on' : ''), beltEl); d.appendChild(icon(id)); const b = document.createElement('b'); b.textContent = TOOLS[id].name; d.appendChild(b); const m = document.createElement('span'); m.dataset.id = id; d.appendChild(m); });
+    ['pick', ...G.belt].forEach((id, k) => { const d = div('kr-slot' + (k === G.held ? ' on' : ''), beltEl); d.appendChild(icon(id)); const b = document.createElement('b'); b.textContent = TOOLS[id].name; d.appendChild(b); const m = document.createElement('span'); m.dataset.id = id; d.appendChild(m); const q = document.createElement('em'); q.dataset.ms = id; d.appendChild(q); }); // (em: the tool's rank, see mastery.js)
     if (G.my.act) { const d = div('kr-slot act', beltEl); d.innerHTML = `<em>${input.glyph('skill')}</em><b>${esc(ACTS[G.my.act].name)}</b><span data-id="act"></span>`; } // the character's special move, and how soon it is ready again
     G.beltSig = '';
   }
   // under each tool: what's left of it, how hot it is, how charged
   function paintAmmo() {
-    const packN = G.pack[0] + G.pack[1] + G.pack[2], sig = `${G.ammo.charge}|${G.ammo.foam}|${Math.round(G.heat * 20)}|${G.hot ? 1 : 0}|${Math.round(G.batt * 20)}|${packN}|${Math.ceil(Math.max(0, (G.actT || 0) - G.t))}`; if (sig === G.beltSig) return; G.beltSig = sig;
+    const packN = G.pack[0] + G.pack[1] + G.pack[2], sig = `${G.ammo.charge}|${G.ammo.foam}|${Math.round(G.heat * 20)}|${G.hot ? 1 : 0}|${Math.round(G.batt * 20)}|${packN}|${Math.ceil(Math.max(0, (G.actT || 0) - G.t))}|${['pick', ...G.belt].map(id => Math.round((rankOf(id, myUses(id)) + toNext(id, myUses(id))) * 25))}`; if (sig === G.beltSig) return; G.beltSig = sig;
+    for (const q of beltEl.querySelectorAll('em[data-ms]')) { const id = q.dataset.ms, n = myUses(id), r = rankOf(id, n); q.textContent = RANK[r]; q.parentNode.style.setProperty('--ms', (r >= 3 ? 0 : Math.round(toNext(id, n) * 100)) + '%'); }
     if (G.bmode >= 0) { const em = buildEl.querySelector('em'); if (em) em.className = BUILD.canPay(G.pack, BUILD.costOf(BUILD.BUILDS[G.bmode], G.my.cost)) ? '' : 'no'; }
     for (const m of beltEl.querySelectorAll('span')) {
       const id = m.dataset.id;
@@ -159,14 +162,19 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // the locker in the airlock: pick two tools; opening it restocks what you carry
   function paintLocker() {
     if (!lockerEl.firstChild) {
-      lockerEl.innerHTML = '<div class="kr-locker-in"><div class="kr-hub-h">TOOL LOCKER <small>pick two · the burner stays on you · charges, foam and battery restocked</small></div><div class="kr-tools"></div><div class="kr-locker-f"><button class="kr-who"></button><button class="kr-close" data-default>Done</button></div></div>';
+      lockerEl.innerHTML = '<div class="kr-locker-in"><div class="kr-hub-h">TOOL LOCKER <small>pick two · the burner stays on you · charges, foam and battery restocked · a tool you use gets better</small></div><div class="kr-tools"></div><div class="kr-locker-f"><button class="kr-who"></button><button class="kr-close" data-default>Done</button></div></div>';
       lockerEl.querySelector('.kr-who').onclick = () => openCast(true);
       const grid = lockerEl.querySelector('.kr-tools');
-      for (const id of TOOL_IDS) { if (id === 'pick') continue; const b = document.createElement('button'); b.className = 'kr-tool'; b.dataset.id = id; b.appendChild(icon(id)); const t = document.createElement('div'); t.innerHTML = `<b>${TOOLS[id].name}</b><em></em><span>${esc(TOOLS[id].blurb)}</span>`; b.appendChild(t); b.onclick = () => pickTool(id); grid.appendChild(b); }
+      for (const id of TOOL_IDS) { const own = id === 'pick', b = document.createElement(own ? 'div' : 'button'); b.className = 'kr-tool' + (own ? ' own' : ''); b.dataset.id = id; b.appendChild(icon(id)); const t = document.createElement('div'); t.innerHTML = `<b>${TOOLS[id].name}</b><em></em><span>${esc(TOOLS[id].blurb)}</span><small></small>`; b.appendChild(t); if (!own) b.onclick = () => pickTool(id); grid.appendChild(b); }
       lockerEl.querySelector('.kr-close').onclick = () => openLocker(false);
       lockerEl.addEventListener('nk-back', () => openLocker(false));
     }
-    for (const b of lockerEl.querySelectorAll('.kr-tool')) { const k = G.belt.indexOf(b.dataset.id); b.classList.toggle('on', k >= 0); b.querySelector('em').textContent = k >= 0 ? 'ON YOUR BELT' : ''; }
+    for (const b of lockerEl.querySelectorAll('.kr-tool')) {
+      const id = b.dataset.id, k = G.belt.indexOf(id); b.classList.toggle('on', k >= 0); b.querySelector('em').textContent = id === 'pick' ? 'ALWAYS ON YOU' : k >= 0 ? 'ON YOUR BELT' : '';
+      // mastery: what this character's use of it has earned, and what comes next
+      const T = MASTER[id], n = myUses(id), r = rankOf(id, n), nx = T.mods[r];
+      b.querySelector('small').innerHTML = (r ? `<i>${RANK[r]}</i>${T.mods.slice(0, r).map(s => esc(s.name)).join(', ')}` : '') + (nx ? `${r ? ' · ' : ''}<u>Next, ${esc(nx.name)}: ${esc(nx.does)} (${Math.floor(toNext(id, n) * 100)}%)</u>` : ' · <u>mastered</u>');
+    }
     { const c = whoOf(net.myId); lockerEl.querySelector('.kr-who').textContent = `You are ${c.name}, the ${c.role.toLowerCase()} · Crew roster`; }
   }
   function pickTool(id) { if (G.belt.includes(id)) return; G.belt = [G.belt[1], id]; G.held = 0; G.hook = null; localStorage.setItem('kr-belt', JSON.stringify(G.belt)); sfx('click', 0.5); paintLocker(); paintBelt(); }
@@ -314,8 +322,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const modOf = id => G.mods.get(id) || NONE;
   const ammoCap = () => { const a = fullAmmo(); a.charge += G.my.charges; a.foam += G.my.foam; return a; };
   function refreshMods() {
-    const sk = G.run ? G.run.sk : null;
-    G.mods = new Map(); for (const id in G.cast) G.mods.set(id, statsOf(G.cast[id], sk));
+    const sk = G.run ? G.run.sk : null, ms = G.run ? G.run.ms : null;
+    G.mods = new Map(); for (const id in G.cast) G.mods.set(id, statsOf(G.cast[id], sk, ms));
     G.my = modOf(net.myId); G.tm = teamOf(Object.keys(G.cast).filter(id => net.players.has(id)).map(id => G.cast[id]), sk);
     // a bigger belt fills up as it is learned
     if (G.ammo) { const cap = ammoCap(), was = G.cap || cap; for (const k in cap) if (cap[k] > was[k]) G.ammo[k] += cap[k] - was[k]; else if (G.ammo[k] > cap[k]) G.ammo[k] = cap[k]; G.cap = cap; G.beltSig = ''; }
@@ -335,6 +343,23 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     else if (s && m.by && net.players.has(m.by) && !TEST) feed(`<b>${esc(nameOf(m.by))}</b> learned ${esc(s.name)}`);
     else if (!m.by && m.why && G.run.sk[G.iAm] && G.run.sk[G.iAm].p > 0 && !TEST) feed(`<b>A skill point.</b> Pause, then Skills`);
   }
+  // ---------- tool mastery: a tool that is used gets better, for that character, for the rest of the descent (see mastery.js) ----------
+  // host: a use that did something. The count goes to everyone at once when it makes a rank, and now and then besides (so the belt can show how far along it is)
+  function useTool(from, k, n = 1) {
+    const c = G.cast[from], T = MASTER[k], v = c && G.run.ms[c]; if (!T || !v || G.over || (TEST && !G.msOn)) return; // (in tests nothing is counted until a test asks: KR.msOn)
+    const was = v[k] || 0; if (was >= T.at[2]) return;
+    v[k] = Math.min(T.at[2], was + n); G.msDirty = true;
+    const r = rankOf(k, v[k]); if (r > rankOf(k, was)) { sendMastery(from, k, r); if (r === 3) { diary(`${whoOf(from).name} mastered the ${TOOLS[k].name.toLowerCase()}.`); poop('master', from, true); } }
+  }
+  function sendMastery(by, k, r) { G.msDirty = false; G.msT = G.t + 6; net.broadcast({ t: 'ms', ms: G.run.ms, by, k, r }); }
+  function gotMastery(m) {
+    G.run.ms = cleanMastery(m.ms); refreshMods(); const T = MASTER[m.k], s = T && m.r >= 1 && m.r <= 3 && T.mods[m.r - 1]; if (G.lockerOpen) paintLocker();
+    if (s && m.by === net.myId) { sfx('ding', 0.5); feed(`<b>${esc(TOOLS[m.k].name)} ${RANK[m.r]}: ${esc(s.name)}.</b> ${esc(s.does)}`); }
+    else if (s && m.by && net.players.has(m.by) && !TEST) feed(`<b>${esc(nameOf(m.by))}</b>: ${esc(TOOLS[m.k].name.toLowerCase())} ${RANK[m.r]}`);
+  }
+  const myUses = id => { const v = G.run && G.run.ms[G.cast[net.myId]]; return v ? v[id] || 0 : 0; };
+  G.masterTo = (k, r, c) => { const v = G.run.ms[c || G.cast[net.myId]]; if (!v || !MASTER[k]) return; v[k] = r > 0 ? MASTER[k].at[r - 1] : 0; sendMastery(null, k, 0); }; // (test hook, host)
+  G.useTool = useTool;
   function paintSkills() {
     const c = G.cast[net.myId], C = crewById(c), v = G.run.sk[c], T = TREES[c]; if (!C || !v || !T) return;
     if (skEl.dataset.c !== c) { // built once for whoever I am: the buttons stay, so a controller's focus does too
@@ -583,10 +608,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (E.k === 'spore') { if (kind === 'cut' && segDist(E.x, E.y, ax, ay, bx, by2) < E.r * 0.85) burnCloud(E); continue; }
       if (E.k === 'queen') { if (Math.min(segDist(E.x - 27, E.y, ax, ay, bx, by2), segDist(E.x - 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 27, E.y, ax, ay, bx, by2)) > E.r + reach || hullBlocks(ax, ay, E.x + Math.max(-27, Math.min(27, ax - E.x)), E.y)) continue; n++; } // (80 px of her: anywhere along it)
       else if (!CRITTER[E.k] || segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach || hullBlocks(ax, ay, E.x, E.y)) continue; else n++;
-      if (E.k === 'queen') { const sk = modOf(by); queenHit(E, by, dmg * (E.mark > G.t ? 1.33 : 1), kind); if (sk.mark) E.mark = G.t + 8; continue; }
+      if (E.k === 'queen') { const sk = modOf(by); queenHit(E, by, dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1), kind); if (sk.mark) E.mark = G.t + 8; continue; }
       if (E.shell > 0) { shellHit(E, by, kind, ax, ay); continue; }
-      const sk = modOf(by); E.hp -= dmg * (E.mark > G.t ? 1.33 : 1); if (sk.mark) E.mark = G.t + 8; if (E.hp < 1e-6) { killCritter(E, by, kind); continue; } // (five hits of 0.4 leave 2e-16 of a crawler, which is no crawler)
-      E.vx = vx * sk.knock; E.vy = vy * (0.5 + sk.knock * 0.5); if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = stun * sk.stun; }
+      const sk = modOf(by), km = sk.knock * (sk['k_' + kind] || 1); E.hp -= dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1); if (sk.mark) E.mark = G.t + 8; if (E.hp < 1e-6) { killCritter(E, by, kind); continue; } // (five hits of 0.4 leave 2e-16 of a crawler, which is no crawler)
+      E.vx = vx * km; E.vy = vy * (0.5 + km * 0.5); if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = stun * sk.stun * (sk['s_' + kind] || 1); }
       net.broadcast({ t: 'fx', k: 'hitc', x: r1(E.x), y: r1(E.y), c: E.k });
     }
     return n;
@@ -828,7 +853,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.t === 'dig') return hostBurn(from, m);
     if (m.t === 'kick') return hostKick(from, m);
     if (m.t === 'use') return hostUse(from, m);
-    if (m.t === 'tool') { if (!G.over) { tools.use(from, m); const q = posOf(from); if (q) noise(q.x, q.y - 13, (LOUD[m.k] || 80) * modOf(from).quiet); } return; }
+    if (m.t === 'tool') { if (!G.over) { if (tools.use(from, m)) useTool(from, TOOL_OF[m.k]); const q = posOf(from); if (q && !m.rock) noise(q.x, q.y - 13, (LOUD[m.k] || 80) * modOf(from).quiet); } return; } // (a hook in rock is only told so that it counts: it makes no more noise than it did)
     if (m.t === 'build') return hostBuild(from, m);
     if (m.t === 'pod') { const T = G.things.get(m.id); if (T && T.k === BUILD.B.pod && T.a > 0) { T.a = Math.max(0, T.a - 4); G.thingsDirty = true; } return; } // a suit filled up at an air pod
     if (m.t === 'say') { if (m.k === 'line') poop('line', from); else if (m.k === 'box') poop('box', from, true); return; }
@@ -875,6 +900,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'bark': gotBark(m); return;
       case 'story': gotStory(m); return;
       case 'sk': gotSkills(m); return;
+      case 'ms': gotMastery(m); return;
       case 'act': gotAct(m); return;
       case 'call': gotCall(m); return;
       case 'moment': if (m.who === G.cast[net.myId]) openMoment(m.who); return;
@@ -978,7 +1004,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const hx = x + ax * 14, hy = y + ay * 14;
     if (r.fell > 12) net.broadcast({ t: 'fx', k: 'bite', x: r1(hx), y: r1(hy), m: r.m, n: 0, f: r.fell, by: from, q: 1 });
     // anything alive in the beam takes it four times a second, as it did a pick; and a crawler hears it
-    if (st.n % 3 === 0) { hitCritters(from, x, y - 1, x + ax * (REACH + 6), y - 1 + ay * (REACH + 6), 7, 1, ax * 120, -90, 0.5, 'pick'); noise(x, y, (r.hit ? 110 : 50) * modOf(from).quiet); }
+    let used = r.hit > 0; // (mastery counts a tick that worked on rock, broken yet or not, or on something alive)
+    if (st.n % 3 === 0) { if (hitCritters(from, x, y - 1, x + ax * (REACH + 6), y - 1 + ay * (REACH + 6), 7, 1, ax * 120, -90, 0.5, 'pick')) used = true; noise(x, y, (r.hit ? 110 : 50) * modOf(from).quiet); }
+    if (used) useTool(from, 'pick');
     if (r.n || r.fell) afterBite(from, r, hx, hy, ax, ay);
     return r;
   }
@@ -1086,6 +1114,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     if (m.k === 'lance') { const dx = Math.cos(m.a), dy = Math.sin(m.a); for (let d = 12; d < m.l; d += 3) part(m.x + dx * d, m.y + dy * d, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, [0.85, 0.93, 1], { gl: true, t: 0.1 + Math.random() * 0.12, g: 0 }); if (m.by !== net.myId) playAt('metalH', m.x, m.y, 0.6, 1.6); return; }
     if (m.k === 'melt') { steam(m.x, m.y, 5); playAt('field', m.x, m.y, 0.25, 2.1); return; }
+    if (m.k === 'crumb') { debris(m.x, m.y, M.ORE, 5, 3); playAt('soft', m.x, m.y, 0.25, 1.8); return; } // a mastered launcher's free chunk, spent
     if (m.k === 'foam') { for (let k = 0; k < 5; k++) part(m.x, m.y, (Math.random() - 0.5) * 90, -Math.random() * 70, [0.86, 0.93, 0.66], { t: 0.35, g: 300 }); playAt('slime', m.x, m.y, 0.3, 1.8); return; }
     if (m.k === 'shot') { if (m.by !== net.myId) playAt('pop', m.x, m.y, 0.7, 0.55); sparks(m.x, m.y, 4); return; }
     if (m.k === 'built') { playAt('metal', m.x, m.y, 0.9, 1.1); playAt('pop', m.x, m.y, 0.6, 0.8); sparks(m.x + 6, m.y + 4, 10, [1, 0.9, 0.6]); return; }
@@ -1199,12 +1228,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // (solo) a saved descent picked on the front page
     if (G.pending) { const S = G.pending; G.pending = null; seed = S.seed; m = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); G.saved = S; }
     const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
-    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk) };
+    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms) };
     if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
     const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last);
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots();
-    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
+    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
     if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); spawnQueen(); } }
     view.syncCells(w); syncRoster(); if (net.host) castAll(); G.barkAt = {}; G.barkT = -9; for (const b of G.barks) b.el.remove(); G.barks.length = 0;
@@ -1223,7 +1252,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   };
 
   // ---------- the descent: layer after layer, with a camp night between ----------
-  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary, flags: G.run.flags, sk: G.run.sk });
+  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary, flags: G.run.flags, sk: G.run.sk, ms: G.run.ms });
   const depthNow = () => G.run.depth + Math.round((G.rig.cy - G.rig.cy0) * 0.5);
   const camp = createCamp({ net, input, pix: view.spritePix, rowOf, say, quick: TEST, points: () => { const v = G.run && G.run.sk[G.cast[net.myId]]; return v ? v.p : 0; }, busy: () => !!G.skOpen, on: {
     skills: () => openSkills(true),
@@ -1256,7 +1285,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     campCrew(); keepSave(''); sendCamp();
   }
   // the descent as it stands at this camp night, kept in the host's browser (and as a file, if the host wants one)
-  function keepSave(buff, mood = G.run.mood, mod = {}) { const S = G.campS, c = G.carry; G.saved = makeSave({ seed: c.seed, layer: c.layer, layers: G.run.layers, depth: S.depth, buff, rig: c.rig, tally: G.tally, hits: 0, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P) }); S.saved = writeSave(G.saved); } // (the save is the descent as the next layer starts: the camp night's points are in it)
+  function keepSave(buff, mood = G.run.mood, mod = {}) { const S = G.campS, c = G.carry; G.saved = makeSave({ seed: c.seed, layer: c.layer, layers: G.run.layers, depth: S.depth, buff, rig: c.rig, tally: G.tally, hits: 0, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms }); S.saved = writeSave(G.saved); } // (the save is the descent as the next layer starts: the camp night's points are in it)
 
   function campMsg(from, m) {
     const S = G.campS; if (!S || !net.players.has(from)) return;
@@ -1279,13 +1308,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       mood = clampMood(mood + (o.mood || 0)); mod = cleanMod({ calm: o.calm, meaner: o.meaner, vote: V.id, pick });
     }
     keepSave(buff, mood, mod); G.campS = null;
-    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P) });
+    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms });
   }
   // host: pick a saved descent up at its camp night. After losing the Rig it costs something: half the hopper, some fuel, some hull
   function resume(S, setback) {
     if (setback) { const rig = { ...S.rig }; rig.ore = Math.floor((rig.ore || 0) * 0.5); rig.fuel = Math.max(0.3, (rig.fuel || 0) * 0.8); rig.hull = Math.max(0.35, (rig.hull || 1) - 0.1); S = { ...S, rig }; writeSave(S); G.wentBack = true; }
     G.saved = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); net.started = true;
-    net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod, diary: S.diary, flags: S.flags, sk: S.sk });
+    net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod, diary: S.diary, flags: S.flags, sk: S.sk, ms: S.ms });
   }
   // the front page and the room: carry on with the descent this browser has saved, or load one from a file
   G.onLobby = () => {
@@ -1456,6 +1485,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
         } } }
       hostQueen(dt);
       if (!G.simOff && !G.over && !G.calm) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
+      if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
       G.w.now = G.t; if (!G.simOff && !G.over && (!TEST || G.healOn) && (G.healT = (G.healT || 0) + dt) >= 1) { G.healT = 0; healTick(); }
       // the planet's mood: it sours while the drill runs flat out, and comes round a little for every 20 s without a blast or a kill
       if (!G.simOff && !G.over) {
@@ -1721,7 +1751,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
         break;
       case 'lance': // a slow, long thrust
         if (!down || G.toolT > 0) break;
-        G.toolT = 0.6; G.swing = 0.28; send('lance'); B.vx -= dx * 70; play('metalH', 0.55, 1.6); G.shake = Math.max(G.shake, 0.3); input.rumble(0.6, 0.4, 120);
+        G.toolT = 0.6 * G.my.lanceRate; G.swing = 0.28; send('lance'); B.vx -= dx * 70; play('metalH', 0.55, 1.6); G.shake = Math.max(G.shake, 0.3); input.rumble(0.6, 0.4, 120);
         break;
       case 'cutter': // a beam for as long as the battery lasts
         if (!down) break;
@@ -1758,7 +1788,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (!got && bodyPx(G.w, x, y)) got = { rock: 1, x, y };
     }
     if (!got) { G.rope = { x: cx + dx * HR, y: cy + dy * HR, t: 0.14 }; return; }
-    if (got.rock) { G.hook = { x: got.x, y: got.y, len: Math.hypot(got.x - cx, got.y - cy) }; sparks(got.x, got.y, 5, [0.9, 0.95, 1]); playAt('metal', got.x, got.y, 0.7, 1.2); return; }
+    if (got.rock) { G.hook = { x: got.x, y: got.y, len: Math.hypot(got.x - cx, got.y - cy) }; sparks(got.x, got.y, 5, [0.9, 0.95, 1]); playAt('metal', got.x, got.y, 0.7, 1.2); net.send({ t: 'tool', k: 'hook', rock: 1, x: r1(cx), y: r1(cy), a: 0 }); return; }
     G.rope = { x: got.x, y: got.y, t: 0.22 }; net.send({ t: 'tool', k: 'hook', e: got.e, p: got.p, x: r1(cx), y: r1(cy), a: 0 });
   }
   // hanging from the hook, before I move: let go, reel in, or pay out. Answers true if it used up the jump
@@ -1766,7 +1796,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const H = G.hook, B = G.me;
     if (!bodyPx(G.w, H.x, H.y)) { G.hook = null; return false; } // what it was hooked into is gone
     if (jump) { G.hook = null; B.vy = Math.min(B.vy, -240); play('pop', 0.4, 1.4); return true; }
-    if (heldId() === 'grapple' && input.down('dig') && G.t > G.menuT) H.len = Math.max(14, H.len - 215 * dt);
+    if (heldId() === 'grapple' && input.down('dig') && G.t > G.menuT) H.len = Math.max(14, H.len - 215 * G.my.reel * dt);
     else if (input.move.y < -0.5 && !B.ground) H.len = Math.min(HOOK_RANGE * G.my.hook, H.len + 110 * dt);
     return false;
   }

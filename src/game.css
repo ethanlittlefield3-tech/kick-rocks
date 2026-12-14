@@ -47,6 +47,9 @@ body[data-device="touch"] #nk-hud { display: none; }
 .kr-slot canvas, .kr-tool canvas { width: 42px; height: 42px; image-rendering: pixelated; display: block; margin: -4px auto -6px; }
 .kr-slot b { display: block; font-weight: 400; font-size: 13px; white-space: nowrap; overflow: hidden; color: #7fc79f; } .kr-slot.on b { color: #ffe9a8; }
 .kr-slot span { display: block; height: 12px; margin-top: 2px; color: #ffe9a8; }
+/* tool mastery: the rank in the slot's corner, and along its bottom edge how far along the next one is */
+.kr-slot { position: relative; } .kr-slot em[data-ms] { position: absolute; top: 1px; right: 3px; font-style: normal; font-size: 12px; color: #ffd23f; }
+.kr-slot::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: var(--ms, 0%); background: #ffd23f; opacity: .8; }
 .kr-slot i { display: block; height: 6px; margin: 3px 4px 0; background: #0b2016; border: 1px solid #2c5a41; } .kr-slot u { display: block; height: 100%; background: #ffb347; } .kr-slot i.hot u { background: #ff5a4a; } .kr-slot i.hot { animation: kr-blink .3s steps(2) infinite; } .kr-slot i.bat u { background: #8fdcff; }
 body[data-device="touch"] .kr-belt { bottom: max(8px, env(safe-area-inset-bottom)); }
 /* build mode: a line over the belt */
@@ -64,9 +67,11 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-tool canvas { flex: none; margin: 0; width: 48px; height: 48px; } .kr-tool div { min-width: 0; }
 .kr-tool b { color: #ffe9a8; font-weight: 400; font-size: 20px; } .kr-tool em { font-style: normal; font-size: 13px; color: #06100b; background: #ffd23f; padding: 0 4px; margin-left: 6px; } .kr-tool em:empty { display: none; }
 .kr-tool span { display: block; font-size: 15px; color: #7fc79f; }
+.kr-tool small { display: block; font-size: 13px; color: #ffd23f; margin-top: 1px; } .kr-tool small i { font-style: normal; color: #06100b; background: #ffd23f; padding: 0 4px; margin-right: 5px; } .kr-tool small u { text-decoration: none; color: #5f9d7c; }
+.kr-tool.own { cursor: default; border-style: dashed; } .kr-tool.own:hover { border-color: #1d3d2c; }
 .kr-tool.on { border-color: #ffd23f; background: #18260f; } .kr-tool:hover, .kr-tool.nk-foc { border-color: #5fd08a; } .kr-tool.on:hover, .kr-tool.on.nk-foc { border-color: #fff2b0; }
 .kr-locker-f { margin-top: 8px; text-align: right; } .kr-close { font: 20px KPixel, monospace; color: #06100b; background: #5fd08a; border: 0; padding: 4px 18px 6px; cursor: pointer; }
-@media (max-height: 480px) { .kr-belt { font-size: 11px; gap: 4px; } .kr-slot { width: 56px; padding: 2px; } .kr-slot canvas { width: 28px; height: 28px; margin: -2px auto -4px; } .kr-slot b { font-size: 11px; } .kr-locker-in { font-size: 14px; padding: 6px 10px; } .kr-tool { min-height: 44px; padding: 3px 6px; } .kr-tool canvas { width: 34px; height: 34px; } .kr-tool b { font-size: 16px; } .kr-tool span { font-size: 12px; } }
+@media (max-height: 480px) { .kr-belt { font-size: 11px; gap: 4px; } .kr-slot { width: 56px; padding: 2px; } .kr-slot canvas { width: 28px; height: 28px; margin: -2px auto -4px; } .kr-slot b { font-size: 11px; } .kr-locker-in { font-size: 14px; padding: 6px 10px; } .kr-tool { min-height: 44px; padding: 3px 6px; } .kr-tool canvas { width: 34px; height: 34px; } .kr-tool b { font-size: 16px; } .kr-tool span { font-size: 12px; } .kr-tool small { font-size: 11px; } }
 /* eight touch buttons: hub and build are two flat bars on top, the ones used most sit lowest, under the thumb */
 #nk-touch .tb[data-act="hub"], #nk-touch .tb[data-act="build"] { width: auto; height: 30px; border-radius: 15px; }
 #nk-touch .tb[data-act="hub"] { order: 1; } #nk-touch .tb[data-act="build"] { order: 2; } #nk-touch .tb[data-act="lamp"] { order: 3; } #nk-touch .tb[data-act="swap"] { order: 4; } #nk-touch .tb[data-act="use"] { order: 5; } #nk-touch .tb[data-act="kick"] { order: 6; } #nk-touch .tb[data-act="dig"] { order: 7; } #nk-touch .tb[data-act="jump"] { order: 8; }

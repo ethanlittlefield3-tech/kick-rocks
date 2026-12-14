@@ -47,6 +47,7 @@ export const LINES = {
   shatter: ['{n} cracked it open. It is just meat now. Finish it.', 'Shell is off. Hit it, {n}, before it sulks.'],
   glass: ['{n} got julienned. Stand still next time, or do not.', '{n} is in ribbons. The crawlers hunt by sound, you loud bastard.'],
   kill: ['{n} popped one. Lovely mess.', 'Splat. Nice one, {n}.', '{n} is now covered in bug.'],
+  master: ['{n} has that tool figured out at last. It only took the whole fucking planet.', 'Look at {n}. One with the tool. I have seen marriages with less commitment.', '{n} has mastered a tool. Put it on the gravestone.'],
   line: ['{n} is off the air line. Clock is ticking.', 'Line is off, {n}. Hope you can hold your breath.'],
   far: ['Hey. {n}. The Rig is leaving without you.', '{n}, we are a long way down from you now.'],
   half: ['Halfway to the thumping. Keep it together.', 'Half the layer done. Nobody is dead. Much.'],

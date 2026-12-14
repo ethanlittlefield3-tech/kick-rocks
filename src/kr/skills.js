@@ -5,6 +5,7 @@
 // the whole crew's numbers (the Rig's, the planet's) for as long as somebody plays that character. `act` is the one
 // special move each character has, on the skill button.
 // The host keeps it all (`G.run.sk`: { dutch: { p: points left, got: [ids] }, ... }) and sends it whole on every change.
+import { applyMastery } from './mastery.js';
 
 const S = (id, name, does, fx = {}) => ({ id, name, does, ...fx });
 export const TREES = {
@@ -185,15 +186,17 @@ export function cantBuy(sk, c, id) {
 export const givePoints = (sk, n, only) => { const o = {}; for (const c in TREES) o[c] = { p: Math.min(40, sk[c].p + (!only || only === c ? n : 0)), got: sk[c].got }; return o; };
 
 // one character's numbers. Multipliers start at 1 and adders at 0, so `st.dig` is always safe to multiply by.
-const MULS = ['dig', 'jack', 'lance', 'heat', 'batt', 'speed', 'jump', 'fall', 'pin', 'air', 'under', 'murk', 'armor', 'blast', 'kick', 'shot', 'toss', 'stun', 'knock', 'boom', 'boomDmg', 'boomStun', 'lamp', 'quiet', 'back', 'threat', 'hook', 'patch', 'hold', 'sour', 'senseR'];
-const ADDS = ['vote', 'mark', 'rally2', 'pack', 'chute', 'regen', 'stomp2', 'cost', 'foam', 'charges', 'hose', 'sonar2', 'patch2', 'patch3', 'save', 'rise', 'sense', 'read'];
+const MULS = ['dig', 'jack', 'lance', 'heat', 'batt', 'speed', 'jump', 'fall', 'pin', 'air', 'under', 'murk', 'armor', 'blast', 'kick', 'shot', 'toss', 'stun', 'knock', 'boom', 'boomDmg', 'boomStun', 'lamp', 'quiet', 'back', 'threat', 'hook', 'patch', 'hold', 'sour', 'senseR',
+  'd_pick', 'k_jack', 's_jack', 'd_lance', 'd_cut', 'lanceRate', 'cutR', 'reel', 'yank', 'foamHold']; // (the second row: what tool mastery changes, see mastery.js. d_, k_ and s_ are the harm, the throw and the stun of that kind of hit)
+const ADDS = ['vote', 'mark', 'rally2', 'pack', 'chute', 'regen', 'stomp2', 'cost', 'foam', 'charges', 'hose', 'sonar2', 'patch2', 'patch3', 'save', 'rise', 'sense', 'read', 'shotDmg', 'shotFree', 'foamStep'];
 const TMULS = ['rigHeat', 'rigWork', 'rigTrip', 'rigJam', 'rigCool', 'rigBurn', 'backAll', 'moodUp', 'raid'], TADDS = ['unjam', 'hullFix', 'airBrk'];
 export const NONE = Object.freeze(statsOf(null, null));
-export function statsOf(c, sk) {
+// (ms: the crew's tool mastery, which changes the same numbers)
+export function statsOf(c, sk, ms) {
   const st = { act: '' }; for (const k of MULS) st[k] = 1; for (const k of ADDS) st[k] = 0;
-  const v = c && sk && sk[c]; if (!v) return st;
-  for (const id of v.got) { const s = BY_ID[id]; if (!s || s.c !== c) continue; for (const k in s.m || {}) st[k] *= s.m[k]; for (const k in s.a || {}) st[k] += s.a[k]; if (s.act) st.act = s.act; }
-  return st;
+  const v = c && sk && sk[c];
+  if (v) for (const id of v.got) { const s = BY_ID[id]; if (!s || s.c !== c) continue; for (const k in s.m || {}) st[k] *= s.m[k]; for (const k in s.a || {}) st[k] += s.a[k]; if (s.act) st.act = s.act; }
+  return applyMastery(st, c && ms && ms[c]);
 }
 // the crew's numbers: what the characters somebody is playing bring to everyone
 export function teamOf(chars, sk) {
