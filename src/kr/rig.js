@@ -86,9 +86,17 @@ export const TUNE = {
   airMake: 0.03, airPerMiner: 0.003, airPerBreach: 0.006,
   jam: [0, 0.011, 0.03], jamKicks: 3, trip: 0.0045,
   bite: 0.045, scram: 0.07, patch: 0.03,
+  plug: 5600,                 // the crystal plug under the Glass's last hall: the drill's work to get through it (about two minutes slow, one at full)
+  plugJam: 1.6,               // crystal jams the drill more often than rock does
 };
 const HARD = Uint8Array.from(MAT, m => m.solid ? (m.hard || (m.door ? 0 : 14)) : 0); // what the drill makes of each material
 
+// the Glass's last hall coming apart while the drill is on the plug (the host's, in game.js): how often glass falls (seconds, by how far
+// through the plug the drill is, the size of the crew and the planet's mood), the glint before it does, what it does where it lands
+export const SHAT = {
+  every: (prog, crew, mood) => (5.5 - 3 * prog) * (1 + 0.4 * mood) / (0.8 + 0.1 * Math.max(1, crew)),
+  glint: 1.3, hull: 0.04, breach: 0.3, hurt: 0.35, shard: 0.3, down: 0.55, shaft: 0.35,
+};
 export const DROP_T = 15; // seconds from the drop lever to the drop
 export function createRig(cx, cy, stopCy, last = true) {
   return {
@@ -98,6 +106,7 @@ export function createRig(cx, cy, stopCy, last = true) {
     fuel: 0.7, ore: 4, heat: 0.15, cool: 0.7, air: 1, hull: 1,
     jam: 0, brk: 0, scram: 0,           // drill jammed (kicks left); breaker tripped; shut down from overheating
     work: 0, prog: 0, shards: 0, hauled: 0, done: 0, dead: 0,
+    plug: 0,                           // work left in a crystal plug under the layer's floor (the Glass's last hall): the drill must get through it before the Rig is done
     held: 0,                           // the layer's guardian has hold of the hull: no drop until it is dealt with (the Queen: 1 a fight, 2 she wants feeding; the Broodmother: 3 a fight, 4 she wants the rot cut out)
     breaches: [],                      // [id, side (-1 left, 1 right), y px from the hull's top]
     gr: {},                            // grains of ore, ice and crystal the drill has ground toward its next chunk
@@ -153,7 +162,15 @@ export function stepRig(w, R, dt, env) {
   // the drill: grind the row under the head; when it's gone, the whole Rig drops a grain
   if (drilling(R)) {
     const row = R.cy + RH + BIT;
-    if (row >= R.stopCy + RH + BIT || row >= CH - 9) { R.done = 1; R.thr = 0; ev.push(['done']); }
+    if ((row >= R.stopCy + RH + BIT || row >= CH - 9) && R.plug > 0) { // on the floor, over the plug: grind it like the hardest rock, and the hall comes apart while it does
+      if (R.plug >= TUNE.plug) ev.push(['plug']);
+      const was = R.plug; R.plug = Math.max(0, R.plug - T.work[R.thr] * dt * (S.rigWork || 1) * (oc ? 1.5 : 1)); heat += T.heatDrill[R.thr] * (S.rigHeat || 1) * (oc ? 0.5 : 1);
+      if (rnd() < T.jam[R.thr] * T.plugJam * dt * (S.rigJam || 1)) { R.jam = T.jamKicks; ev.push(['jam']); }
+      if (R.thr === 2 && rnd() < T.trip * dt * (S.rigTrip || 1) && !R.brk) { R.brk = 1; ev.push(['trip']); }
+      if (Math.floor(was / TUNE.plug * 4) !== Math.floor(R.plug / TUNE.plug * 4)) ev.push(['plugAt', R.plug / TUNE.plug]);
+      if (R.plug <= 0) { R.done = 1; R.thr = 0; ev.push(['out']); ev.push(['done']); }
+    }
+    else if (row >= R.stopCy + RH + BIT || row >= CH - 9) { R.done = 1; R.thr = 0; ev.push(['done']); }
     else {
       let need = 0, hard = 0, n = 0; for (let x = 0; x < RW; x++) { const h = HARD[w.mat[row * CW + R.cx + x]]; need += h; if (h) { n++; if (h > hard) hard = h; } }
       if (!need) { R.prog += T.lower * dt; }
@@ -205,6 +222,7 @@ export function todo(R) {
   const L = [], add = (id, sev, text, where) => L.push({ id, sev, text, where });
   if (R.dead) return L;
   if (R.done && !R.last) { if (R.drop) add('drop', 3, R.drop > 0 ? `Dropping in ${Math.ceil(R.drop)}. Get inside` : 'Dropping', 'bridge'); else if (R.held) add('held', 3, R.held === 2 ? 'The Queen is sat on the hull and will not move. She is hungry: feed her ore, or fight her' : R.held === 3 ? 'The Broodmother has her roots round the hull. Burn the root she feeds from, then the next' : R.held === 4 ? 'The Broodmother has hold of the hull and is not angry. Burn the rot out of her: the black root, and no other' : 'The Queen has hold of the hull. No drop until she is dead', 'airlock'); else add('drop', 1, 'This layer is done. Get everyone aboard, then pull the drop lever', 'throttle'); for (const b of R.breaches) add('breach' + b[0], 3, 'Hull breach. Patch it', 'breach' + b[0]); return L; }
+  if (!R.done && R.plug > 0 && R.cy >= R.stopCy) add('plug', 3, R.plug >= TUNE.plug ? 'We are on the plug. Run the drill and get us through before the hall comes down' : `The hall is coming apart. Keep the drill running: ${Math.floor((1 - R.plug / TUNE.plug) * 100)}% through the plug`, 'throttle');
   if (R.done) { add('heart', 1, 'We are through. Go down and kick the heart', 'drill'); return L; }
   if (R.scram) add('scram', 3, 'Overheated: the drill is shut down. Flush the coolant', 'valve');
   if (R.fuel <= 0) add('dark', 3, R.ore > 0 ? 'Reactor is out. Stoke it' : 'Reactor is out and the hopper is empty. Bring ore', R.ore > 0 ? 'reactor' : 'chute');
@@ -239,5 +257,5 @@ export const carryRig = R => ({ fuel: +R.fuel.toFixed(3), ore: R.ore, cool: +R.c
 export function applyCarry(R, c) { if (!c) return; for (const k of ['fuel', 'cool', 'air', 'hull']) if (typeof c[k] === 'number' && isFinite(c[k])) R[k] = Math.max(k === 'hull' ? 0.05 : 0, Math.min(1, c[k])); for (const k of ['ore', 'shards', 'hauled']) if (typeof c[k] === 'number' && isFinite(c[k])) R[k] = Math.max(0, Math.round(c[k])); R.heat = 0.15; }
 
 // ---------- over the network: the numbers, small ----------
-export const packRig = R => [R.cy, R.thr, Math.round(R.fuel * 1000), R.ore, Math.round(R.heat * 1000), Math.round(R.cool * 1000), Math.round(R.air * 1000), Math.round(R.hull * 1000), R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches, Math.ceil(R.drop), R.held];
-export function unpackRig(R, a) { [, R.thr, R.fuel, R.ore, R.heat, R.cool, R.air, R.hull, R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches, R.drop, R.held] = a; R.drop = R.drop || 0; R.held = R.held || 0; R.fuel /= 1000; R.heat /= 1000; R.cool /= 1000; R.air /= 1000; R.hull /= 1000; return a[0]; }
+export const packRig = R => [R.cy, R.thr, Math.round(R.fuel * 1000), R.ore, Math.round(R.heat * 1000), Math.round(R.cool * 1000), Math.round(R.air * 1000), Math.round(R.hull * 1000), R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches, Math.ceil(R.drop), R.held, Math.ceil(R.plug)];
+export function unpackRig(R, a) { [, R.thr, R.fuel, R.ore, R.heat, R.cool, R.air, R.hull, R.jam, R.brk, R.scram, R.shards, R.hauled, R.done, R.dead, R.breaches, R.drop, R.held, R.plug] = a; R.drop = R.drop || 0; R.held = R.held || 0; R.plug = R.plug || 0; R.fuel /= 1000; R.heat /= 1000; R.cool /= 1000; R.air /= 1000; R.hull /= 1000; return a[0]; }

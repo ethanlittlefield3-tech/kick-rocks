@@ -39,6 +39,9 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   - **While a root is whole** she spits a cloud of spores at one of the crew every seven seconds, wherever they are (faster once two roots are gone), and drops a spore walker every eleven. Each root that goes drops more walkers, and the next opens two seconds later.
   - **With the last root burnt she wilts.** Any blow puts her down then, a boot included, and if nobody bothers she dries out and dies in fifteen seconds. Her spores die with her, the lever is free, she leaves ore and shards, the planet sours, and every one of the seven gets a skill point.
   - **A planet the crew has been kind to has a Broodmother with one rotten root**, black instead of bright, who only wants it cut out. Burn that one and no other: she lets the Rig go and stays where she is, the planet likes the crew better, and everyone gets the same skill point. Burn a healthy root, or hit her, and she is a fight after all.
+- **The Glass's last hall**, the crystal layer's disaster: no guardian, the cavern itself. The Glass ends in a tall hall lined with crystal, with glass spikes hanging from its roof, and the Rig lands on a **plug of crystal** it has to drill through before it can drop (the lever has nothing to do with it: the drill does). Run the drill and it grinds down, about two minutes at a slow throttle and one at full, with all the heat and jams that costs.
+  - **The hall comes apart while the drill runs.** A spike glints and trickles grit for a second, then falls: on a miner out in the hall more often than not, otherwise anywhere, and often straight down the Rig's shaft. Glass on a miner takes a third of their suit; glass on the hull dents it and sometimes breaks a breach open on that side. A brace or foam above catches it. It comes about every six seconds for one miner and nearer four for seven, faster as the plug thins, slower on a planet the crew has been kind to.
+  - **Through the plug, the floor goes.** The drop counts down by itself, the roof comes down for the last fifteen seconds, and anyone outside is left behind. The bar over the Rig says how far through the crew is, and why the drill has stopped if it has.
 - **Tool mastery.** A tool gets better the more a character uses it, for the rest of the descent: three ranks a tool, a named upgrade at each. Only a use that does something counts (rock worked on, something alive hit, a charge thrown, a chunk fired, a hook that caught), so hammering the air teaches nothing. Like skills, mastery belongs to the character, rides down with the Rig, is in the save, and is gone when the descent is. The rank shows in the corner of the tool on the belt, with a thin line for how far the next one is, and the locker lists what each tool has learned and what comes next.
 
   | Tool | I | II | III |
@@ -154,7 +157,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 273 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 281 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -167,7 +170,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | File | What |
 | --- | --- |
 | `src/game.js` | The game: actions, players, the host's rules (digging, kicks, packs, stations, hurting, the heart), air lines, effects, drawing the Rig's fittings |
-| `src/kr/rig.js` | The Rig: its floor plan, stations, the rules for fuel, heat, coolant, air, hull and the drill, stamping the hull into the grains, POOP's to-do list |
+| `src/kr/rig.js` | The Rig: its floor plan, stations, the rules for fuel, heat, coolant, air, hull and the drill, stamping the hull into the grains, the crystal plug and the falling glass's numbers (`SHAT`), POOP's to-do list |
 | `src/kr/hub.js` | The hub: the strip and the big screen |
 | `src/kr/poop.js` | POOP's lines, and the mild versions |
 | `src/kr/tools.js` | The tool belt: the seven tools, and what the host makes of each (bores, cuts, charges and blasts, foam, launched chunks, the hook) |
@@ -181,7 +184,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, the Queen's own rules and numbers, and the Broodmother's numbers |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |
 | `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |
-| `src/kr/world.js` | The world of grains: materials, the seeded cave and its set pieces (the wreck, the Queen's nest, the Broodmother's garden), the burner, bites, cave-ins, falling rubble and water, sending grains |
+| `src/kr/world.js` | The world of grains: materials, the seeded cave and its set pieces (the wreck, the Queen's nest, the Broodmother's garden, the Glass's last hall), the burner, bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |
 | `src/kr/miner.js` | A miner's body against the grains: run, jump, climb, ladders, swim, getting buried |

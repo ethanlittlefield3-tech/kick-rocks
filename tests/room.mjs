@@ -63,6 +63,10 @@ try {
       const Gd = bloom.garden, gf = Gd ? Gd.y / 4 : 0, at = (x, y) => bloom.mat[Math.floor(y / 4) * CW + Math.floor(x / 4)];
       let roots = 0, inWay = 0; if (Gd) for (let i = 0; i < NC; i++) if (bloom.mat[i] === M.ROOT) { roots++; const x = i % CW; if (x >= bloom.rigStart.cx - 1 && x <= bloom.rigStart.cx + RG.RW) inWay++; }
       ok('The Bloom ends in the Broodmother\'s garden: a cavern across the Rig\'s path with her four roots in it, one in the open, one from the roof, one shut in the wall, one under the floor', !!Gd && gf === bloom.rigStart.stopCy + WD.NEST_SILL && Gd.bulbs.length === 4 && Gd.bulbs.every(q => at(q.x, q.y) === M.AIR) && Gd.order.slice().sort().join() === '0,1,2,3' && Gd.bulbs[1].y < Gd.y - 60 && Gd.bulbs[3].y > Gd.y + 20 && (Gd.bulbs[2].x < Gd.x0 || Gd.bulbs[2].x > Gd.x1) && roots > 60 && !inWay, Gd ? `${roots} grains of root, ${inWay} in the Rig's way, she feeds in the order ${Gd.order.join('')}` : 'no garden');
+      // the Glass's last hall: only under a Glass that has another layer below it
+      const Hc = glass.cath, hf = Hc ? Hc.y / 4 : 0, gat = (x, y) => glass.mat[Math.floor(y / 4) * CW + Math.floor(x / 4)];
+      ok('The Glass ends in a tall hall of crystal across the Rig\'s path, glass hanging from its roof where a miner can see it, and glass over the Rig\'s own shaft', !!Hc && hf === glass.rigStart.stopCy + WD.NEST_SILL && Hc.spikes.length >= 4 && Hc.spikes.every(q => gat(q.x, q.y + 2) === M.AIR && gat(q.x, q.y - 2) === M.CRYST && Hc.y - q.y < 36 * 4 && (q.x < glass.rigStart.cx * 4 || q.x > (glass.rigStart.cx + RG.RW) * 4)) && Hc.shaft.length === 4 && Hc.shaft.every(q => q.x > glass.rigStart.cx * 4 && q.x < (glass.rigStart.cx + RG.RW) * 4), Hc ? `${Hc.spikes.length} spikes, ${Math.round((Hc.x1 - Hc.x0) / 4)} grains wide` : 'no hall');
+      ok('No other layer ends in one', !top.cath && !bloom.cath && !heart.cath && !WD.createWorld(4242, { layer: 2, last: true, biome: 'crystal' }).cath);
       ok('No other layer has one of those either', !top.garden && !glass.garden && !heart.garden && !WD.createWorld(4242, { layer: 1, last: true, biome: 'fungal' }).garden);
     }
     ok('The Bloom is loam and caverns full of glowing fungus', share(bloom, M.FUNGUS) > 0.015 && share(bloom, M.AIR) > 0.25 && !share(bloom, M.HEART), `${(share(bloom, M.FUNGUS) * 100).toFixed(1)}% fungus`);
@@ -784,11 +788,12 @@ try {
     const e4 = await eater(R2.x + 12, R2.y - 6), b2 = await kr(host, s => KR.spawnEnt('boulder', s.x + 62, s.y - 8), R2); gone.push(e4, b2);
     await waitFor(host, b => { const E = KR.ents.get(b); return E && !E.vx && !E.vy; }, b2, 8000); const q2 = await at(b2);
     await waitFor(B, ([b, x]) => { const E = KR.ents.get(b); return E && Math.abs(E.x - x) < 2; }, [b2, q2[0]], 8000);
-    // (B's own machine throws the hook once it has seen the boulder fly and come down again: the rule gives three seconds, and this takes
-    // well under one. Hooked while it is still in the air off the far wall, it comes round high and can sail over what it was meant for.
-    // The eater stands just in front of B, where the boulder comes in at chest height whatever its arc)
-    const hooked = waitFor(B, ([b, x, y]) => { const E = KR.ents.get(b); if (!E) return false; if (E.y < y - 6) window.__flew = 1; if (!window.__flew || Math.abs(E.x - x) < 3 || E.y < y - 2) return false; KIT.net.send({ t: 'tool', k: 'hook', e: b, x: KR.me.x, y: KR.me.y - 13, a: 0 }); return true; }, [b2, q2[0], q2[1]], 15000);
+    // (the host says when the kicked boulder has come down again, and B throws the hook then: the rule gives three seconds, and this takes well
+    // under one. Hooked while it is still in the air off the far wall, it comes round high and can sail over what it was meant for. The eater
+    // stands just in front of B, where the boulder comes in at chest height whatever its arc)
     await kr(A, q => KIT.net.send({ t: 'kick', x: q[0] - 12, y: q[1], f: 1 }), q2);
+    const landed = await waitFor(host, ([b, y]) => { const E = KR.ents.get(b); return !!E && E.kickT != null && KR.t - E.kickT > 0.2 && E.y >= y - 2 && Math.abs(E.vy) < 40; }, [b2, q2[1]], 8000);
+    const hooked = landed ? kr(B, b => { KIT.net.send({ t: 'tool', k: 'hook', e: b, x: KR.me.x, y: KR.me.y - 13, a: 0 }); return true; }, b2) : Promise.resolve(false);
     const hk = await hooked, sw = hk && await everyone('swing'), hit2 = sw && await waitFor(host, e => KR.ents.get(e).hp <= 2.01, e4, 8000);
     // (for the day it misses: whether the hook went, the swing was counted, and where the boulder, the eater and the hooker are on the host)
     const where = await kr(host, ([b, e, i]) => { const B = KR.ents.get(b), E = KR.ents.get(e), q = (KR.players.get(i) || {}).last; return `boulder ${B ? `${Math.round(B.x)},${Math.round(B.y)} v${Math.round(B.vx || 0)},${Math.round(B.vy || 0)} kicked ${B.kicked != null} swing ${B.swing}` : 'gone'}, eater ${E ? `${Math.round(E.x)},${Math.round(E.y)}` : 'gone'}, hooker ${q ? `${Math.round(q.x)},${Math.round(q.y)}` : '?'}`; }, [b2, e4, bid]);
@@ -964,6 +969,48 @@ try {
     await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; KR.tank = 1; }))); await everyone(p => waitFor(p, () => KR.rig.held === 0 && !KR.boss, null, 10000)); await host.bringToFront();
   }
 
+  // ---- the Glass's last hall: no guardian. The Rig drills through a plug of crystal while the hall comes down. The test's descent has no Glass, so the hall is grown here ----
+  {
+    const RGm = await import('../src/kr/rig.js'), PLUG = RGm.TUNE.plug, everyone = async f => (await Promise.all(all.map(f))).every(Boolean);
+    const hs = () => kr(host, () => `plug ${Math.round(KR.rig.plug)}, done ${KR.rig.done}, drop ${KR.rig.drop.toFixed(1)}, hull ${KR.rig.hull.toFixed(3)}, thr ${KR.rig.thr}, jam ${KR.rig.jam}, glass ${JSON.stringify(KR.shatState())}, list ${KR.todo().join()}`);
+    const hostHas = async p => { const i = await idOf(p), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    await kr(host, () => { KR.calm = true; KR.simOff = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler' || E.k === 'walker' || E.k === 'spore') KR.ents.delete(E.id); });
+    await Promise.all(all.filter(p => p !== host).map(p => kr(p, () => KR.makeCath()))); // (all: whoever is in the crew now)
+    const H = await kr(host, () => { const N = KR.makeCath(); KR.onPlug(); KR.rigSet({ hull: 1, breaches: [], fuel: 1, heat: 0, cool: 1, jam: 0, brk: 0, scram: 0 }); return N; });
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; })));
+    const barSays = (re, ms = 10000) => everyone(p => waitFor(p, src => { const el = document.querySelector('.kr-boss'); return !el.hidden && el.classList.contains('glass') && new RegExp(src).test(el.textContent); }, re.source, ms));
+    ok('On the plug, the Rig is not done: the list says to drill out, the lever is only a throttle, and every machine has a bar for the plug', await everyone(p => waitFor(p, n => KR.rig.plug === n && !KR.rig.done && KR.todo().includes('plug') && !KR.todo().includes('drop'), PLUG, 10000)) && await barSays(/THE PLUG/), await hs());
+    await kr(host, () => { KR.simOff = false; KR.rigSet({ thr: 1 }); }); // (the Rig's rules run only while the world's do)
+    // (crystal jams the drill more than rock: a jam here is the game working, but this check is about the plug, so the host clears it)
+    await waitFor(host, n => { if (KR.rig.jam) KR.rigSet({ jam: 0 }); return KR.rig.plug < n - 100; }, PLUG, 15000);
+    ok('Running the drill grinds the plug, the hall starts coming apart, and every machine\'s bar shows how far through', await everyone(p => waitFor(p, n => KR.rig.plug < n - 100, PLUG, 15000)) && await barSays(/HALL IS COMING DOWN.*Drilling out: [0-9]+% through the plug/) && await kr(host, () => !!KR.shatState() && KR.run.diary.some(e => /hall started coming apart/.test(e.x))), await hs());
+    await kr(host, () => { KR.rigSet({ thr: 0 }); KR.simOff = true; }); await pause(host, 300); // (from here the test says when glass falls)
+    for (const E of await kr(host, () => [...KR.ents.values()].filter(E => E.k === 'spike').map(E => E.id))) await kr(host, id => KR.ents.delete(id), E);
+    // glass over one of the crew: it glints on every machine, then falls on them
+    const sp = (await kr(host, () => KR.w.cath.spikes.filter((q, i) => true)))[0];
+    await caveAt(f1, { x: sp.x, y: H.y - 2 }); await kr(f1, ([x, y]) => { KR.goto(x, y); KR.suit = 1; KR.tank = 1; }, [sp.x, H.y - 2]); await hostHas(f1);
+    await Promise.all(all.map(p => kr(p, () => { window.__glint = 0; const t = setInterval(() => { if (KR.glints.length) { window.__glint = 1; clearInterval(t); } }, 50); })));
+    const g1 = await kr(host, x => KR.dropGlass(x), sp.x);
+    const glinted = await everyone(p => waitFor(p, () => window.__glint === 1, null, 8000));
+    ok('Glass glints on the roof first, on every machine, then falls on whoever is under it', !!g1 && glinted && await waitFor(f1, () => KR.suit < 0.9 || !!KR.dead, null, 10000), `${await kr(f1, () => `suit ${KR.suit.toFixed(2)}, at ${Math.round(KR.me.x)},${Math.round(KR.me.y)}`)}, glass from ${g1 && Math.round(g1.x)}; ${await hs()}`);
+    // glass down the shaft onto the hull
+    const hull0 = await kr(host, () => KR.rig.hull); await kr(host, () => KR.dropGlass('hull'));
+    ok('Glass down the Rig\'s shaft dents the hull, and every machine sees it', await everyone(p => waitFor(p, h => KR.rig.hull < h - 0.03, hull0, 10000)), await hs());
+    // a brace over a miner catches it
+    const sp2 = await kr(host, x => { const L = KR.w.cath.spikes.filter(q => Math.abs(q.x - x) > 40); return L[0]; }, sp.x);
+    await kr(host, ([q, fy]) => { const cx = Math.floor(q.x / 4), y = Math.floor(fy / 4) - 10; for (let x = cx - 3; x <= cx + 3; x++) KR.setCell(x, y, 15); }, [sp2, H.y]);
+    await caveAt(f2, { x: sp2.x, y: H.y - 2 }); await waitFor(f2, ([x, y]) => KR.w.mat[(Math.floor(y / 4) - 10) * 800 + Math.floor(x / 4)] === 15, [sp2.x, H.y], 10000);
+    await kr(f2, ([x, y]) => { KR.goto(x, y); KR.suit = 1; KR.tank = 1; }, [sp2.x, H.y - 2]); await hostHas(f2);
+    await kr(host, x => KR.dropGlass(x), sp2.x);
+    ok('A brace over a miner\'s head catches the glass', await waitFor(host, () => (KR.shatState() || {}).due === 0 && (KR.shatState() || {}).falling === 0, null, 10000) && await pause(f2, 600) === undefined && await kr(f2, () => KR.suit > 0.99 && !KR.dead), `${await kr(f2, () => `suit ${KR.suit.toFixed(2)}`)}; ${await hs()}`);
+    // through: the floor goes and the drop counts down by itself, with the rest of the roof coming down
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; }))); await kr(host, () => { KR.simOff = false; KR.rigSet({ plug: 40, thr: 2, jam: 0, brk: 0, fuel: 1 }); });
+    ok('Through the plug, the floor goes: the drop counts down by itself on every machine, and the rest of the roof starts to come down', await everyone(p => waitFor(p, () => KR.rig.done && KR.rig.drop > 0 && KR.todo()[0] === 'drop' && document.querySelector('.kr-boss').hidden, null, 10000)) && await kr(host, () => (KR.shatState() || {}).down === 1 && KR.run.diary.some(e => /drilled out of the Glass/.test(e.x))), await hs());
+    // put away before the drop happens: the floor of the first layer is checked next
+    await kr(host, () => { KR.simOff = true; KR.rigSet({ drop: 0, plug: 0, done: 1, thr: 0, jam: 0, brk: 0, scram: 0, hull: 1, breaches: [] }); KR.shatOff(); for (const E of [...KR.ents.values()]) if (E.k === 'spike' || E.k === 'shard') KR.ents.delete(E.id); KR.simOff = false; });
+    await everyone(p => waitFor(p, () => KR.rig.drop === 0 && KR.rig.plug === 0, null, 10000));
+  }
+
   // ---- the floor of the first layer: the drop lever, a camp night, a save, and the layer under it ----
   ok('A descent is two layers, and the heart is not in the first one', (await Promise.all(all.map(p => kr(p, () => KR.run.layers === 2 && KR.run.layer === 0 && !KR.w.last && !KR.rig.last)))).every(Boolean));
   await kr(host, () => { KR.calm = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler' || E.k === 'queen') KR.ents.delete(E.id); KR.rigSet({ done: 1, thr: 0, ore: 23, hull: 0.8, heat: 0.2, breaches: [] }); });
@@ -973,7 +1020,7 @@ try {
   await Promise.all(all.filter(p => p !== f1).map(p => kr(p, () => KR.home()))); await caveAt(f1, far); await kr(f1, s => KR.goto(s.x, s.y), far); // everyone aboard but one
   await host.bringToFront(); await kr(host, () => { const s = KR.station('throttle'); KR.goto(s.x, s.y); }); await pause(host, 800);
   await waitFor(host, () => KR.t > KR.menuT, null, 8000); await host.keyboard.press('KeyE');
-  ok('Pulling the lever starts a count that everyone sees', (await Promise.all(all.map(p => waitFor(p, () => KR.rig.drop > 0 && !document.querySelector('.kr-drop').hidden && /DROP IN/.test(document.querySelector('.kr-drop').textContent), null, 10000)))).every(Boolean));
+  ok('Pulling the lever starts a count that everyone sees', (await Promise.all(all.map(p => waitFor(p, () => KR.rig.drop > 0 && !document.querySelector('.kr-drop').hidden && /DROP IN/.test(document.querySelector('.kr-drop').textContent), null, 10000)))).every(Boolean), await kr(host, () => `drop ${KR.rig.drop}, done ${KR.rig.done}, held ${KR.rig.held}, plug ${KR.rig.plug}, dead ${KR.rig.dead}, last ${KR.rig.last}, prompt '${document.querySelector('.nk-prompt').textContent}', near ${JSON.stringify(KR.near)}, at ${Math.round(KR.me.x)},${Math.round(KR.me.y)}, list ${KR.todo().join()}, drop box ${document.querySelector('.kr-drop').hidden ? 'hidden' : document.querySelector('.kr-drop').textContent}`));
   ok('A miner who is outside is told so', await waitFor(f1, () => document.querySelector('.kr-drop').classList.contains('out'), null, 8000) && await kr(f2, () => !document.querySelector('.kr-drop').classList.contains('out')));
   await host.screenshot({ path: 'tests/out/drop.png' });
   await pause(host, 600); await waitFor(host, () => KR.t > KR.menuT, null, 8000); await host.keyboard.press('KeyE');

@@ -10,7 +10,7 @@ import { CONFIG, TEST } from './kit/config.js';
 import { Interp } from './kit/net.js';
 import { showResults } from './kit/ui.js';
 import { sfx, loadSound } from './kit/audio.js';
-import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, matPx, setCell, fillDisc, heal, garden, NEST_SILL, RIG_W } from './kr/world.js';
+import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, matPx, setCell, fillDisc, heal, garden, cathedral, NEST_SILL, RIG_W } from './kr/world.js';
 import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon } from './kr/art.js';
 import { createBody, stepBody, isBlocked } from './kr/miner.js';
@@ -67,7 +67,7 @@ const F1 = sq(10), F2 = sq(19), F3 = sq(28), F4 = sq(37);
 export function createGame({ renderer, net, input, quality, hud, settings }) {
   const colors = CONFIG.colors;
   const view = createView(renderer, colors);
-  const G = { mods: new Map(), my: NONE, tm: teamOf([], null), running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0, run: { seed: 0, layer: 0, layers: LAYERS, buff: '', depth: 0, mood: 0, logs: [], mod: {}, diary: [], flags: {} }, call: null, callC: null, momAsk: {}, spots: [], quietT: 0, moodSent: 0, tally: {}, carry: null, campS: null, pending: null, cast: {}, barks: [], barkAt: {}, barkT: -9 };
+  const G = { mods: new Map(), my: NONE, tm: teamOf([], null), running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, glints: [], belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0, run: { seed: 0, layer: 0, layers: LAYERS, buff: '', depth: 0, mood: 0, logs: [], mod: {}, diary: [], flags: {} }, call: null, callC: null, momAsk: {}, spots: [], quietT: 0, moodSent: 0, tally: {}, carry: null, campS: null, pending: null, cast: {}, barks: [], barkAt: {}, barkT: -9 };
   window.KR = G; // the console and the tests
   const hub = createHub({ say: t => clean(t, G.gore) }); G.hub = hub;
   G.checksum = () => checksum(G.w);
@@ -81,6 +81,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   G.brood = () => { const E = broodOf(); return E && { id: E.id, x: E.x, y: E.y, st: E.st, n: E.n, max: E.max, order: E.order, bulbs: bulbsOf().map(b => ({ id: b.id, i: b.i, st: b.st, hp: b.hp, max: b.max, x: b.x, y: b.y })) }; };
   G.broodSet = o => { const E = broodOf(); if (E) Object.assign(E, o); sendBoss(); }; G.wakeBrood = angry => wakeBrood(broodOf(), null, !!angry);
   G.bulbHit = (i, dmg, kind, by) => { const b = i < 0 ? broodOf() : bulbsOf().find(b => b.i === i); if (b) broodHit(b, by ?? net.myId, dmg, kind); };
+  // the Glass's last hall: grow one round the Rig's floor in the world that is here, put the Rig on the plug, drop glass from a spike (the one nearest x) or down the shaft ('hull')
+  G.makeCath = () => { const w = G.w, R = G.rig; cathedral(w, 91, R.cx + RIG.RW / 2, R.stopCy + NEST_SILL, net.host ? (i, m) => { const x = i % CW, y = (i / CW) | 0; if (x < R.cx - 1 || x > R.cx + RIG.RW || y < R.cy - 1 || y > R.cy + RIG.RH + RIG.BIT) setCell(w, i, m); } : () => {}); /* (everyone needs w.cath; only the host changes grains, and they reach the others as ever. A world being made has no Rig in it yet; this one has, and the hall must not carve its decks out) */ const N = w.cath; return { x: N.x, y: N.y, x0: N.x0, x1: N.x1, spikes: N.spikes, shaft: N.shaft }; };
+  G.onPlug = () => { const R = G.rig, from = R.cy; if (from !== R.stopCy) { R.cy = R.stopCy; rigMoved(from); } R.done = 0; R.drop = 0; R.thr = 0; R.jam = 0; R.plug = RIG.TUNE.plug; G.shat = null; sendRig(); };
+  G.startShatter = () => startShatter(); G.shatOff = () => { G.shat = null; G.outNow = false; };
+  G.dropGlass = x => { const S = G.shat, N = G.w.cath; if (!S || !N) return null; let g; if (x === 'hull') { const q = N.shaft[1]; g = { x: q.x, y: q.y, i: -1 }; } else { let k = 0, best = 1e9; S.hung.forEach((i, j) => { const d = Math.abs(N.spikes[i].x - x); if (d < best) { best = d; k = j; } }); const i = S.hung.splice(k, 1)[0], q = N.spikes[i]; if (!q) return null; g = { x: q.x, y: q.y - 6, i }; } glint(g); return g; };
+  G.shatState = () => G.shat && { hung: G.shat.hung.length, due: G.shat.due.length, down: G.shat.down, falling: [...G.ents.values()].filter(E => E.k === 'spike').length };
   G.queenSet = o => { const E = queenOf(); if (E) Object.assign(E, o); sendBoss(); }; G.queenHit = (dmg, kind) => queenHit(queenOf(), net.myId, dmg, kind); G.wakeQueen = angry => wakeQueen(queenOf(), null, !!angry);
   // the host makes a pocket in solid ground with a wall of regolith to its right; a miner goes there to dig
   G.makeSpot = (far = 0) => { // (far: at least that many px from the Rig's bridge)
@@ -580,6 +586,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
   // ---------- loose things (host simulates; everyone else draws them from snapshots) ----------
   const KIND = { boulder: { r: 7, spr: SP.boulder }, ore: { r: 4, spr: SP.ore, slot: 0 }, shard: { r: 4, spr: SP.shard, slot: 2 }, ice: { r: 4, spr: SP.ice, slot: 1 }, eater: { r: CRITTER.eater.r, frames: CR.eater }, mite: { r: CRITTER.mite.r, frames: CR.mite }, crawler: { r: CRITTER.crawler.r, frames: CR.crawler, bare: CR.crawlerBare }, walker: { r: CRITTER.walker.r, frames: CR.walker }, queen: { r: CRITTER.queen.r, frames: CR.queen }, spore: { r: CLOUD.r }, charge: { r: 4, spr: SP.charge[0] }, foam: { r: 3, spr: SP.foam }, brood: { r: 22, frames: CR.brood }, bulb: { r: 9, frames: CR.bulb } };
+  KIND.spike = { r: 4, spr: SP.spike }; // glass falling from the Glass's last hall (stepSpike)
   const STILL = { brood: 1, bulb: 1 }; // rooted: nothing moves them, and only broodHit hurts them
   function spawnEnt(k, x, y, vx = 0, vy = 0) { const E = { id: G.entId++, k, x, y, vx, vy, r: KIND[k].r, age: 0 }; if (CRITTER[k]) initCritter(E, G.rig); G.ents.set(E.id, E); return E; }
   function stepEnt(E, dt) {
@@ -885,6 +892,68 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     } else if (E.st === 2 && (E.t -= dt) <= 0) killBrood(E, null, 'dry');
     return E;
   }
+  // ---------- the Glass's last hall (host): no guardian. Once the drill is on the plug under the hall (R.plug, rig.js) the hall comes
+  // apart: glass glints on the roof, then falls, on the hull down the Rig's own shaft or on whoever is out in the hall. Foam or a
+  // brace over a miner catches it. When the drill is through, the floor goes, the drop counts down by itself, and the rest of the
+  // roof comes down while it does ----------
+  function startShatter() {
+    const N = G.w.cath; if (!net.host || !N || G.shat) return;
+    G.shat = { next: 2.5, due: [], hung: N.spikes.map((q, i) => i), down: 0, downT: 0 };
+    net.broadcast({ t: 'fx', k: 'hall', x: r1(N.x), y: r1(N.y - 120) }); noise(N.x, N.y - 40, 600);
+    poop('plug', null, true); diary('The Rig reached the bottom of the Glass, and the hall started coming apart');
+    const w = G.w; if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && barkNear(N.x, N.y, 700, 'shatter', null, true), 2200);
+  }
+  // pick where the next glass comes from: down the shaft onto the hull, or a spike over somebody out in the hall, or any spike left
+  function glassAt() {
+    const N = G.w.cath, S = G.shat; if (!N) return null;
+    if (Math.random() < RIG.SHAT.shaft || !S.hung.length) { const q = N.shaft[Math.floor(Math.random() * N.shaft.length)]; return { x: q.x + (Math.random() - 0.5) * 8, y: q.y, i: -1 }; }
+    const out = critCtx.bodies.filter(([id, bx, by]) => id != null && bx > N.x0 && bx < N.x1 && by > N.y - 300 && by <= N.y + 8 && !deadNow(id));
+    let k = Math.floor(Math.random() * S.hung.length);
+    if (out.length && Math.random() < 0.7) { const [, bx] = out[Math.floor(Math.random() * out.length)]; let best = 1e9; S.hung.forEach((i, j) => { const d = Math.abs(N.spikes[i].x - bx); if (d < best) { best = d; k = j; } }); }
+    const i = S.hung.splice(k, 1)[0], q = N.spikes[i]; return { x: q.x, y: q.y - 6, i };
+  }
+  function glint(g) { G.shat.due.push({ ...g, at: G.t + RIG.SHAT.glint }); net.broadcast({ t: 'fx', k: 'glint', x: r1(g.x), y: r1(g.y) }); }
+  // a glint's time is up: the spike's grains leave the roof and it falls
+  function letFall(g) {
+    const N = G.w.cath, w = G.w;
+    if (g.i >= 0) { const q = N.spikes[g.i], cx = Math.floor(q.x / CELL); for (let j = 0; j < q.len; j++) for (let d = -1; d <= 1; d++) { const i = (q.top + j) * CW + cx + d; if (w.mat[i] === M.CRYST) setCell(w, i, M.AIR); } }
+    const E = spawnEnt('spike', g.x, g.y); E.vy = 30; E.hit = {};
+  }
+  // every frame (host): the glints, and what is falling
+  function hostShatter(dt) {
+    const S = G.shat, R = G.rig; if (!S || G.over) return;
+    for (const g of S.due.slice()) if (G.t >= g.at) { S.due.splice(S.due.indexOf(g), 1); letFall(g); }
+    if (G.simOff || R.drop < 0) return;
+    if (S.down) { if ((S.downT -= dt) <= 0 && R.drop > 0) { S.downT = RIG.SHAT.down * (0.6 + Math.random() * 0.8); const g = glassAt(); if (g) glint(g); } return; } // (the floor has gone: the roof follows)
+    if (R.plug <= 0 || R.done) return;
+    if ((S.next -= dt) <= 0) { S.next = RIG.SHAT.every(1 - R.plug / RIG.TUNE.plug, net.players.size, G.run.mood); const g = glassAt(); if (g) glint(g); }
+  }
+  // a falling spike (host): straight down in steps of 3 px; it breaks on the first miner or grain it meets
+  function stepSpike(E, dt) {
+    E.vy = Math.min(700, E.vy + 900 * dt); const n = Math.max(1, Math.ceil(E.vy * dt / 3)), w = G.w, R = G.rig;
+    for (let k = 0; k < n; k++) {
+      E.y += E.vy * dt / n; const tip = E.y + 10;
+      for (const [id, bx, by] of critCtx.bodies) if (id != null && !E.hit[id] && Math.abs(bx - E.x) < 8 && tip > by - 24 && E.y - 10 < by && !deadNow(id)) { E.hit[id] = 1; net.sendTo(id, { t: 'hurt', a: RIG.SHAT.hurt, why: 'spike' }); return spikeBreak(E, 'miner', id); }
+      if (tip >= HPX - 8) return spikeBreak(E, 'rock');
+      if (!solidPx(w, E.x, tip)) continue;
+      const m = matPx(w, E.x, tip);
+      if (m === M.METAL) { R.hull = Math.max(0, R.hull - RIG.SHAT.hull); if (Math.random() < RIG.SHAT.breach) { const b = RIG.breach(R, E.x < (R.cx + RIG.RW / 2) * CELL ? -1 : 1, 30 + Math.random() * (RIG.RH * CELL - 80)); if (b) poop('breach', null); } sendRig(); return spikeBreak(E, 'hull'); }
+      return spikeBreak(E, m === M.FOAM || m === M.BRACE ? 'caught' : 'rock');
+    }
+  }
+  function spikeBreak(E, on, id) {
+    G.ents.delete(E.id); net.broadcast({ t: 'fx', k: 'spike', x: r1(E.x), y: r1(E.y + 10), on }); noise(E.x, E.y, 260);
+    if (on === 'rock' && Math.random() < RIG.SHAT.shard) spawnEnt('shard', E.x, E.y, (Math.random() - 0.5) * 100, -90);
+    if (on === 'caught' && !G.said.caught) { G.said.caught = true; poop('glassCaught', null, true); }
+    if (on === 'hull' && !G.said.glassHull) { G.said.glassHull = true; poop('glassHull', null, true); }
+    G.stats.glass = (G.stats.glass || 0) + 1;
+  }
+  // through the plug (host): the floor goes and the drop counts down by itself
+  function drilledOut() {
+    const R = G.rig, N = G.w.cath; R.drop = RIG.DROP_T; G.lever = null; if (G.shat) { G.shat.down = 1; G.shat.downT = 1.2; }
+    net.broadcast({ t: 'fx', k: 'hallDown', x: r1(N ? N.x : R.cx * CELL), y: r1(N ? N.y - 100 : R.cy * CELL) }); poop('out', null, true);
+    diary(`The Rig drilled out of the Glass with the hull at ${Math.round(R.hull * 100)}%`);
+  }
   // ---------- the Queen (everyone): how she is drawn, her bar, and feeding her ----------
   function drawQueen(E, f) {
     const K = KIND.queen, st = (f >> 1) & 7, stuck = !!(f & 16), rage = (f >> 5) & 3, t = G.t; let fr = K.frames[0], jx = 0, jy = 0;
@@ -929,6 +998,15 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
   const bossEl = div('kr-boss'); bossEl.hidden = true; bossEl.innerHTML = '<b>THE QUEEN</b><i><u></u></i><small></small>';
   function gotBoss(m) { G.boss = m.id ? m : null; paintBoss(); }
+  // the Glass's last hall has a bar of its own while the drill is on the plug: how far through, and what is stopping it (everyone works it out from the Rig's numbers)
+  function paintHall() {
+    const R = G.rig, N = G.w && G.w.cath, on = !!N && !R.done && R.plug > 0 && R.cy >= R.stopCy && !G.boss && !G.over && G.running;
+    if (!on) { if (bossEl.classList.contains('glass')) { bossEl.hidden = true; bossEl.classList.remove('glass'); } return; }
+    const pct = Math.floor((1 - R.plug / RIG.TUNE.plug) * 100), txt = R.jam ? 'The drill is jammed. Kick the motor!' : R.fuel <= 0 ? 'The reactor is out. Stoke it!' : R.scram ? 'Overheated. Flush the coolant!' : !R.thr ? 'The drill is off. Run it to drill out of here' : `Drilling out: ${pct}% through the plug`;
+    bossEl.hidden = false; bossEl.className = 'kr-boss glass'; bossEl.querySelector('b').textContent = R.plug >= RIG.TUNE.plug ? 'THE PLUG' : 'THE HALL IS COMING DOWN';
+    bossEl.querySelector('u').style.width = pct + '%'; const sm = bossEl.querySelector('small'); if (sm.textContent !== txt) sm.textContent = txt;
+    const p = view.toScreen((R.cx + RIG.RW / 2) * CELL, R.cy * CELL - 26); bossEl.style.left = Math.max(170, Math.min(innerWidth - 170, p.x)) + 'px'; bossEl.style.top = Math.max(96, Math.min(innerHeight * 0.45, p.y)) + 'px'; // (over the Rig, kept on the screen)
+  }
   function paintBoss() {
     const b = G.boss; if (!b || b.st === 0 || G.over || !G.running) { bossEl.hidden = true; return; }
     bossEl.querySelector('b').textContent = b.k === 'brood' ? 'THE BROODMOTHER' : 'THE QUEEN';
@@ -976,6 +1054,11 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (m.q) ring(m.q[0], m.q[1] - 20, 80, [0.9, 1, 0.5], 30); // and she feels it
     },
     bprune(m, g) { play('bell', g, 0.7); play('bell', g * 0.6, 1.05); for (let k = 0; k < 70; k++) part(m.x + (Math.random() - 0.5) * 96, m.y - 36 + (Math.random() - 0.5) * 34, (Math.random() - 0.5) * 40, -20 - Math.random() * 60, k % 2 ? [1, 0.85, 0.5] : [0.72, 1, 0.6], { t: 2.2, g: -6, gl: true }); },
+    // the Glass's last hall: it starts to sing; glass glints before it falls; it breaks where it lands; the floor goes
+    hall(m, g) { play('bell', g, 0.5); play('bell', g * 0.6, 0.75); play('field', g * 0.5, 1.6); G.shake = Math.max(G.shake, 0.7 * g); if (g > 0.3) input.rumble(0.5, 0.9, 500); },
+    glint(m, g) { playAt('bell', m.x, m.y, 0.45, 2.2 + Math.random() * 0.6); playAt('glass', m.x, m.y, 0.4, 1.8); for (let k = 0; k < 14; k++) part(m.x + (Math.random() - 0.5) * 10, m.y - 6 + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 30, 10 + Math.random() * 30, k % 2 ? [0.7, 1, 1] : [1, 1, 1], { t: 1.3, g: 20, gl: true, s: k % 4 ? 1 : 2 }); G.glints.push({ x: m.x, y: m.y, t: G.t + RIG.SHAT.glint }); },
+    spike(m, g) { const n = m.on === 'caught' ? 10 : 22; for (let k = 0; k < n; k++) part(m.x, m.y - 2, (Math.random() - 0.5) * 300, -Math.random() * 220, k % 3 ? [0.6, 0.92, 1] : [1, 1, 1], { s: Math.random() < 0.35 ? 2 : 1, gl: k % 2 === 0, stick: k % 3 === 0, t: 1 + Math.random() * 3 }); playAt('glass', m.x, m.y, 1, 0.6 + Math.random() * 0.3); playAt('glass', m.x, m.y, 0.8, 1.2); if (m.on === 'hull') { playAt('metalH', m.x, m.y, 0.9, 0.8); sparks(m.x, m.y, 14); } G.shake = Math.max(G.shake, (m.on === 'hull' ? 0.5 : 0.3) * g); },
+    hallDown(m, g) { play('boom', g, 0.4); play('bell', g, 0.3); play('glass', g, 0.5); G.shake = Math.max(G.shake, 1.8 * g); if (g > 0.2) input.rumble(1, 1, 900); for (let k = 0; k < 60; k++) part(m.x + (Math.random() - 0.5) * 400, m.y - 60 - Math.random() * 80, (Math.random() - 0.5) * 60, 40 + Math.random() * 120, k % 3 ? [0.6, 0.92, 1] : [1, 1, 1], { t: 2 + Math.random() * 2, g: 260, gl: k % 2 === 0, s: k % 5 ? 1 : 2 }); },
     bdie(m, g) {
       play('boom', g, 0.5); play('slime', g, 0.45); play('slime', g, 0.7); G.shake = Math.max(G.shake, 1.8 * g); if (g > 0.3) input.rumble(1, 1, 600);
       const goo = [[0.62, 0.8, 0.2], [0.87, 0.91, 0.78], [0.25, 0.68, 0.58], [0.3, 0.14, 0.26], [0.72, 0.78, 0.63]];
@@ -1159,7 +1242,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (const e of ev) switch (e[0]) {
       case 'grind': RIG.deposit(R, RIG.grindRow(G.w, R, e[1])); break;
       case 'down': R.cy++; break;
-      case 'done': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'done' }); poop(R.last ? 'done' : 'floor', null, true); break;
+      case 'plug': tell = true; startShatter(); break;
+      case 'plugAt': tell = true; if (e[1] <= 0.5 && e[1] > 0.25 && !G.said.plugHalf) { G.said.plugHalf = true; poop('plugHalf', null, true); } else if (e[1] <= 0.25 && e[1] > 0 && !G.said.plugNear) { G.said.plugNear = true; poop('plugNear', null, true); } break;
+      case 'out': G.outNow = true; break;
+      case 'done': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'done' }); if (G.outNow) { G.outNow = false; drilledOut(); } else poop(R.last ? 'done' : 'floor', null, true); break;
       case 'count': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'count', n: e[1] }); break;
       case 'drop': tell = true; startCamp(); break;
       case 'dead': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'dead' }); poop('dead', null, true); diary('The Rig was lost'); if (!G.over) { G.over = true; net.broadcast({ t: 'end', lost: 1, rows: rowsNow() }); } break;
@@ -1228,7 +1314,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function hostKick(from, m) {
     if (G.over) return; const st = G.stats[from]; st && st.kicks++;
     const kx = m.x + m.f * 12, ky = m.y, R = G.rig;
-    for (const E of G.ents.values()) { if (CRITTER[E.k] || E.k === 'spore' || STILL[E.k]) continue; const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder', kf = modOf(from).kick; E.vx = m.f * (heavy ? 250 : 320) * kf + (m.ax || 0) * 60; E.vy = (heavy ? -150 : -200) * (0.5 + kf * 0.5); E.kicked = from; E.stuck = 0; if (heavy) { E.kickBy = from; E.kickT = G.t; } } // (kickBy, kickT: a crewmate who hooks it in the next three seconds has a swing)
+    for (const E of G.ents.values()) { if (CRITTER[E.k] || E.k === 'spore' || E.k === 'spike' || STILL[E.k]) continue; const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder', kf = modOf(from).kick; E.vx = m.f * (heavy ? 250 : 320) * kf + (m.ax || 0) * 60; E.vy = (heavy ? -150 : -200) * (0.5 + kf * 0.5); E.kicked = from; E.stuck = 0; if (heavy) { E.kickBy = from; E.kickT = G.t; } } // (kickBy, kickT: a crewmate who hooks it in the next three seconds has a swing)
     hitCritters(from, kx - m.f * 8, ky, kx + m.f * 10, ky, 12, 1, m.f * 260, -190, 1.6, 'kick'); noise(kx, ky, 110 * modOf(from).quiet); // a boot sends a mite flying and knocks an eater off the hull
     for (const P of G.players.values()) { if (P.id === from) continue; const s = P.id === net.myId ? { x: G.me.x, y: G.me.y } : P.last; if (!s) continue; if (Math.abs(s.x - kx) < 16 && Math.abs(s.y - 13 - ky) < 20) net.sendTo(P.id, { t: 'shoved', vx: m.f * 260, vy: -190 }); }
     // a jammed drill motor wants a boot
@@ -1437,7 +1523,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
     G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos) };
     if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
-    const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last);
+    const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.outNow = false;
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots();
     G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
@@ -1687,8 +1773,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       // boots on rock: a miner at a run can be heard a little way off (a slow walk, or standing still, can't)
       if ((G.stepT = (G.stepT || 0) + dt) > 0.25) { for (const P of G.players.values()) { const q = posOf(P.id); if (!q) continue; const o = P.heard; P.heard = [q.x, q.y]; if (o && !(P.id === net.myId ? G.dead : q.d)) { const v = Math.hypot(q.x - o[0], q.y - o[1]) / G.stepT; if (v > 75 && v < 900) noise(q.x, q.y - 13, 56); } } G.stepT = 0; }
       if ((G.tidyT += dt) > 1) { G.tidyT = 0; if (BUILD.tidy(w, G.things) || G.thingsDirty) { G.thingsDirty = false; sendThings(); } }
-      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
-      hostQueen(dt);
+      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (E.k === 'spike') stepSpike(E, dt); else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
+      hostQueen(dt); hostShatter(dt);
       if (!G.simOff && !G.over && !G.calm) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
       if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
       G.w.now = G.t; if (!G.simOff && !G.over && (!TEST || G.healOn) && (G.healT = (G.healT || 0) + dt) >= 1) { G.healT = 0; healTick(); }
@@ -1810,6 +1896,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       }
     }
     if (G.ghost && G.bmode >= 0 && !G.dead) { const k = 0.75 + 0.25 * Math.sin(G.t * 12), good = G.ghost.ok && BUILD.canPay(G.pack, BUILD.costOf(BUILD.BUILDS[G.ghost.k], G.my.cost)); drawThing(G.ghost, good ? [0.45 * k, 1 * k, 0.55 * k] : [1 * k, 0.35 * k, 0.3 * k]); }
+    paintHall(); for (let k = G.glints.length - 1; k >= 0; k--) { const q = G.glints[k]; if (G.t > q.t) { G.glints.splice(k, 1); continue; } const u = 1 - (q.t - G.t) / RIG.SHAT.glint; view.light(q.x, q.y, 2 + u * 3, [0.7, 1, 1], 0.4 + 0.5 * u * (0.6 + 0.4 * Math.sin(G.t * 40))); if (Math.random() < 0.4) part(q.x + (Math.random() - 0.5) * 8, q.y, 0, 20 + Math.random() * 30, [0.8, 1, 1], { t: 0.5, g: 60, gl: true }); } // (glass about to fall: it shines, and grit trickles off it)
     for (const E of G.ents.values()) {
       const K = KIND[E.k];
       if (E.k === 'charge') { const fz = net.host ? Math.ceil(E.fuse * 10) : E.f | 0, lit = ((G.t * (fz < 9 ? 14 : 5)) % 1) < 0.5; view.sprite(E.x - 4, E.y - 6, SP.charge[lit ? 1 : 0]); if (lit && (E.bipT || 0) < G.t) { E.bipT = G.t + 0.15; playAt('pop', E.x, E.y, 0.25, fz < 9 ? 2.4 : 1.9); } continue; }

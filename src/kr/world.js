@@ -101,7 +101,7 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], site: null, nest: null, garden: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -360,6 +360,7 @@ function generate(w) {
   }
   if (!sealed && !w.last) nest(w, s);
   if (B === 'fungal' && !w.last) garden(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
+  if (B === 'crystal' && !w.last) cathedral(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   // boulders sit on cave floors
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
     const i = y * CW + x;
@@ -397,6 +398,41 @@ function nest(w, s) {
   // boulders to kick at her, three a side
   for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) w.boulders.push({ x: (mid + sd * (RIG_W / 2 + 12 + k * 13 + hash(k, sd + 2, s + 84) * 5)) * CELL, y: fl * CELL - 7 });
   w.nest = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, side, qx: (qc + 0.5) * CELL, qy: fl * CELL - 14 };
+}
+
+// The Glass's last hall: where the crystal layer ends, when there is another under it. No guardian: a tall hall of crystal across the
+// Rig's path, its roof hung with glass, and under the Rig a plug of crystal the drill has to go through (R.plug, rig.js). The drill
+// sets the hall singing, and it comes apart while the drill works: the host drops the glass on whatever is under it. Sets w.cath
+// (px: the middle, the floor's top, both ends; spikes: where glass hangs, its tip and the roof it hangs from; shaft: where glass
+// falls down the Rig's own shaft onto the hull). `set` as for the garden. hash and vnoise only.
+export function cathedral(w, s, mid, fl, set) {
+  const { mat } = w, half = RIG_W / 2 + 58, rx0 = w.rigStart.cx, rx1 = w.rigStart.cx + RIG_W - 1;
+  const x0 = Math.max(30, Math.floor(mid - half)), x1 = Math.min(CW - 31, Math.ceil(mid + half));
+  // (low enough at the sides that the glass hangs where a miner on the floor can see it: a vault over the Rig, a long low roof either side)
+  const roofAt = x => { const out = Math.max(0, Math.abs(x + 0.5 - mid) - RIG_W / 2 - 4), end = Math.min(x - x0, x1 - x), vault = 48 - Math.min(24, out * 1.6); return fl - Math.round(Math.min(vault, 13 + end * 1.4) + vnoise(x * 0.09, 6.1, s + 95) * 5); };
+  for (let x = x0 - 12; x <= x1 + 12; x++) {
+    const inX = x >= x0 && x <= x1, top = inX ? roofAt(x) : fl;
+    for (let y = fl - 76; y <= fl + 10; y++) {
+      const i = y * CW + x, m = mat[i], shaft = x >= rx0 - 1 && x <= rx1 + 1 && y < fl - 8; // (never fill the Rig's own way down)
+      if (inX && y >= top && y < fl) set(i, M.AIR);
+      else if (!shaft && (inX ? y >= top - 7 : y >= fl - 30) && (!SOLID[m] || FALLS[m])) set(i, M.ROCK); // the shell
+      else if (!shaft && inX && y >= top - 2 && y < top && SOLID[m]) set(i, M.CRYST); // lined with crystal
+    }
+  }
+  // crystal coming up through the floor, never under the Rig or in the doorways
+  for (let x = x0 + 2; x < x1 - 1; x++) if (x < rx0 - 8 || x > rx1 + 8) { const n = Math.floor(vnoise(x * 0.3, 8.3, s + 96) * 7) - 3; for (let j = 0; j < n; j++) set((fl - 1 - j) * CW + x, M.CRYST); }
+  // glass hanging from the roof: a spike every few columns, longest over the middle of each side
+  const spikes = [];
+  for (let x = x0 + 5; x <= x1 - 5; x++) {
+    if (x >= rx0 - 3 && x <= rx1 + 3) continue;
+    if (hash(x, 9, s + 97) > 0.2 || spikes.some(q => Math.abs(q.cx - x) < 5)) continue;
+    const top = roofAt(x), len = 4 + Math.floor(hash(x, 10, s + 97) * 6); if (fl - top > 34) continue; // (none up in the vault, out of a miner's sight)
+    for (let j = 0; j < len; j++) { const wd = j < len - 3 ? 1 : 0; for (let q = -wd; q <= wd; q++) set((top + j) * CW + x + q, M.CRYST); }
+    spikes.push({ cx: x, x: (x + 0.5) * CELL, y: (top + len) * CELL, top, len });
+  }
+  // down the shaft: the roof over the Rig is the shaft it came down, and the glass round its mouth comes down onto the hull
+  const shaft = [0.15, 0.4, 0.62, 0.86].map(f => ({ x: (rx0 + Math.round(f * (RIG_W - 1)) + 0.5) * CELL, y: (fl - 62) * CELL }));
+  w.cath = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, spikes: spikes.map(({ cx, ...q }) => q), shaft };
 }
 
 // The Broodmother's garden: where the Bloom ends, when there is another layer under it. A cavern across the Rig's path like the

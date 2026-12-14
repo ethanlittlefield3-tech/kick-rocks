@@ -190,7 +190,7 @@ function suitPal(col) {
   const c = [(col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255];
   return { k: hx('#16110e'), G: hx('#b9bfc6'), g: hx('#6d727a'), v: hx('#173247'), V: hx('#8fdcff'), y: hx('#fff2b0'), o: shade(c, 0.78), O: c, d: shade(c, 0.45), s: hx('#e9e1c9'), b: hx('#3a2e27') };
 }
-export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8], box: [[272, 0, 12, 9], [288, 0, 12, 9]] };
+export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8], box: [[272, 0, 12, 9], [288, 0, 12, 9]], spike: [496, 454, 8, 22] };
 export const pickFrame = i => [144 + (i % 8) * 20, 32 + Math.floor(i / 8) * 20, 20, 20];
 // the Rig's machines and fittings
 export const RG = {
@@ -344,7 +344,7 @@ export function makeSprites(colors) {
   }
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = Math.hypot(x - 3.5, y - 3.5); if (q > 4.2) continue; const cage = q > 3.1 || x === 0 || y === 0; put(SP.blamp[0] + x, SP.blamp[1] + y, cage ? hx('#3a2e27') : q < 1.6 ? [1, 1, 0.9] : [1, 0.85, 0.5], cage ? ENC(0.3) : ENC(0, 1)); }
   drawRig(put);
-  drawCritters(put); drawQueen(put); drawBrood(put);
+  drawCritters(put); drawQueen(put); drawBrood(put); drawSpike(put);
   return d;
 }
 
@@ -434,6 +434,18 @@ function drawRig(put) {
 // the Broodmother: a mushroom the size of a house, rooted where she stands. A cap freckled with her own light, gills under it,
 // a pale stalk with a face in it (three eyes, a mouth she spits spores from), a skirt of root, and her young growing on her.
 // Wilted, the cap hangs and the lights are out. Her bulbs are knots of the same root round a core of light.
+// a spike of glass broken off the Glass's roof, point down: pale and lit from inside, a darker edge, brightest down its spine
+export function drawSpike(put) {
+  const [ox, oy, W, H] = SP.spike;
+  for (let y = 0; y < H; y++) {
+    const half = Math.max(0, (W / 2) * (1 - y / (H - 1)) ** 0.8 + (y < 3 ? 0.4 : 0));
+    for (let x = 0; x < W; x++) {
+      const d = Math.abs(x + 0.5 - W / 2); if (d > half + 0.01) continue;
+      const edge = d > half - 0.9, spine = d < 0.8, h = 0.25 + 0.45 * (1 - d / Math.max(1, half));
+      put(ox + x, oy + y, edge ? [0.3, 0.62, 0.78] : spine ? [0.92, 1, 1] : [0.55, 0.88, 1], ENC(Math.min(0.7, h), edge ? 0 : spine ? 1 : 0.55));
+    }
+  }
+}
 export function drawBrood(put) {
   const P = (x, y, c, h = 0.5, e = 0) => put(x, y, typeof c === 'string' ? hx(c) : c, ENC(h, e));
   CR.brood.forEach(([ox, oy, W, H], f) => {

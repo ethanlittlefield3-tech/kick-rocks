@@ -97,6 +97,13 @@ export const LINES = {
   broodDry: ['She dried out by herself while you lot stood and watched. A win is a win. Lever is free.'],
   pruned: ['{n} cut the rot out and she has let go of me. She is... humming. I did not know they could do that. Lever is free.', 'One bad root, burnt clean, and she opens her roots like a hand. {n}, you just did surgery on a monster. Lever is free.'],
   heldBrood: ['Lever is locked, {n}. Her roots are round my hull. Burn them first.', 'We are not dropping anywhere with a tree holding on to me, {n}.'],
+  spike: ['{n} stood under the glass. The glass won.', '{n} is a kebab. I did say the roof was coming down.'],
+  plug: ['We are on the bottom of the Glass and the bottom is a plug of solid crystal. The drill is making the whole hall sing. It is coming apart. Run the drill, get us through, and stay out from under the glass.', 'Hear that? That is a cathedral deciding to fall on us. Drill. Out. Now. Foam or brace anything you want to keep.'],
+  plugHalf: ['Halfway through the plug. The roof is not waiting for the other half.', 'Half done. Hull is taking glass. Patch, stoke, keep turning.'],
+  plugNear: ['Nearly through! When the plug goes the floor goes with it, and so does the roof. Be near a door.', 'Last quarter. Everybody start drifting towards the airlock. Casually. Fast.'],
+  out: ['We are through and the floor is gone! Drop in fifteen and the roof is coming with it. GET IN.', 'Through! The whole fucking hall is coming down. Inside, now, or you are staying here.'],
+  glassHull: ['Glass on my hull. That is a dent. That is a lot of dents. Somebody put something over me.', 'That came down the shaft straight onto me. Foam over the shaft mouth would be nice. Hint.'],
+  glassCaught: ['Ha. The glass hit your brace and broke on it. Build more of those.', 'Caught one! Foam over the head, glass on the foam. Lovely.'],
   heldPrune: ['Lever is locked, {n}. She will let go when the rot is out of her. The black root.'],
   held: ['Lever is locked, {n}. She has hold of the hull. Kill her first.', 'We are not dropping anywhere with that thing chewing on me, {n}.'],
   heldFeed: ['Not while she is sat on us, {n}. Feed her, or fight her.', 'She is sitting on the hull, {n}. She wants ore. Hint.'],
@@ -106,4 +113,4 @@ const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'h
 export const clean = (text, full) => full ? text : MILD.reduce((s, [a, b]) => s.replace(a, b), text);
 export function line(k, n = '') { const l = LINES[k] || LINES.ore; return l[Math.floor(Math.random() * l.length)].replace(/\{n\}/g, n); }
 // what the death notice says for each way to go
-export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM', queen: 'EATEN BY THE QUEEN' };
+export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM', queen: 'EATEN BY THE QUEEN', spike: 'SKEWERED' };
