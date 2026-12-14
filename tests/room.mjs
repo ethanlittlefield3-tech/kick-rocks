@@ -159,7 +159,7 @@ try {
   const padHow = padJump ? '' : await kr(pad, async () => { const t0 = KR.t; await new Promise(r => setTimeout(r, 300)); const B = KR.me; return `A held ${KIT.input.down('jump')}, device ${KIT.input.device}, on the ground ${B.ground ? 'yes' : 'no'}, tall ${B.h}, at ${Math.round(B.x)},${Math.round(B.y)}, menu wait ${Math.max(0, KR.menuT - KR.t).toFixed(1)}, open: ${['castOpen', 'bookOpen', 'momOpen', 'skOpen', 'lockerOpen', 'logAt', 'intro', 'pinned', 'dead'].filter(k => KR[k]).join(' ') || 'nothing'}, the clock moved ${(KR.t - t0).toFixed(2)} s in 0.3, focus ${document.hasFocus()}`; });
   await kr(pad, () => { window.__pad.buttons[0].pressed = false; });
   ok('The A button jumps', padJump, padHow);
-  ok('A phone shows the touch buttons: jump, dig, tool, build, use, kick, lamp, hub (and no skill button until there is a move to make)', await kr(phone, () => document.getElementById('nk-touch').classList.contains('on') && [...document.querySelectorAll('#nk-touch .tb')].filter(b => !b.hidden).map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,LAMP,HUB' && !!document.querySelector('#nk-touch .tb[data-act="skill"][hidden]')));
+  ok('A phone shows the touch buttons: jump, dig, tool, build, use, kick, roll, lamp, hub (and no skill button until there is a move to make)', await kr(phone, () => document.getElementById('nk-touch').classList.contains('on') && [...document.querySelectorAll('#nk-touch .tb')].filter(b => !b.hidden).map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,ROLL,LAMP,HUB' && !!document.querySelector('#nk-touch .tb[data-act="skill"][hidden]')));
   const cdp = await phone.context().newCDPSession(phone);
   const t0 = await own(phone);
   const tp = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
@@ -680,7 +680,7 @@ try {
     const parts = await Promise.all(all.map(charOf)), dutch = all[parts.indexOf('dutch')], buddy = all.find(p => p !== dutch && p !== pad && p !== phone && p !== host);
     await kr(host, () => KR.givePoints(3));
     for (const [p, ids] of [[dutch, ['d-c1', 'd-c2', 'd-c3']], [pad, ['o-p1']], [phone, ['j-s1', 'j-s2']]]) for (const id of ids) await kr(p, i => KR.buySkill(i), id);
-    ok('The skill a special move comes with puts it on the belt, and on a phone brings out a button named for it', await waitFor(dutch, n => KR.my.act === 'rally' && (document.querySelector('.kr-slot.act b') || {}).textContent === n, SK.ACTS.rally.name, 10000) && await waitFor(pad, () => KR.my.act === 'patch', null, 10000) && await waitFor(phone, n => KR.my.act === 'sonar' && [...document.querySelectorAll('#nk-touch .tb')].filter(b => !b.hidden).map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,LAMP,' + n + ',HUB', SK.ACTS.sonar.name.toUpperCase(), 10000) && await kr(buddy, () => !KR.my.act && !document.querySelector('.kr-slot.act')));
+    ok('The skill a special move comes with puts it on the belt, and on a phone brings out a button named for it', await waitFor(dutch, n => KR.my.act === 'rally' && (document.querySelector('.kr-slot.act b') || {}).textContent === n, SK.ACTS.rally.name, 10000) && await waitFor(pad, () => KR.my.act === 'patch', null, 10000) && await waitFor(phone, n => KR.my.act === 'sonar' && [...document.querySelectorAll('#nk-touch .tb')].filter(b => !b.hidden).map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,ROLL,LAMP,' + n + ',HUB', SK.ACTS.sonar.name.toUpperCase(), 10000) && await kr(buddy, () => !KR.my.act && !document.querySelector('.kr-slot.act')));
     // far from the Rig: the foreman, the medic and one more. Everyone else stays on the bridge.
     const out = await kr(host, () => KR.makeSpot(600));
     await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000))); await Promise.all(all.map(p => kr(p, () => KR.home())));
@@ -1038,6 +1038,55 @@ try {
     ok('The whole list done, every one of the seven gets a skill point, on every machine, and the diary says so', await everyone(p => waitFor(p, was => KR.run.tut === 255 && Object.values(KR.run.sk).map(v => v.p).join() === was && KR.run.diary.some(e => /first shift/.test(e.x)), sk0, 10000)), await kr(host, () => `${KR.run.tut} ${Object.values(KR.run.sk).map(v => v.p).join()}`));
     ok('A done list leaves the corner a few seconds later', await everyone(p => waitFor(p, () => document.querySelector('.kr-shift').hidden, null, 20000)));
     await kr(host, () => { KR.tutOn = false; });
+  }
+
+  // ---- fights: the dodge roll, and what a blow does beyond the suit (a cracked visor, a nicked air line), and who patches it ----
+  {
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), F2 = friends[1], f2i = await kr(F2, () => KIT.net.myId);
+    const hostHas = async p => { const i = await kr(p, () => KIT.net.myId), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    // a flat room, far from the Rig, that has reached every machine whole
+    const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 14; y < cy; y++) for (let k = cx - 32; k <= cx + 32; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2 }; });
+    const roomAt = p => waitFor(p, s => { for (let y = Math.floor(s.y / 4) - 13; y < Math.floor(s.y / 4); y++) for (const dx of [-28, -14, 0, 14, 28]) if (KR.w.mat[y * 800 + Math.floor(s.x / 4) + dx] !== 0) return false; return true; }, room, 15000);
+    const put = async (p, x) => { await roomAt(p); await kr(p, ([x, y]) => { KR.goto(x, y); KR.suit = 1; }, [x, room.y]); await hostHas(p); await waitFor(p, () => KR.me.ground, null, 5000); };
+    const shift = `(async () => { dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' })); await new Promise(r => setTimeout(r, 40)); dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftLeft' })); })()`;
+    await put(F2, room.x - 90);
+    await kr(host, id => { KR.rollSeen = 0; clearInterval(KR.rollW); KR.rollW = setInterval(() => { const P = KR.players.get(id); if (P && P.s && (P.s.l & 8)) KR.rollSeen = 1; }, 10); }, f2i);
+    const R = await kr(F2, async sh => { const zz = ms => new Promise(r => setTimeout(r, ms)), x0 = KR.me.x; let h = 99; eval(sh); for (let k = 0; k < 30; k++) { await zz(15); h = Math.min(h, KR.me.h); } await zz(300); return { moved: Math.round(Math.abs(KR.me.x - x0)), h, rolls: KR.rolls | 0, menu: Math.max(0, KR.menuT - KR.t).toFixed(1) }; }, shift);
+    ok('A roll (Shift) tucks the miner down to a crouch and carries them a good way along', R.moved > 60 && R.h === 16, JSON.stringify(R));
+    ok('The crew sees the roll', await waitFor(host, () => KR.rollSeen === 1, null, 5000)); await kr(host, () => clearInterval(KR.rollW));
+    // a blow mid-roll (a creature's, a spike's, a boulder, a blast) misses; a cloud of spores does not, and nor does the same blow a moment later
+    const D = await kr(F2, async sh => { const zz = ms => new Promise(r => setTimeout(r, ms)); await zz(900); KR.suit = 1; eval(sh); await zz(70); const rolling = KR.me.rollT > 0;
+      KIT.net.emit('hostmsg', { t: 'hurt', a: 0.3, why: 'glass' }); const s1 = KR.suit; KIT.net.emit('hostmsg', { t: 'hurt', a: 0.1, why: 'spores' }); const s2 = KR.suit;
+      await zz(700); KR.suit = 1; KIT.net.emit('hostmsg', { t: 'hurt', a: 0.3, why: 'glass' }); const s3 = KR.suit; KR.suit = 1; return { rolling, s1, s2, s3, dodges: KR.dodges | 0 }; }, shift);
+    ok('A blow mid-roll misses (a cloud of spores does not), and the same blow a moment later lands', D.rolling && D.s1 === 1 && D.s2 < 1 && D.s3 < 0.8 && D.dodges >= 1, JSON.stringify(D));
+    // a blow that lands may crack the visor or nick the air line
+    const W = await kr(F2, () => { KR.woundOn = true; let n = 0; while (n++ < 16 && !KR.wound.crack && !KR.wound.leak) { KR.suit = 1; KIT.net.emit('hostmsg', { t: 'hurt', a: 0.25, why: 'queen' }); } KR.woundOn = false; KR.suit = 1; return { n, w: KR.wound }; });
+    ok('A hard blow can crack the visor or nick the air line', !!(W.w.crack || W.w.leak), JSON.stringify(W));
+    await kr(F2, () => { KR.addWound('crack'); KR.addWound('leak'); });
+    ok('The crew can see a crewmate\'s cracked visor and leaking line', await everyone(p => waitFor(p, id => { if (id === KIT.net.myId) return true; const P = KR.players.get(id); return !!(P && P.s && (P.s.l & 48) === 48); }, f2i, 10000)));
+    const T = await kr(F2, async () => { KR.tank = 1; const t0 = KR.t; await new Promise(r => setTimeout(r, 1200)); const el = document.querySelector('.kr-crack'); return { rate: +((1 - KR.tank) / (KR.t - t0) * 80).toFixed(2), line: !!KR.line, glass: !el.hidden, bars: [...document.querySelectorAll('.nk-bar span')].map(e => e.textContent).join('/') }; });
+    ok('A cracked visor crazes the glass and says so on the suit bar; a nicked line empties the tank faster off the hose', T.glass && /visor cracked/i.test(T.bars) && /leaking/i.test(T.bars) && (T.line || T.rate > 1.4), JSON.stringify(T) + ' (rate: tanks a minute and twenty, 1 without a leak)');
+    // Doc patches both out in the caves, holding use beside the crewmate
+    const parts = await Promise.all(all.map(p => kr(p, () => KR.iAm))); let doc = all[parts.indexOf('doc')];
+    if (!doc || doc === F2) { await kr(pad, () => KR.pickCrew('doc')); doc = pad; const pid = await kr(pad, () => KIT.net.myId); await everyone(p => waitFor(p, id => KR.cast[id] === 'doc', pid, 10000)); await waitFor(pad, () => KR.iAm === 'doc', null, 10000); }
+    await put(F2, room.x - 90); await put(doc, room.x - 76);
+    const sees = await waitFor(doc, id => { const P = KR.players.get(id); return !!(P && P.s && (P.s.l & 48) === 48 && Math.abs(P.s.x - KR.me.x) < 26); }, f2i, 10000);
+    await doc.bringToFront(); if (doc === pad) await kr(pad, () => { window.__pad.buttons[1].pressed = true; }); else await doc.keyboard.down('KeyE');
+    const mended = await waitFor(F2, () => !KR.wound.crack && !KR.wound.leak && [...document.querySelectorAll('.nk-feed div')].some(d => /patched your visor/.test(d.textContent)), null, 12000);
+    const docHow = mended ? '' : await kr(doc, id => { const P = KR.players.get(id); return `doc ${KR.iAm} at ${Math.round(KR.me.x)},${Math.round(KR.me.y)}, crewmate ${P && P.s ? `${Math.round(P.s.x)},${Math.round(P.s.y)} flags ${P.s.l}` : '?'}, near ${KR.near ? KR.near.id : 'nothing'}, prompt ${document.querySelector('.nk-prompt').textContent}, hold ${KR.holdT.toFixed(2)}, menu ${Math.max(0, KR.menuT - KR.t).toFixed(1)}`; }, f2i);
+    if (doc === pad) await kr(pad, () => { window.__pad.buttons[1].pressed = false; }); else await doc.keyboard.up('KeyE');
+    ok('Doc patches a crewmate\'s visor and air line by holding use beside them, and the crewmate hears who did it', sees && mended, docHow || (sees ? '' : 'Doc never saw the wounds'));
+    // aboard the Rig, a few seconds patches them too
+    await kr(F2, () => { KR.addWound('crack'); KR.home(); });
+    ok('A few seconds aboard the Rig patch a cracked visor', await waitFor(F2, () => !KR.wound.crack && document.querySelector('.kr-crack').hidden, null, 12000), await kr(F2, () => JSON.stringify(KR.wound)));
+    // on a controller: the left stick pressed in; on a phone: the ROLL button
+    await put(pad, room.x - 90); const r0 = await kr(pad, () => KR.rolls | 0);
+    await pad.bringToFront(); await kr(pad, () => { window.__pad.buttons[10].pressed = true; }); const padRoll = await waitFor(pad, n => (KR.rolls | 0) > n, r0, 5000); await kr(pad, () => { window.__pad.buttons[10].pressed = false; });
+    ok('On a controller, pressing the left stick in rolls', padRoll);
+    await put(phone, room.x - 40); const r1 = await kr(phone, () => KR.rolls | 0), rb = await kr(phone, () => { const r = document.querySelector('#nk-touch .tb[data-act="roll"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await phone.bringToFront(); await waitFor(phone, () => KR.t > KR.menuT, null, 8000); await tp('touchStart', rb[0], rb[1]); await pause(phone, 120); await tp('touchEnd');
+    ok('On a phone, the ROLL button rolls', await waitFor(phone, n => (KR.rolls | 0) > n, r1, 5000));
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; })));
   }
 
   // ---- relics: one strange power each, sealed in a vault on the layer; whoever takes one gives it to the character they play ----

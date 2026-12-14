@@ -7,6 +7,8 @@ import { CELL, CW, CH, BODY, M, waterPx, bodyPx, FULL } from './world.js';
 // STEP: how high a bump the boots walk up without a jump (three grains). A miner never needs a button to get past
 // what is plainly passable: the boots step up, the head ducks under, and a jump that all but makes a ledge makes it.
 export const BW = 10, BH = 24, DUCK = 16, STEP = 13, LEDGE = 7;
+// the dodge roll: this long, this fast, tucked down to a ducked miner's height the whole way
+export const ROLL_T = 0.34, ROLL_V = 235;
 export function createBody(x, y) { return { x, y, h: BH, vx: 0, vy: 0, ground: false, wall: 0, cling: 0, climb: false, swim: false, under: false, coyote: 0, buf: 0, face: 1, peakY: y, lift: 0, air: 1, buried: 0 }; }
 
 // how many grains of the body's box are inside something solid (0: free)
@@ -28,8 +30,9 @@ export function ladderAt(w, px, py) { const L = w.ladders; if (L) for (let k = 0
 export function stepBody(w, B, inp, dt) {
   const out = {};
   if (!B.h) B.h = BH;
-  // ducked: stand up as soon as there is room to
-  if (B.h < BH && !blocked(w, B.x, B.y, BH)) B.h = BH;
+  if (B.rollT > 0) B.rollT = Math.max(0, B.rollT - dt);
+  // ducked: stand up as soon as there is room to (not in the middle of a roll)
+  if (B.h < BH && !(B.rollT > 0) && !blocked(w, B.x, B.y, BH)) B.h = BH;
   let H = B.h;
   // rubble came down on the miner: duck under it if that is enough, wriggle up and out if it's shallow, else pinned until it is dug away
   if (blocked(w, B.x, B.y, H)) {
@@ -44,6 +47,9 @@ export function stepBody(w, B, inp, dt) {
   B.buried = 0;
   const swim = waterPx(w, B.x, B.y - H * 0.45) >= FULL * 0.4, under = waterPx(w, B.x, B.y - H + 2) >= FULL * 0.6;
   B.swim = swim; B.under = under;
+  // a roll: on the ground, the way the stick points (or the way the miner faces), tucked
+  if (inp.roll && (B.ground || B.coyote > 0) && !B.climb && !swim && !(B.rollT > 0)) { B.rollT = ROLL_T; B.rollD = Math.abs(inp.mx) > 0.2 ? Math.sign(inp.mx) : B.face; B.face = B.rollD; B.h = H = DUCK; out.roll = 1; }
+  if (B.rollT > 0 && (swim || B.climb)) B.rollT = 0;
   const g = swim ? 260 : 900, maxFall = swim ? 110 : 520, speed = (swim ? 72 : H < BH ? 78 : 118) * (inp.spd || 1), jm = inp.jmp || 1;
   // ladders: up or down grabs one, a jump lets go
   const lad = ladderAt(w, B.x, B.y - H / 2) || ladderAt(w, B.x, B.y - 2);
@@ -56,9 +62,9 @@ export function stepBody(w, B, inp, dt) {
   // the same from above: standing on the rim of a hatch and holding down, shuffle over the ladder until the boots fit through
   if (!lad && inp.my < -0.4 && Math.abs(inp.mx) < 0.3) { const L = ladderAt(w, B.x, B.y + 3); if (L) { const d = (L.x0 + L.x1) / 2 - B.x, s = Math.sign(d) * Math.min(Math.abs(d), 70 * dt); if (s && !blocked(w, B.x + s, B.y, H)) B.x += s; } }
   // run
-  const target = inp.mx * (B.climb ? 55 : speed), acc = B.ground || B.climb ? 1500 : 950;
+  const rolling = B.rollT > 0, target = rolling ? B.rollD * ROLL_V * Math.min(1.3, inp.spd || 1) : inp.mx * (B.climb ? 55 : speed), acc = rolling ? 4000 : B.ground || B.climb ? 1500 : 950;
   if (Math.abs(target - B.vx) <= acc * dt) B.vx = target; else B.vx += Math.sign(target - B.vx) * acc * dt;
-  if (inp.mx > 0.2) B.face = 1; else if (inp.mx < -0.2) B.face = -1;
+  if (rolling) B.face = B.rollD; else if (inp.mx > 0.2) B.face = 1; else if (inp.mx < -0.2) B.face = -1;
   // jump: a little forgiveness at ledges (coyote) and for early presses (buffer)
   B.coyote = B.ground ? 0.1 : Math.max(0, B.coyote - dt); B.buf = inp.jump ? 0.12 : Math.max(0, B.buf - dt);
   B.wall = blocked(w, B.x + 1.5, B.y, H) ? 1 : blocked(w, B.x - 1.5, B.y, H) ? -1 : 0;

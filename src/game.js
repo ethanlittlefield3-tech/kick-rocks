@@ -14,7 +14,7 @@ import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, st
 import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon, relicIcon } from './kr/art.js';
 import { RELICS, RELIC_IDS, relicOf, cleanRelics, SPARE_SUIT } from './kr/relics.js';
-import { createBody, stepBody, isBlocked } from './kr/miner.js';
+import { createBody, stepBody, isBlocked, ROLL_T } from './kr/miner.js';
 import * as RIG from './kr/rig.js';
 import { line as poopLine, clean, DEATHS } from './kr/poop.js';
 import { createHub } from './kr/hub.js';
@@ -38,6 +38,7 @@ export const ACTIONS = {
   build: { keys: ['KeyB'], pad: 'LB', touch: 'BUILD' },
   use: { keys: ['KeyE'], pad: 'B', touch: 'USE' },
   kick: { keys: ['KeyQ', 'KeyK'], mouse: 2, pad: 'X', touch: 'KICK' },
+  roll: { keys: ['ShiftLeft', 'ShiftRight'], pad: 'L3', touch: 'ROLL' }, // the dodge roll: a blow (a creature, a spike, a boulder, a blast) misses a miner mid-roll
   lamp: { keys: ['KeyF', 'KeyL'], pad: 'Y', touch: 'LAMP' },
   skill: { keys: ['KeyG'], pad: 'LT', touch: 'SKILL' }, // the one special move a character's skills may give them
   aye: { keys: ['Digit1'], pad: 'LEFT' },   // a call put to the crew: the first choice, or the second (on a phone, tap the choice itself)
@@ -46,13 +47,18 @@ export const ACTIONS = {
   pause: { keys: ['Escape'], pad: 'MENU' },
 };
 export const hints = input => input.device === 'touch' ? '' : input.device === 'pad'
-  ? `<kbd class="gp gs">LS</kbd> move, up on a wall or ladder to climb · <kbd class="gp gs">RS</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`
-  : `<kbd>A</kbd><kbd>D</kbd> move · <kbd>W</kbd><kbd>S</kbd> climb · <kbd>Mouse</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`;
+  ? `<kbd class="gp gs">LS</kbd> move, up on a wall or ladder to climb · <kbd class="gp gs">RS</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('roll')} roll · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`
+  : `<kbd>A</kbd><kbd>D</kbd> move · <kbd>W</kbd><kbd>S</kbd> climb · <kbd>Mouse</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('roll')} roll · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`;
 
 const HEART_KICKS = 5, REACH = 30, BURN_DT = 0.08, SYNC_N = 1200; // (1,200 grains is about 12 KB: the kit splits longer messages, but these stay whole)
 const PACK = 8;        // chunks a miner can carry
 const HOSE = 420;      // px of air line
 const TANK = 80;       // seconds of air in a suit, off the line
+// fights: a blow is a creature's, a spike's, a boulder's or a blast. A miner mid-roll is missed by one, and one that lands
+// may crack the visor (the lamp throws less, the glass is crazed) or nick the air line (the tank empties LEAK times as fast off the line):
+// a chance of WOUND_P for each whole suit the blow takes, at most 0.6. Patched aboard the Rig in PATCH_T seconds, or by Doc holding use for MEND_T
+const BLOWS = new Set(['eaten', 'mites', 'glass', 'queen', 'spike', 'boulder', 'blast']);
+const WOUND_P = 2.2, LEAK = 1.8, PATCH_T = 3, MEND_T = 1.5, ROLL_CD = 0.75;
 const r1 = v => Math.round(v * 10) / 10;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const sq = n => n * RIG.SQ * CELL;
@@ -69,7 +75,7 @@ const F1 = sq(10), F2 = sq(19), F3 = sq(28), F4 = sq(37);
 export function createGame({ renderer, net, input, quality, hud, settings }) {
   const colors = CONFIG.colors;
   const view = createView(renderer, colors);
-  const G = { mods: new Map(), my: NONE, tm: teamOf([], null), running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, glints: [], belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0, run: { seed: 0, layer: 0, layers: LAYERS, buff: '', depth: 0, mood: 0, logs: [], mod: {}, diary: [], flags: {}, tut: 0, rl: {} }, call: null, callC: null, momAsk: {}, spots: [], quietT: 0, moodSent: 0, tally: {}, carry: null, campS: null, pending: null, cast: {}, barks: [], barkAt: {}, barkT: -9 };
+  const G = { mods: new Map(), my: NONE, tm: teamOf([], null), running: false, view, players: new Map(), ents: new Map(), parts: [], packs: new Map(), team: { hits: 0, found: false }, stats: {}, t: 0, tickT: 0, sendT: 0, snapT: 0, rigT: 0, entId: 1, aim: 0, lamp: true, suit: 1, tank: 1, dead: 0, swing: 0, kickT: 0, walkT: 0, over: false, gore: localStorage.getItem('kr-gore') !== 'mild', flash: [], menuT: 0, shake: 0, shakeOn: true, beat: 0, pulse: 0, pack: [0, 0, 0], line: null, taut: 0, holdT: 0, poopT: -9, near: null, held: 0, glints: [], belt: DEFAULT_BELT.slice(), ammo: fullAmmo(), heat: 0, hot: false, batt: 1, hook: null, rope: null, toolT: 0, beam: 0, things: new Map(), thingId: 1, bmode: -1, ghost: null, tidyT: 0, run: { seed: 0, layer: 0, layers: LAYERS, buff: '', depth: 0, mood: 0, logs: [], mod: {}, diary: [], flags: {}, tut: 0, rl: {} }, call: null, callC: null, momAsk: {}, spots: [], quietT: 0, moodSent: 0, tally: {}, carry: null, campS: null, pending: null, cast: {}, barks: [], barkAt: {}, barkT: -9, wound: { crack: 0, leak: 0 }, dodgeT: 0, rollCd: 0 };
   window.KR = G; // the console and the tests
   const hub = createHub({ say: t => clean(t, G.gore) }); G.hub = hub;
   G.checksum = () => checksum(G.w);
@@ -555,7 +561,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'stomp': ring(m.x, m.y + 12, m.r, [0.85, 0.8, 0.7], 30); playAt('punch', m.x, m.y, 0.9, 0.5); if (Math.hypot(G.me.x - m.x, G.me.y - m.y) < 320) G.shake = Math.max(G.shake, 0.9); if (m.by === net.myId) input.rumble(1, 0.8, 220); break;
       case 'overclock': play('field', 0.6, 1.8); feed(`${who} overclocked the drill: ${m.s} seconds`); break;
       case 'sonar': G.sonar = { x: m.x, y: m.y, r: m.r, until: G.t + m.s, deep: !!m.deep, by: m.by }; ring(m.x, m.y, m.r * 0.6, [0.3, 1, 0.9], 60); dingAt(m.x, m.y, 0.5, 1.9); break;
-      case 'patch': ring(m.x, m.y, A.r, [0.5, 1, 0.6], 30); playAt('field', m.x, m.y, 0.5, 1.4); if (mine && !G.dead) { G.suit = Math.min(1, G.suit + m.amt); if (m.air) G.tank = 1; if (m.by !== net.myId) feed(`${who} patched your suit`); } break;
+      case 'patch': ring(m.x, m.y, A.r, [0.5, 1, 0.6], 30); playAt('field', m.x, m.y, 0.5, 1.4); if (mine && !G.dead) { G.suit = Math.min(1, G.suit + m.amt); if (m.air) G.tank = 1; if (G.wound.crack || G.wound.leak) mended(m.by !== net.myId ? nameOf(m.by) : ''); else if (m.by !== net.myId) feed(`${who} patched your suit`); } break;
       case 'bigone': playAt('soft', m.x, m.y, 0.6, 0.9); break;
       case 'hush': ring(m.x, m.y, m.r * 0.7, [0.7, 0.5, 1], 50); playAt('field', m.x, m.y, 0.4, 0.6); break;
     }
@@ -1236,6 +1242,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.t === 'skill') return hostSkill(from, m);
     if (m.t === 'tut') { if (TUT_OWN.has(m.k)) tutDo(m.k, from); return; }
     if (m.t === 'brief') return hostBrief(from, m);
+    if (m.t === 'mend') { const a = posOf(from), b = posOf(m.id); if (holderOf('doc') === from && m.id !== from && G.players.has(m.id) && a && b && Math.hypot(a.x - b.x, a.y - b.y) < 60) { net.sendTo(m.id, { t: 'mended', by: from }); bark(from, 'fix'); } return; } // (only the medic, and only beside them)
     if (m.t === 'wind') { if (modOf(from).spare && !G.over) { diary(`${nameOf(from)} should have died, and did not`); bark(from, 'back'); } return; }
     if (m.t === 'act') return hostAct(from, m);
     if (m.t === 'spared') { const d = holderOf('doc'); if (d && d !== from && modOf(d).save && (G.sparedN = (G.sparedN || 0) + 1) <= 8) { net.broadcast({ t: 'feed', html: `<b>${esc(nameOf(d))}</b> kept <b>${esc(nameOf(from))}</b> on their feet. Not today` }); diary(`${nameOf(d)} would not let ${nameOf(from)} die`); bark(d, 'fix'); } return; }
@@ -1264,8 +1271,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'fx': fx(m); return;
       case 'feed': feed(m.poop ? `<span class="poop">POOP:</span> ${esc(say(m.text))}` : m.html); if (m.poop) sfx('poop' + (Math.random() < 0.5 ? 0 : 1), 0.35); return;
       case 'team': G.team = m.team; if (m.stats) G.stats = m.stats; return;
-      case 'hurt': hurt(m.a, m.why); if (isFinite(m.kx) && G.me && !G.dead) { G.me.vx = m.kx; G.me.vy = Math.min(G.me.vy, -170); G.me.ground = false; } return;
+      case 'hurt': if (hurt(m.a, m.why) && isFinite(m.kx) && G.me && !G.dead) { G.me.vx = m.kx; G.me.vy = Math.min(G.me.vy, -170); G.me.ground = false; } return;
       case 'boss': gotBoss(m); return;
+      case 'mended': if (G.me && !G.dead) { mended(nameOf(m.by)); G.suit = Math.min(1, G.suit + 0.1); } return;
       case 'shoved': if (G.me && !G.dead) { G.me.vx += m.vx; G.me.vy = Math.min(G.me.vy, m.vy); G.me.ground = false; } return;
       case 'gore': gore(m); return;
       case 'beat': if (m.big) { G.shake = 1.2; } return;
@@ -1553,11 +1561,41 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
   // ---------- my suit: hurt, die, come back on the bridge ----------
   function hurt(a, why) {
-    if (G.dead || G.over) return; G.suit -= a * (why === 'left' ? 1 : (mealOf(G.run.buff).armor || 1) * G.my.armor * (why === 'blast' ? G.my.blast : 1)); G.shake = Math.max(G.shake, 0.6); input.rumble(0.8, 0.5, 200); play('punch', 0.6, 0.9);
+    if (G.dead || G.over) return false;
+    if (BLOWS.has(why) && G.t < G.dodgeT) { dodged(); return false; } // mid-roll: it misses
+    G.suit -= a * (why === 'left' ? 1 : (mealOf(G.run.buff).armor || 1) * G.my.armor * (why === 'blast' ? G.my.blast : 1)); G.shake = Math.max(G.shake, 0.6); input.rumble(0.8, 0.5, 200); play('punch', 0.6, 0.9);
     if (G.suit <= 0 && !G.spared && why !== 'left' && why !== 'drill' && docNear()) { G.spared = true; G.suit = 0.2; sfx('ding', 0.5); net.send({ t: 'spared' }); } // (the medic's "Not today": once a layer)
     if (G.suit <= 0 && G.my.spare && !G.windUsed && why !== 'left' && why !== 'drill') { G.windUsed = true; G.suit = SPARE_SUIT; sfx('ding', 0.6); G.shake = 1; feed('<b>Second Wind</b>: that should have killed you'); net.send({ t: 'wind' }); } /* (the relic: once a layer) */
-    if (G.suit <= 0) die(why); else if (a >= 0.08 && G.t - (G.hurtBarkT ?? -99) > 6) { G.hurtBarkT = G.t; net.send({ t: 'bark', k: 'hurt' }); }
+    if (G.suit <= 0) { die(why); return true; }
+    if (a >= 0.08 && G.t - (G.hurtBarkT ?? -99) > 6) { G.hurtBarkT = G.t; net.send({ t: 'bark', k: 'hurt' }); }
+    maybeWound(a, why); return true;
   }
+  function dodged() { G.dodges = (G.dodges || 0) + 1; const el = div('kr-pop', popEl); el.textContent = 'DODGED'; G.pops.push({ el, x: G.me.x, y: G.me.y - 30, t: 1.2 }); play('field', 0.3, 2.2); }
+  // a blow that lands may crack the visor or nick the air line (in tests, only when a test asks: KR.woundOn)
+  function maybeWound(a, why) {
+    if (!BLOWS.has(why) || a < 0.1 || G.dead || (TEST && !G.woundOn)) return;
+    if (Math.random() < Math.min(0.6, a * WOUND_P)) wound(G.wound.crack >= 2 || (!G.wound.leak && Math.random() < 0.45) ? 'leak' : 'crack');
+  }
+  function wound(k) {
+    const W = G.wound;
+    if (k === 'leak') { if (W.leak) return; W.leak = 1; feed(`<b>Air line nicked.</b> Off the hose your air goes ${LEAK}x as fast. Patch it aboard the Rig, or get Doc to.`); play('field', 0.4, 2.6); }
+    else { if (W.crack >= 2) return; W.crack++; feed(`<b>Visor ${W.crack > 1 ? 'cracked again' : 'cracked'}.</b> Your lamp reaches less. Patch it aboard the Rig, or get Doc to.`); play('metal', 0.5, 2); }
+    G.shake = Math.max(G.shake, 0.5); paintWounds();
+  }
+  function mended(by) { if (!G.wound.crack && !G.wound.leak) return; G.wound = { crack: 0, leak: 0 }; G.patchT = 0; paintWounds(); sfx('ding', 0.4); feed(by ? `<b>${esc(by)}</b> patched your visor and air line` : 'Visor and air line patched aboard the Rig'); }
+  const crackEl = div('kr-crack'); crackEl.hidden = true;
+  crackEl.innerHTML = (() => { // two crazed spots in the glass, the same every time
+    let q = 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    const star = (x, y, n, len) => { let d = ''; for (let k = 0; k < n; k++) { let a = k / n * 6.283 + r() * 0.6, px = x, py = y; d += `M${x} ${y}`; const L = len * (0.5 + r() * 0.8); for (let j = 0; j < 5; j++) { a += (r() - 0.5) * 0.8; px += Math.cos(a) * L / 5; py += Math.sin(a) * L / 5; d += `L${px.toFixed(1)} ${py.toFixed(1)}`; } } for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, b = a + 0.5 + r() * 0.3, R = 3 + r() * 2; d += `M${(x + Math.cos(a) * R).toFixed(1)} ${(y + Math.sin(a) * R).toFixed(1)}L${(x + Math.cos(b) * R).toFixed(1)} ${(y + Math.sin(b) * R).toFixed(1)}`; } return d; };
+    const g = (cls, x, y) => { const d = star(x, y, 9, 34); return `<g class="${cls}"><circle cx="${x}" cy="${y}" r="9" fill="rgba(220,240,255,.07)"/><path d="${d}" stroke="rgba(0,0,0,.55)" stroke-width=".9" fill="none"/><path d="${d}" stroke="rgba(225,240,255,.75)" stroke-width=".35" fill="none"/></g>`; };
+    return `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice">${g('c1', 38, 26)}${g('c2', 118, 62)}</svg>`;
+  })();
+  function paintWounds() {
+    const W = G.wound; crackEl.hidden = !W.crack; crackEl.classList.toggle('two', W.crack > 1);
+    hud.bar('suit', { label: 'Suit', color: '#9dff5a' }).el.querySelector('span').textContent = W.crack ? 'Suit: visor cracked' : 'Suit';
+    hud.bar('air', { label: 'Air', color: '#8fdcff' }).el.querySelector('span').textContent = W.leak ? 'Air: leaking' : 'Air';
+  }
+  G.addWound = k => wound(k); G.mended = () => mended(''); // (test hooks)
   // is whoever plays the medic within reach, alive, and do they know "Not today"?
   const docNear = () => { const id = holderOf('doc'), P = id && id !== net.myId && G.players.get(id); return !!(P && modOf(id).save && P.s && !P.s.d && Math.hypot(P.s.x - G.me.x, P.s.y - G.me.y) < 220); };
   function die(why) {
@@ -1570,7 +1608,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     let s = bridgeSpot(Math.floor(Math.random() * 7)); const F = G.fell; G.fell = null;
     // the medic's "Unfinished business": once a layer, back where it happened (not into water, rubble or the drill)
     if (G.my.rise && !G.rose && F && !['drown', 'sand', 'left', 'drill'].includes(F.why) && !isBlocked(G.w, F.x, F.y) && F.y < HPX) { G.rose = true; s = F; feed('Unfinished business: back where you fell'); }
-    G.me = createBody(s.x, s.y); G.suit = 1; G.tank = 1; G.dead = 0; G.line = null; G.hook = null; deadEl.hidden = true; play('field', 0.6); net.send({ t: 'bark', k: 'back' }); }
+    G.me = createBody(s.x, s.y); G.suit = 1; G.tank = 1; G.dead = 0; G.line = null; G.hook = null; G.wound = { crack: 0, leak: 0 }; paintWounds(); deadEl.hidden = true; play('field', 0.6); net.send({ t: 'bark', k: 'back' }); }
 
   // ---------- my air line: a hose from the Rig's door, wrapped around the rock on the way ----------
   const sendLine = () => { const L = G.line; net.send({ t: 'line', d: L ? L.d : -1, p: L ? L.p.map(Math.round) : [] }); };
@@ -1622,7 +1660,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); if (w.vault) { const r = relicOf(G.run.seed, layer); if (!Object.values(G.run.rl).includes(r)) spawnEnt('relic', w.vault.x, w.vault.y - 5).rl = r; } for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); spawnQueen(); spawnBrood(); } }
     view.syncCells(w); syncRoster(); if (net.host) castAll(); G.barkAt = {}; G.barkT = -9; for (const b of G.barks) b.el.remove(); G.barks.length = 0;
     const seat = Math.max(0, [...net.players.keys()].indexOf(net.myId)), s = bridgeSpot(seat);
-    G.me = createBody(s.x, s.y); G.suit = 1; G.tank = 1; G.dead = 0; G.lamp = true; G.aim = 0; G.pack = [0, 0, 0]; G.line = null; G.poopT = -9; G.held = 0; G.ammo = fullAmmo(); G.cap = fullAmmo(); refreshMods(); G.heat = 0; G.hot = false; G.batt = 1; G.hook = null; G.rope = null; G.toolT = 0; G.flash.length = 0; G.blind = 0; G.things = new Map(); G.thingId = 1; G.bmode = -1; G.ghost = null; G.thingsDirty = false;
+    G.me = createBody(s.x, s.y); G.suit = 1; G.tank = 1; G.dead = 0; G.wound = { crack: 0, leak: 0 }; paintWounds(); G.dodgeT = 0; G.rollCd = 0; G.lamp = true; G.aim = 0; G.pack = [0, 0, 0]; G.line = null; G.poopT = -9; G.held = 0; G.ammo = fullAmmo(); G.cap = fullAmmo(); refreshMods(); G.heat = 0; G.hot = false; G.batt = 1; G.hook = null; G.rope = null; G.toolT = 0; G.flash.length = 0; G.blind = 0; G.things = new Map(); G.thingId = 1; G.bmode = -1; G.ghost = null; G.thingsDirty = false;
     view.cam.x = G.me.x - view.vw / 2; view.cam.y = G.me.y - view.vh / 2;
     G.running = true; document.body.classList.add('nk-ingame'); input.wantLock = false; input.showTouch(true); hub.show(true); hub.toggle(false); deadEl.hidden = true; G.lockerOpen = true; openLocker(false); beltEl.hidden = false; paintBelt(); paintBuild();
     if (net.host) { const hello = !layer ? 'start' : G.wentBack ? 'back' : 'arrive'; G.wentBack = false; setTimeout(() => G.running && G.w === w && poop(hello, null, true), 1200); if (layer) setTimeout(() => G.running && G.w === w && !G.over && net.broadcast({ t: 'feed', poop: 1, text: biome(w.biome).say }), 9000); if (!layer) setTimeout(() => G.running && G.w === w && !G.over && poop('locker', null, true), 16000);
@@ -1739,7 +1777,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
 
   // ---------- each frame ----------
-  const myState = () => { const B = G.me; return [net.myId, r1(B.x), r1(B.y), B.face, Math.round(G.aim * 100), G.anim | 0, (G.lamp ? 1 : 0) | (G.line ? 2 : 0) | (B.h < 24 ? 4 : 0), G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0, G.dead ? 1 : 0, Math.round(G.suit * 100), Math.round(G.tank * 100), TIDX[heldId()], G.hook ? Math.round(G.hook.x) : 0, G.hook ? Math.round(G.hook.y) : 0]; };
+  // lamp 1, air line 2, ducked 4, rolling 8, visor cracked 16, line nicked 32
+  const myFlags = () => (G.lamp ? 1 : 0) | (G.line ? 2 : 0) | (G.me.h < 24 ? 4 : 0) | (G.me.rollT > 0 ? 8 : 0) | (G.wound.crack ? 16 : 0) | (G.wound.leak ? 32 : 0);
+  const myState = () => { const B = G.me; return [net.myId, r1(B.x), r1(B.y), B.face, Math.round(G.aim * 100), G.anim | 0, myFlags(), G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0, G.dead ? 1 : 0, Math.round(G.suit * 100), Math.round(G.tank * 100), TIDX[heldId()], G.hook ? Math.round(G.hook.x) : 0, G.hook ? Math.round(G.hook.y) : 0]; };
   const padAxes = () => { try { const gp = (navigator.getGamepads ? navigator.getGamepads() : [])[input.padIndex]; return gp ? gp.axes : null; } catch (e) { return null; } };
   function aimNow() {
     const B = G.me, cx = B.x, cy = B.y - 16;
@@ -1758,6 +1798,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function nearThing() {
     const B = G.me, R = G.rig; let best = null, bd = 1e9;
     for (const b of R.breaches) { const p = RIG.breachPx(R, b); if (Math.abs(B.x - p.x) < 30 && Math.abs(B.y - 14 - p.y) < 30) return { id: 'breach' + b[0], x: p.x, y: p.y, hold: true }; }
+    if (G.iAm === 'doc' && !RIG.insideRig(R, B.x, B.y - 13)) for (const P of G.players.values()) { const s = P.s; if (P.id !== net.myId && s && !s.d && (s.l & 48) && Math.abs(s.x - B.x) < 26 && Math.abs(s.y - B.y) < 20) return { id: 'mend', pid: P.id, l: s.l, x: s.x, y: s.y - 14, hold: true }; } // (the medic: a crewmate's cracked visor or nicked line)
     const q = G.boss; if (q && q.calm && q.st === 6 && !RIG.insideRig(R, B.x, B.y - 13)) { const E = G.ents.get(q.id); if (E && Math.abs(B.x - E.x) < 80 && Math.abs(B.y - 13 - E.y) < 44) return { id: 'queen', x: E.x, y: E.y - 20 }; } // a Queen who wants feeding
     for (const id in RIG.STATIONS) { const s = RIG.stationPx(R, id), dx = Math.abs(B.x - s.x); if (dx < s.w / 2 + 8 && Math.abs(B.y - s.y) < 14 && dx < bd) { bd = dx; best = { id, x: s.x, y: s.y }; } }
     return best;
@@ -1773,6 +1814,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'throttle': if (R.done && !R.last && R.held) return ['use', R.held === 2 ? 'The drop lever is locked: the Queen is sat on the hull' : R.held === 3 ? 'The drop lever is locked: the Broodmother has her roots round the hull' : R.held === 4 ? 'The drop lever is locked: the Broodmother wants the rot cut out of her' : 'The drop lever is locked: the Queen has hold of the hull'];
         if (R.done && !R.last) return ['use', R.drop > 0 ? `Call off the drop (${Math.ceil(R.drop)} s)` : 'Pull the drop lever: down to the next layer'];
         return ['use', `Throttle is ${THR[R.thr]}: set it to ${THR[(R.thr + 1) % 3]}`];
+      case 'mend': return ['use', G.holdT > 0 ? `Patching ${'#'.repeat(Math.ceil(G.holdT / 0.25))}` : `Hold to patch ${nameOf(T.pid)}'s ${(T.l & 48) === 48 ? 'visor and air line' : T.l & 16 ? 'visor' : 'air line'}`];
       case 'screen': return ['use', hub.open ? 'Close the hub' : 'Open the hub'];
       case 'locker': return ['use', G.lockerOpen ? 'Close the locker' : 'Tool locker: change your belt and restock'];
       case 'chute': return ['use', n ? `Empty your pack down the chute (${n})` : 'Ore chute: your pack is empty'];
@@ -1822,7 +1864,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (hub.open && !G.run.layer && !G.hubTold && !(G.run.tut >> JOB.hub & 1)) { G.hubTold = true; net.send({ t: 'tut', k: 'hub' }); }
       if (((G.shiftT = (G.shiftT || 0) + dt) > 0.5)) { G.shiftT = 0; paintShift(); }
       let jump = input.pressed('jump') && G.t > G.menuT; if (G.hook && hookPre(dt, jump)) jump = false;
-      const ev = stepBody(w, B, { mx: sat ? 0 : input.move.x, my: sat ? 0 : input.move.y, jump, jumpHeld: !sat && input.down('jump'), busy: G.burnOn, flat: G.burnOn && G.burnFlat, spd: G.my.speed * ((G.rallyT || 0) > G.t ? 1.25 : 1), jmp: Math.sqrt(G.my.jump), air: G.my.jumps }, dt);
+      const ev = stepBody(w, B, { mx: sat ? 0 : input.move.x, my: sat ? 0 : input.move.y, jump, jumpHeld: !sat && input.down('jump'), busy: G.burnOn, flat: G.burnOn && G.burnFlat, spd: G.my.speed * ((G.rallyT || 0) > G.t ? 1.25 : 1), jmp: Math.sqrt(G.my.jump), air: G.my.jumps, roll: !sat && G.t > G.menuT && G.t >= G.rollCd && input.pressed('roll') }, dt);
+      if (ev.roll) { G.dodgeT = G.t + ROLL_T + 0.05; G.rollCd = G.t + ROLL_CD; G.rolls = (G.rolls || 0) + 1; play('step', 0.5, 0.6); for (let k = 0; k < 6; k++) part(B.x - B.face * (2 + Math.random() * 6), B.y - 1, -B.face * (20 + Math.random() * 40), -10 - Math.random() * 20, [0.55, 0.5, 0.45], { t: 0.4, g: 60 }); }
       if (ev.air2) { play('field', 0.35, 1.8); for (let k = 0; k < 8; k++) part(B.x + (Math.random() - 0.5) * 8, B.y, (Math.random() - 0.5) * 80, 20 + Math.random() * 40, [1, 0.85, 0.3], { t: 0.35, g: 0, gl: true }); }
       if (G.hook) hookPost();
       lineStep(dt);
@@ -1835,10 +1878,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (!rigAir) for (const T of G.things.values()) if (T.k === BUILD.B.pod && T.a > 0 && Math.abs(T.x - B.x) < BUILD.POD_R && Math.abs(T.y - B.y) < BUILD.POD_R) { pod = T; break; }
       if (pod && G.tank < 0.995) { if ((G.podT = (G.podT || 0) + dt) > 0.5) { G.podT = 0; net.send({ t: 'pod', id: pod.id }); } }
       const fed = rigAir || !!pod;
-      G.tank = fed ? Math.min(1, G.tank + dt * 0.3) : Math.max(0, G.tank - dt * (B.under ? 5.5 * G.my.under : G.blind > 0.5 ? 1 + 2 * G.my.murk : 1) / tankS());
+      G.tank = fed ? Math.min(1, G.tank + dt * 0.3) : Math.max(0, G.tank - dt * (B.under ? 5.5 * G.my.under : G.blind > 0.5 ? 1 + 2 * G.my.murk : 1) * (G.wound.leak ? LEAK : 1) / tankS());
       if (G.tank <= 0 && !G.dead) { G.suit -= dt * 0.2; if (G.suit <= 0) die(B.under ? 'drown' : 'air'); }
       if (!G.dead && !G.pinned && G.tank > 0) G.suit = Math.min(1, G.suit + dt * ((aboard ? 0.1 : 0.006) + G.my.regen));
       if (B.y > HPX || B.x < 0 || B.x > WPX) respawn();
+      // a cracked visor or a nicked line: a few seconds aboard the Rig patches both (Doc does it out in the caves)
+      if (G.wound.crack || G.wound.leak) { if (aboard) { if ((G.patchT = (G.patchT || 0) + dt) >= PATCH_T) mended(''); } else G.patchT = 0; if (G.wound.leak && (G.hissT = (G.hissT || 0) + dt) > 1.7) { G.hissT = 0; play('field', 0.1, 2.8); } }
       // walk sound and frames
       if (B.ground && Math.abs(B.vx) > 20) { G.walkT += Math.abs(B.vx) * dt; if (G.walkT > 26) { G.walkT = 0; play('step', 0.22, aboard ? 1.3 : 1); } }
       if (input.pressed('lamp') && !sat) { G.lamp = !G.lamp; sfx('click', 0.4); }
@@ -1853,7 +1898,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (input.pressed('kick') && G.kickT <= 0 && !G.over && !G.castOpen) { G.kickT = 0.32; net.send({ t: 'kick', x: r1(B.x), y: r1(B.y - 10), f: B.face, ax: Math.round(Math.cos(G.aim) * 10) / 10 }); play('punch', 0.55, 1.2); }
       // use: the station in reach; a hull breach takes a moment's holding; with nothing in reach, a taut air line unclips
       const T = G.near = G.over ? null : nearThing();
-      if (T && T.hold) { if (input.down('use')) { G.holdT += dt; if (G.holdT >= (heldId() === 'cutter' ? 0.5 : 1.2) * G.my.hold) { G.holdT = 0; net.send({ t: 'use', s: T.id }); } } else G.holdT = 0; }
+      if (T && T.hold) { if (input.down('use')) { G.holdT += dt; if (G.holdT >= (T.id === 'mend' ? MEND_T : heldId() === 'cutter' ? 0.5 : 1.2) * G.my.hold) { G.holdT = 0; net.send(T.id === 'mend' ? { t: 'mend', id: T.pid } : { t: 'use', s: T.id }); } } else G.holdT = 0; }
       else if (T && T.id === 'reactor' && input.down('use') && !input.pressed('use')) { G.holdT += dt; if (G.holdT > 0.22) { G.holdT = 0; if (R.ore > 0 && R.fuel < 0.98) net.send({ t: 'use', s: 'reactor' }); } }
       else { G.holdT = 0; if (input.pressed('use') && G.t > G.menuT) { if (!logEl.hidden) closeLog(); else if (!T && nearRelic()) net.send({ t: 'use', s: 'relic', id: nearRelic().id }); else if (!T && nearLog()) openLog(nearLog()); else if (!T) { if (G.line && G.taut > 2) unclip(); } else if (T.id === 'screen') { hub.toggle(); sfx('click', 0.4); } else if (T.id === 'locker') openLocker(!G.lockerOpen); else net.send({ t: 'use', s: T.id }); } }
       if (G.lockerOpen && (!T || T.id !== 'locker')) openLocker(false);
@@ -1963,12 +2008,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (let k = G.flash.length - 1; k >= 0; k--) { const F = G.flash[k]; F.t -= dt; if (F.t <= 0) { G.flash.splice(k, 1); continue; } view.light(F.x, F.y, 16, [1, 0.8, 0.5], F.t * 9); }
     const miners = [];
     for (const P of G.players.values()) {
-      const me = P.id === net.myId, s = me ? (G.dead ? null : { x: B.x, y: B.y, f: B.face, a: G.aim, n: G.anim, l: (G.lamp ? 1 : 0) | (G.line ? 2 : 0) | (B.h < 24 ? 4 : 0), s: G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0 }) : P.s && !P.s.d ? P.s : null;
+      const me = P.id === net.myId, s = me ? (G.dead ? null : { x: B.x, y: B.y, f: B.face, a: G.aim, n: G.anim, l: myFlags(), s: G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0 }) : P.s && !P.s.d ? P.s : null;
       if (!s) { if (P.tag) P.tag.hidden = true; continue; }
       miners.push([P, s]);
       const lampX = s.x + s.f * 7, lampY = s.y - 26;
       view.light(s.x, s.y - 14, 3.5, [0.75, 0.75, 0.85], me ? 0.6 : 0.4);
-      if (s.l & 1) view.light(lampX, lampY, 14 * modOf(P.id).lamp, [1, 0.9, 0.72], 1.6, [s.a, 0.55]);
+      if (s.l & 1) view.light(lampX, lampY, 14 * modOf(P.id).lamp * (me && G.wound.crack ? 1 - 0.22 * G.wound.crack : 1), [1, 0.9, 0.72], 1.6, [s.a, 0.55]);
     }
 
     // ---- sprites: the Rig's fittings, loose things, air lines, miners, particles ----
@@ -2026,6 +2071,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (const [P, s] of miners) {
       const me = P.id === net.myId, duck = s.l & 4 ? 8 : 0; // ducked under something: eight px shorter
       const fr = s.n | 0, flip = s.f < 0, x = s.x - 9, y = s.y - 30 + duck + (me ? B.lift : 0), u = fr * MINER.cw + 3, v = P.row * MINER.ch + 2;
+      if ((s.l & 32) && Math.random() < dt * 16) part(s.x - s.f * 6, y + 10, -s.f * (15 + Math.random() * 30), -8 - Math.random() * 14, [0.8, 0.9, 1], { t: 0.45, g: -25 }); // air out of a nicked line
+      if (s.l & 8) { // rolling: tucked up, helmet over boots, a smear behind
+        const ty = s.y - 17 + (me ? B.lift : 0); for (let k = 2; k >= 1; k--) view.sprite(x - s.f * k * 6, ty + 1, [u, v, 18, 15], flip, [0.28, 0.3, 0.36]);
+        view.sprite(x, ty, [u, v, 18, 15], flip); view.sprite(x + s.f * 2, ty + 13, [u, v + 26, 18, 4], !flip);
+        if (P.tag) { const p = view.toScreen(s.x, ty - 3); P.tag.hidden = false; P.tag.style.left = p.x + 'px'; P.tag.style.top = p.y + 'px'; }
+        continue;
+      }
       if (!duck) view.sprite(x, y, [u, v, 18, 30], flip);
       else { view.sprite(x, y, [u, v, 18, 15], flip); view.sprite(x, y + 15, [u, v + 17, 18, 3], flip); view.sprite(x, y + 18, [u, v + 26, 18, 4], flip); } // helmet and chest, the belt, the boots: knees out of sight
       const tool = me ? TIDX[heldId()] : (s.w | 0), chest = 13 - duck / 2;

@@ -250,3 +250,12 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-brief .kr-locker-f { display: flex; gap: 8px; justify-content: flex-end; } .kr-brief .kr-skip, .kr-brief .kr-back { font: 18px KPixel, monospace; color: #b9f5cf; background: #0b2016; border: 2px solid #2c5a41; padding: 2px 12px 4px; cursor: pointer; } .kr-brief .kr-skip { margin-right: auto; }
 .kr-brief button.nk-foc, .kr-brief button:hover { outline: 2px solid #ffe9a8; outline-offset: 1px; }
 @media (max-height: 480px) { .kr-shift { font-size: 11px; } .kr-shift p.h { font-size: 12px; } .kr-brief p { font-size: 12px; margin-bottom: 5px; } .kr-brief h3 { font-size: 19px; margin: 2px 0 4px; } }
+
+/* a cracked visor: crazed glass over the whole view, one spot or two */
+.kr-crack { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.kr-crack[hidden] { display: none; }
+.kr-crack svg { width: 100%; height: 100%; display: block; }
+.kr-crack .c2 { display: none; } .kr-crack.two .c2 { display: inline; }
+/* the dodge roll on a phone: the lamp becomes a flat bar under HUB and BUILD, and ROLL sits beside KICK */
+#nk-touch .tb[data-act="lamp"] { grid-column: span 2; width: auto; height: 30px; border-radius: 15px; }
+#nk-touch .tb[data-act="roll"] { order: 7; } #nk-touch .tb[data-act="dig"] { order: 8; } #nk-touch .tb[data-act="jump"] { order: 9; }

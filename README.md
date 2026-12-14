@@ -57,6 +57,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   | Ember Heart | Your burner cuts a third faster |
   | Deep Pouch | Carry six more chunks |
 
+- **Fights.** Your suit is your health. Every miner can **dodge roll** (Shift, L3, ROLL): tucked down for a third of a second, a good way along the floor, and a blow (a creature's bite, a spike, a boulder, a blast) misses a miner mid-roll. A cloud of spores, a fall or a lack of air does not. A hard blow that lands may also **crack the visor** (crazed glass over the view, and the helmet lamp reaches less; twice is worse) or **nick the air line** (off the hose, the tank empties 1.8 times as fast, and the suit hisses and puffs). The suit bar and the air bar say so, and the crew can see both. Three seconds aboard the Rig patches both, and so does Doc out in the caves, holding use beside the crewmate for a second and a half. Doc's field patch mends them too, and so does coming back after dying.
 - **Tool mastery.** A tool gets better the more a character uses it, for the rest of the descent: three ranks a tool, a named upgrade at each. Only a use that does something counts (rock worked on, something alive hit, a charge thrown, a chunk fired, a hook that caught), so hammering the air teaches nothing. Like skills, mastery belongs to the character, rides down with the Rig, is in the save, and is gone when the descent is. The rank shows in the corner of the tool on the belt, with a thin line for how far the next one is, and the locker lists what each tool has learned and what comes next.
 
   | Tool | I | II | III |
@@ -160,6 +161,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 | Build (ladder, brace, lamp, air pod, put away) | B | LB | BUILD |
 | Use (stations, the tool locker) | E (hold at the reactor and at a hull breach) | B | USE |
 | Kick | Right click, or Q | X | KICK |
+| Dodge roll | Shift | Left stick pressed in (L3) | ROLL |
 | Jump | Space | A | JUMP |
 | Lamp | F | Y | LAMP |
 | Special move (once its skill is learned) | G | LT | A button named for the move |
@@ -172,7 +174,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 300 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 310 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
