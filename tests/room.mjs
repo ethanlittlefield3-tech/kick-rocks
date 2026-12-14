@@ -1011,6 +1011,31 @@ try {
     await everyone(p => waitFor(p, () => KR.rig.drop === 0 && KR.rig.plug === 0, null, 10000));
   }
 
+  // ---- the team tutorial: POOP's briefing, and the first shift's list that the whole crew works through ----
+  {
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), shiftOf = p => kr(p, () => document.querySelector('.kr-shift').textContent);
+    const heads = await kr(f1, () => { KR.openBrief(true); const h = []; for (let i = 0; i < 6; i++) { h.push(document.querySelector('.kr-brief h3').textContent); if (i < 5) document.querySelector('.kr-brief .kr-next').click(); } return h; });
+    ok('POOP\'s briefing reads six pages, from what happened to the first shift, and the pause menu has it', heads.length === 6 && new Set(heads).size === 6 && /WHAT HAPPENED/.test(heads[0]) && /FIRST SHIFT/.test(heads[5]) && await kr(f1, () => KR.briefOpen && !!document.getElementById('kr-briefbtn')), heads.join(' / '));
+    ok('The crew can see who is still reading it', await waitFor(f2, () => /Reading the briefing: Miner1/.test(document.querySelector('.kr-shift').textContent), null, 10000), await shiftOf(f2));
+    await kr(f1, () => document.querySelector('.kr-brief .kr-next').click());
+    ok('Done reading, the briefing closes and nobody is shown as reading it', await kr(f1, () => !KR.briefOpen && document.querySelector('.kr-brief').hidden) && await waitFor(f2, () => !/Reading/.test(document.querySelector('.kr-shift').textContent), null, 10000) && await waitFor(host, () => !KR.reading.length, null, 10000));
+    await kr(pad, () => { const b = window.__pad.buttons[0]; b.pressed = true; b.value = 1; }); await waitFor(pad, () => KIT.input.device === 'pad', null, 5000); await kr(pad, () => { const b = window.__pad.buttons[0]; b.pressed = false; b.value = 0; }); // (the controller is what the pad's miner last touched)
+    const devs = await Promise.all([phone, pad].map(p => kr(p, () => { KR.openBrief(true); for (let i = 0; i < 3; i++) document.querySelector('.kr-brief .kr-next').click(); const h = document.querySelector('.kr-brief h3').textContent, t = document.querySelector('.kr-brief').textContent; document.querySelector('.kr-brief .kr-skip').click(); return [h, t.includes('left half'), !KR.briefOpen]; })));
+    ok('The controls page is for what each miner holds: the phone\'s on a phone, the controller\'s on a controller', /PHONE/.test(devs[0][0]) && devs[0][1] && /CONTROLLER/.test(devs[1][0]) && !devs[1][1] && devs.every(d => d[2]), JSON.stringify(devs));
+    ok('The first shift\'s list is in the corner of every machine, eight jobs, none done', await everyone(p => waitFor(p, () => { const e = document.querySelector('.kr-shift'); return !e.hidden && KR.run.tut === 0 && e.querySelectorAll('p:not(.h):not(.r)').length === 8 && /0\/8/.test(e.textContent); }, null, 10000)));
+    // a job done by one miner is ticked for the crew: the hub, from a miner's own machine, and the reactor, on the host
+    await kr(host, () => { KR.tutOn = true; KR.rigSet({ ore: 6, fuel: 0.5 }); }); await kr(f2, () => { KR.hubTold = false; });
+    await f2.bringToFront(); await f2.keyboard.press('Tab'); await pause(f2, 600); await f2.keyboard.press('Tab');
+    ok('Opening the hub ticks its job, for the whole crew', await everyone(p => waitFor(p, () => (KR.run.tut >> 6 & 1) === 1, null, 10000)), await kr(host, () => KR.run.tut));
+    await at(f1, 'reactor'); await f1.keyboard.press('KeyE');
+    ok('Feeding the reactor ticks its job, for the whole crew', await everyone(p => waitFor(p, () => (KR.run.tut >> 3 & 1) === 1 && /2\/8/.test(document.querySelector('.kr-shift').textContent), null, 10000)), await kr(host, () => `${KR.run.tut} fuel ${KR.rig.fuel.toFixed(2)} ore ${KR.rig.ore}`));
+    const sk0 = await kr(host, () => Object.values(KR.run.sk).map(v => v.p + 1).join()), ids = await Promise.all([f1, f2, host].map(p => kr(p, () => KIT.net.myId)));
+    await kr(host, ids => ['burn', 'tool', 'chute', 'go', 'build', 'skill'].forEach((k, i) => { for (let n = 0; n < 30; n++) KR.tutDo(k, ids[i % 3]); }), ids);
+    ok('The whole list done, every one of the seven gets a skill point, on every machine, and the diary says so', await everyone(p => waitFor(p, was => KR.run.tut === 255 && Object.values(KR.run.sk).map(v => v.p).join() === was && KR.run.diary.some(e => /first shift/.test(e.x)), sk0, 10000)), await kr(host, () => `${KR.run.tut} ${Object.values(KR.run.sk).map(v => v.p).join()}`));
+    ok('A done list leaves the corner a few seconds later', await everyone(p => waitFor(p, () => document.querySelector('.kr-shift').hidden, null, 20000)));
+    await kr(host, () => { KR.tutOn = false; });
+  }
+
   // ---- the floor of the first layer: the drop lever, a camp night, a save, and the layer under it ----
   ok('A descent is two layers, and the heart is not in the first one', (await Promise.all(all.map(p => kr(p, () => KR.run.layers === 2 && KR.run.layer === 0 && !KR.w.last && !KR.rig.last)))).every(Boolean));
   await kr(host, () => { KR.calm = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler' || E.k === 'queen') KR.ents.delete(E.id); KR.rigSet({ done: 1, thr: 0, ore: 23, hull: 0.8, heat: 0.2, breaches: [] }); });

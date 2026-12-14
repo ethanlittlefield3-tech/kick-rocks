@@ -9,6 +9,8 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 
 ## Phase 5: skills and fights (this build, in progress)
 
+- **The team tutorial.** After the opening, POOP reads each miner a briefing, six short pages: what happened, the job (layer by layer to the heart, the drop lever, camp nights), keeping the Rig alive (fuel, heat, air, hull, the hub), how to play on whatever the miner holds (keyboard and mouse, a controller or a phone, each with its own buttons), what gets better (skills, tool ranks, team combos), and the first shift. It opens by itself the first time a browser plays, and is in the pause menu as Briefing; the crew can see who is still reading it.
+  - **The first shift** is POOP's list for the first layer, in the corner under the wrist screen: burn into rock, switch tools and use the other one, tip a pack into the chute, feed the reactor, start the drill, build something, look at the hub, learn a skill. Anyone can tick any job and everyone sees it ticked. When the list is done, every one of the seven gets a skill point, and the list leaves the corner.
 - **The burner.** The pickaxe is gone: every miner carries a hand laser. Hold dig and what is in front of you burns away, a grain at a time and with nothing left lying, so you walk as you burn. Aimed level it cuts a level tunnel with room for the helmet; aimed up or down and ahead it cuts stairs (and you walk back up them without a jump); aimed straight up or down, a shaft. Harder rock burns slower; hull and bedrock do not burn. Buried, it burns you out. It works on creatures as the pick did (a crawler's shell shrugs it off, a walker pops), and it is heard. Rubble still comes from cave-ins, blasts and the jackhammer.
 - **Getting about without getting stuck.** The boots walk up a step of three grains, the head ducks under a low roof (a gap of four grains is enough, at a crawl), a jump that all but makes a ledge makes it, a pebble by the boots no longer catches a miner in mid-air. On a ladder a miner comes to the middle of it, so a hatch no longer stops one who grabbed it off-centre (it did, from five grab spots in twelve), and holding down on the rim of a hatch shuffles them over the ladder. Rubble: a miner climbs out of what is shallow (ducking under the roof if need be); buried deeper they are pinned as before, but the burner burns away whatever lies on its own miner, so nobody waits to be dug out.
 - **A host out of sight.** A browser gives a tab that is hidden or behind another window almost no animation frames and holds its timers to one a second, and the dig ran at a tenth of its speed in one-second jumps for the whole room. The host now steps the game by the time that really passed whenever its picture falls behind, asked to by a worker's timer and by every message a miner sends. On a sharp screen the picture is refitted when the quality level changes (it went off-centre). F3 shows frames a second and the worst frame of the last five seconds.
@@ -157,7 +159,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 281 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 290 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -180,6 +182,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/skills.js` | Skills: the seven trees, the special moves, points, and the sums that turn what a character has learned into their numbers and the crew's |
 | `src/kr/mastery.js` | Tool mastery: what each rank of each tool takes and does, and the check on a saved count |
 | `src/kr/combos.js` | Team combos: the six, what each is worth, and the check on a saved count |
+| `src/kr/tutorial.js` | The team tutorial: POOP's briefing pages (written for the device in hand) and the first shift's jobs |
 | `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules, each character's own moment |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, the Queen's own rules and numbers, and the Broodmother's numbers |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |

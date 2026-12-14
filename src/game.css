@@ -235,3 +235,18 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-pop { position: absolute; transform: translate(-50%, -100%); font: 22px/1 KPixel, monospace; letter-spacing: 2px; color: #ffd23f; text-shadow: 0 2px 0 #000, 0 0 8px #000, 0 0 2px #000; white-space: nowrap; }
 .kr-combos p.h small { margin-left: 8px; color: #5f9d7c; } .kr-combos p.h small.on { color: #06100b; background: #ffd23f; padding: 0 5px; } .kr-combos i { font-style: normal; color: #ffe9a8; }
 @media (max-height: 480px) { .kr-pop { font-size: 15px; } }
+/* the first shift's list, under the wrist screen; POOP's briefing */
+.kr-shift { margin-top: 5px; padding-top: 4px; border-top: 2px solid #1d3d2c; font-size: 14px; line-height: 1.25; }
+.kr-shift[hidden] { display: none; }
+.kr-shift p { margin: 0 0 2px; color: #b9f5cf; } .kr-shift p.h { color: #5fd08a; font-size: 15px; } .kr-shift p.h small { color: #3d8a60; font-size: 11px; margin-left: 4px; }
+.kr-shift p.d { color: #4f7a62; text-decoration: line-through; text-decoration-color: rgba(95, 208, 138, .5); } .kr-shift p.d i { color: #5fd08a; }
+.kr-shift i { font-style: normal; color: #ffd23f; display: inline-block; width: 13px; } .kr-shift p.r { color: #7fc79f; font-size: 12px; margin-top: 3px; }
+.kr-shift kbd { font-size: 10px; padding: 0 3px; line-height: 1.3; vertical-align: 1px; }
+.kr-brief { z-index: 31; } .kr-brief .kr-cast-in { width: min(94vw, 640px); }
+.kr-brief h3 { margin: 4px 0 8px; font-weight: 400; font-size: 26px; color: #ffd23f; letter-spacing: .06em; }
+.kr-brief p { margin: 0 0 9px; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; color: #c9f2d8; text-shadow: none; } .kr-brief p b { color: #ffe9a8; font-weight: 600; }
+.kr-brief p kbd { font-size: 12px; }
+.kr-brief-d { display: flex; gap: 6px; justify-content: center; margin: 6px 0 2px; } .kr-brief-d i { width: 8px; height: 8px; background: #1d3d2c; } .kr-brief-d i.on { background: #5fd08a; }
+.kr-brief .kr-locker-f { display: flex; gap: 8px; justify-content: flex-end; } .kr-brief .kr-skip, .kr-brief .kr-back { font: 18px KPixel, monospace; color: #b9f5cf; background: #0b2016; border: 2px solid #2c5a41; padding: 2px 12px 4px; cursor: pointer; } .kr-brief .kr-skip { margin-right: auto; }
+.kr-brief button.nk-foc, .kr-brief button:hover { outline: 2px solid #ffe9a8; outline-offset: 1px; }
+@media (max-height: 480px) { .kr-shift { font-size: 11px; } .kr-shift p.h { font-size: 12px; } .kr-brief p { font-size: 12px; margin-bottom: 5px; } .kr-brief h3 { font-size: 19px; margin: 2px 0 4px; } }

@@ -37,6 +37,7 @@ export const LINES = {
   dry: ['Coolant is gone. Bring ice, or slow down.', 'Tanks are dry. Ice. Now.'],
   lowair: ['Air tank is low. Get people inside and check the breaker.', 'I am running out of air to hand out.'],
   breach: ['Hull breach. Something is chewing on me. Patch it.', 'Breach! Kill it, then patch the hole.', 'I am being eaten. This is not a drill. Well. It is. But still.'],
+  shiftDone: ['First shift list, done. {n} ticked the last box. Everyone gets a skill point, try not to waste it.', 'That is my whole list. Look at you, a crew. Skill points all round.', 'List done. I am almost proud. Go spend your point.'],
   patch: ['{n} patched the hull. I feel whole again.', 'Hole closed. Thanks, {n}.'],
   eater: ['Something is burrowing toward us. Listen for it.', 'Rock-eaters. They like the taste of hull.'],
   mite: ['Frost mites. They go for heat and lamps. Go dark or go loud.', 'Mites are out. Lamps off, or get swarmed.'],
