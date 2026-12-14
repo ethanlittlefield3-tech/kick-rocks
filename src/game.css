@@ -4,7 +4,7 @@
 #nk-hudkit .nk-compass, #nk-hudkit .nk-cross { display: none; }
 #nk-hud { top: auto; left: auto; right: max(12px, env(safe-area-inset-right)); transform: none; bottom: max(10px, env(safe-area-inset-bottom)); font-size: 12px; opacity: .85; }
 body[data-device="touch"] #nk-hud { display: none; }
-.kr-team { position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); z-index: 6; pointer-events: none; font: 16px/1.25 KPixel, monospace; color: #f4ecd8; background: rgba(14, 11, 10, .62); border: 1px solid rgba(244, 236, 216, .18); border-radius: 6px; padding: 6px 10px; text-align: right; text-shadow: 0 1px 0 #000; }
+.kr-team { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 6; pointer-events: none; font: 20px/1.2 KPixel, monospace; color: #f4ecd8; background: rgba(14, 11, 10, .62); border: 1px solid rgba(244, 236, 216, .18); border-radius: 6px; padding: 6px 12px; text-align: left; text-shadow: 0 1px 0 #000; }
 .kr-team b { color: #ffcf6a; font-weight: 400; }
 .kr-team .hb { color: #ff5a6a; }
 .kr-tags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
