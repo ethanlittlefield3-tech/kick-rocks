@@ -109,7 +109,7 @@ export function createCamp(o) {
   function line(box, who, color, text, poop) { const p = document.createElement('p'); p.className = poop ? 'poop' : ''; p.innerHTML = `<b${color != null ? ` style="color:${hex(color)}"` : ''}>${esc(who)}:</b> ${esc(text)}`; box.appendChild(p); }
   function paint() {
     const me = o.net.myId, host = o.net.host, votes = S.votes || {}, ready = S.ready || [], mine = votes[me];
-    $('.kr-camp-where').textContent = `${S.name} is behind you · ${S.depth} m down · next: ${S.next} (layer ${S.layer + 2} of ${S.layers})${S.pulse ? ' · the planet is ' + S.pulse.toLowerCase() : ''}`;
+    $('.kr-camp-where').textContent = `${S.name} is behind you · ${S.depth} m down · next: ${S.next} (layer ${S.layer + 2} of ${S.layers})${S.pulse ? ' · the planet is ' + S.pulse.toLowerCase() : ''}${S.planet ? ' · ' + S.planet : ''}`;
     $('.kr-camp-saved').textContent = S.saved ? 'Saved on the host’s machine' : 'Not saved';
     // the crew's vote: two ways to go, a dot for every hand up, a star on the foreman's (it breaks a tie)
     const V = S.vote, cv = S.cv || {}, fore = S.crew.find(c => c.id === S.fore);

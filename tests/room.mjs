@@ -84,6 +84,12 @@ try {
     { const FI = await import('../src/kr/finale.js'), STm = await import('../src/kr/story.js'), five = ['crack', 'wake', 'keep', 'truth', 'ghosts'];
       const votes = [-0.8, 0, 0.8].map(m => [FI.finCall(m, true), FI.finCan(m, true)]), plain = [-0.8, 0, 0.8].map(m => FI.finCall(m, false));
       ok('Five endings; a crew that has heard every earlier crew\'s recording gets a vote nobody else sees, between the kindest ending the mood offers and the truth', five.every(e => FI.ENDINGS[e] && FI.ENDINGS[e].line.length > 40) && votes.every(([id, can]) => { const c = STm.callById(id); return c && c.fin && c.opts.map(o => o.end).join() === can.join() && can[1] === 'truth'; }) && plain[0] === null && plain[1] === 'fin1' && plain[2] === 'fin2', JSON.stringify(votes)); }
+    { const PL = await import('../src/kr/planet.js'), STp = await import('../src/kr/story.js'); let rolls = true, whole = true; const seen = new Set();
+      for (let seed = 1; seed <= 60; seed++) { const t = PL.traitsOf(seed); rolls = rolls && (t.length === 2 || t.length === 3) && new Set(t).size === t.length && t.every(x => PL.TRAITS[x]) && PL.traitsOf(seed).join() === t.join(); t.forEach(x => seen.add(x)); const ids = new Set([0, ...[0, 1, 2, 3].flatMap(l => STp.logIds(seed, l, 4, true))]); whole = whole && ids.size === STp.LOG_N; }
+      ok('Every planet rolls two or three traits from its seed, the same every time, and every trait turns up', rolls && seen.size === PL.TRAIT_IDS.length, [...seen].join());
+      const at = o => WD.createWorld(777, { layer: 1, last: false, biome: 'crust', ...o }), base = at({}), hol = at({ traits: ['hollow'] }), wet = at({ traits: ['drowned'] }), old = at({ traits: ['old'], logN: STp.logIds(777, 1, 4, true).length });
+      ok('A Hollow planet has bigger caves, and a Drowned one more water, than the same planet without', share(hol, M.AIR) > share(base, M.AIR) * 1.12 && share(wet, M.WATER) > share(base, M.WATER) * 1.8, `air ${(share(base, M.AIR) * 100).toFixed(1)}% to ${(share(hol, M.AIR) * 100).toFixed(1)}%, water ${(share(base, M.WATER) * 100).toFixed(2)}% to ${(share(wet, M.WATER) * 100).toFixed(2)}%`);
+      ok('An Old planet hides more recordings on its middle layers, enough for one descent to find every one', whole && old.logs.length > 2 && base.logs.length === 2, `${old.logs.length} niches`); }
     // ---- what earlier crews left: two recordings to a layer ----
     const ST = await import('../src/kr/story.js'), crust = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' }), crust2 = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' });
     const room = w => w.logs.length === 2 && w.logs.every(L => { const x = Math.floor(L.x / WD.CELL), fy = Math.round(L.y / WD.CELL) - 1; for (let d = 0; d < 6; d++) if (w.mat[(fy - d) * WD.CW + x] !== M.AIR) return false; return w.mat[(fy + 1) * WD.CW + x] !== M.AIR; });
@@ -1144,6 +1150,25 @@ try {
     await kr(F2, () => { KR.home(); KR.suit = 1; });
   }
 
+  // ---- the planet's traits that act: Feverish runs hot, Restless quakes, Hungry's creatures eat ore ----
+  {
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), F2 = friends[1], f2i = await kr(F2, () => KIT.net.myId);
+    const room = await kr(host, () => { const s = KR.makeSpot(500), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 14; y < cy; y++) for (let k = cx - 32; k <= cx + 32; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2, cx, cy }; });
+    await waitFor(F2, s => KR.w.mat[(s.cy - 5) * 800 + s.cx] === 0 && KR.w.mat[(s.cy - 5) * 800 + s.cx + 28] === 0 && KR.w.mat[(s.cy - 16) * 800 + s.cx] === 2, room, 15000);
+    await kr(F2, ([x, y]) => { KR.goto(x, y); KR.suit = 1; }, [room.x, room.y]);
+    await waitFor(host, ([i, x]) => { const q = (KR.players.get(i) || {}).last; return !!(q && Math.abs(q.x - x) < 16); }, [f2i, room.x], 10000);
+    const was = await Promise.all(all.map(p => kr(p, () => [KR.tm.rigHeat, KR.my.heat])));
+    await kr(host, () => KR.setTraits(['feverish', 'restless', 'hungry']));
+    ok('A planet\'s traits reach the whole crew: on a Feverish one the Rig and the tools run hot', await agree(() => KR.run.traits.join() === 'feverish,restless,hungry', null, 10000) && (await Promise.all(all.map(async (p, k) => { const [r, h] = await kr(p, () => [KR.tm.rigHeat, KR.my.heat]); return Math.abs(r / was[k][0] - 1.3) < 0.01 && Math.abs(h / was[k][1] - 1.25) < 0.01; }))).every(Boolean), JSON.stringify(was));
+    const n = await kr(host, () => KR.quake());
+    const gravel = p => kr(p, s => { let g = 0; for (let y = s.cy - 40; y <= s.cy; y++) for (let x = s.cx - 45; x <= s.cx + 45; x++) if (KR.w.mat[y * 800 + x] === 11) g++; return g; }, room);
+    ok('A Restless planet quakes: everyone feels it, and the roof over a miner out in the caves comes down as gravel', n > 0 && await everyone(p => waitFor(p, () => KR.quaked >= 1, null, 8000)) && await waitFor(F2, s => { let g = 0; for (let y = s.cy - 40; y <= s.cy; y++) for (let x = s.cx - 45; x <= s.cx + 45; x++) if (KR.w.mat[y * 800 + x] === 11) g++; return g > 0; }, room, 8000), `${n} grains loosened, ${await gravel(F2)} of gravel seen by the miner`);
+    await kr(F2, () => { KR.home(); KR.suit = 1; });
+    const ids = await kr(host, s => [KR.spawnEnt('eater', s.x + 60, s.y - 8), KR.spawnEnt('ore', s.x + 63, s.y - 6)], room);
+    ok('On a Hungry planet the creatures eat ore lying about', await waitFor(host, o => !KR.ents.has(o), ids[1], 8000), await kr(host, ([e, o]) => { const E = KR.ents.get(e), O = KR.ents.get(o); return `eater ${E ? Math.round(E.x) + ',' + Math.round(E.y) : 'gone'}, ore ${O ? Math.round(O.x) + ',' + Math.round(O.y) : 'gone'}`; }, ids));
+    await kr(host, ([e]) => { KR.ents.delete(e); KR.setTraits([]); }, ids);
+    await agree(() => !KR.run.traits.length && Math.abs(KR.tm.rigHeat - 1) < 0.5, null, 10000);
+  }
   // ---- relics: one strange power each, sealed in a vault on the layer; whoever takes one gives it to the character they play ----
   let relicsHeld = '{}';
   {

@@ -15,6 +15,7 @@ import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon, relicIcon } from './kr/art.js';
 import { RELICS, RELIC_IDS, relicOf, cleanRelics, SPARE_SUIT } from './kr/relics.js';
 import { createBody, stepBody, isBlocked, ROLL_T } from './kr/miner.js';
+import { TRAITS, TR, traitsOf, cleanTraits, planetName, planetLine } from './kr/planet.js';
 import { FIN, ENDINGS, endingsFor, finCall, finCan, KNOT_AT, wallSpots, sheathCells } from './kr/finale.js';
 import * as RIG from './kr/rig.js';
 import { line as poopLine, clean, DEATHS } from './kr/poop.js';
@@ -352,7 +353,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function refreshMods() {
     const sk = G.run ? G.run.sk : null, ms = G.run ? G.run.ms : null, rl = G.run ? G.run.rl : null;
     G.mods = new Map(); for (const id in G.cast) G.mods.set(id, statsOf(G.cast[id], sk, ms, rl));
+    const tr = G.run ? G.run.traits || [] : []; if (tr.includes('feverish')) for (const o of G.mods.values()) o.heat *= TR.heat; // (the planet's traits: planet.js)
     G.my = modOf(net.myId); G.tm = teamOf(Object.keys(G.cast).filter(id => net.players.has(id)).map(id => G.cast[id]), sk);
+    if (tr.includes('feverish')) G.tm.rigHeat *= TR.rigHeat; if (tr.includes('hungry')) G.tm.raid *= TR.raid;
     // a bigger belt fills up as it is learned
     if (G.ammo) { const cap = ammoCap(), was = G.cap || cap; for (const k in cap) if (cap[k] > was[k]) G.ammo[k] += cap[k] - was[k]; else if (G.ammo[k] > cap[k]) G.ammo[k] = cap[k]; G.cap = cap; G.beltSig = ''; }
     const tb = document.querySelector('#nk-touch [data-act="skill"]'); if (tb) { tb.hidden = !G.my.act; if (G.my.act) tb.textContent = ACTS[G.my.act].name.toUpperCase(); } // (on a phone the button is only there once there is a move to make, and it is named for the move)
@@ -1164,6 +1167,37 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     F.ph = 4; F.end = F.end || F.can[0]; sendFin(); diary(`${nameOf(from)} landed the last kick: ${ENDINGS[F.end].name.toLowerCase()}`);
     G.over = true; net.broadcast({ t: 'end', by: from, rows: rowsNow(), e: F.end });
   }
+  // ---------- the planet's traits that act (planet.js): a Restless planet quakes, a Hungry one's creatures eat ore lying about. The host's ----------
+  const LOOSE = new Set([M.DIRT, M.ROCK, M.SOIL]);
+  function hostPlanet(dt) {
+    const tr = G.run.traits; if (!tr.length || G.over || G.simOff || !G.running) return;
+    if (tr.includes('restless')) {
+      if (G.quakeT == null) G.quakeT = TR.quake0;
+      G.quakeT -= dt; if (G.quakeT <= TR.warn && !G.quakeWarned) { G.quakeWarned = true; net.broadcast({ t: 'fx', k: 'rumble' }); }
+      if (G.quakeT <= 0) quake();
+    }
+    if (tr.includes('hungry') && (G.eatT = (G.eatT || 0) + dt) > 0.4) {
+      G.eatT = 0;
+      for (const E of [...G.ents.values()]) { if (E.k !== 'ore' && E.k !== 'shard') continue; for (const C of G.ents.values()) if (CRITTER[C.k] && C.k !== 'anti' && C.k !== 'queen' && Math.hypot(C.x - E.x, C.y - E.y) < TR.eat + (KIND[C.k] ? KIND[C.k].r || 6 : 6)) { G.ents.delete(E.id); G.eaten = (G.eaten || 0) + 1; net.broadcast({ t: 'fx', k: 'chew', x: r1(E.x), y: r1(E.y) }); break; } }
+    }
+  }
+  // a quake: everyone is shaken, and over every miner out in the caves the roof lets go of a few lumps (they fall as gravel)
+  function quake() {
+    G.quakeT = TR.quake[0] + Math.random() * (TR.quake[1] - TR.quake[0]); G.quakeWarned = false; G.quakes = (G.quakes || 0) + 1;
+    net.broadcast({ t: 'fx', k: 'quake' }); const w = G.w; let n = 0;
+    for (const P of G.players.values()) {
+      const q = posOf(P.id); if (!q || RIG.insideRig(G.rig, q.x, q.y - 13)) continue;
+      for (let k = 0; k < 3; k++) {
+        const x = q.x + (Math.random() - 0.5) * 150; let y = q.y - 30; while (y > q.y - 170 && !solidPx(w, x, y)) y -= 4; if (!solidPx(w, x, y)) continue;
+        const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), r = 1 + Math.floor(Math.random() * 2);
+        for (let dy = -r - 1; dy <= 0; dy++) for (let dx = -r; dx <= r; dx++) { if (dx * dx + (dy + 1) * (dy + 1) > r * r + 1) continue; const gx = cx + dx, gy = cy + dy, i = gy * CW + gx; if (gx < 9 || gx >= CW - 9 || gy < 9 || !LOOSE.has(w.mat[i]) || RIG.insideRig(G.rig, gx * CELL, gy * CELL)) continue; setCell(w, i, M.GRAVEL); n++; }
+        noise(x, y, 180);
+      }
+    }
+    poop(G.quakes === 1 ? 'quake1' : 'quake', null, true); if (G.quakes === 1) diary('The planet quaked, and the roofs came down');
+    return n;
+  }
+  G.quake = () => quake(); G.setTraits = tr => net.broadcast({ t: 'traits', tr }); // (test hooks: setTraits changes what acts, not the rock already made)
   function hostFin(dt) {
     const R = G.rig; if (!net.host || G.over || !G.running || !G.w.last) return;
     if (!G.fin) { if (R.done && !G.simOff && !G.finOff) startFin(); return; }
@@ -1383,6 +1417,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'fin': G.finC = m.f; return;
       case 'latched': if (m.n > (G.latched | 0) && !G.shookTold) { G.shookTold = true; feed(`<b>Antibodies on you.</b> Roll (${input.glyph('roll')}) or kick (${input.glyph('kick')}) to throw them off, or get a crewmate to burn them off you.`); } if (m.n > (G.latched | 0)) play('slime', 0.4, 1.6); G.latched = m.n | 0; return;
       case 'raised': raised(nameOf(m.by)); return;
+      case 'traits': G.run.traits = cleanTraits(m.tr); refreshMods(); return; // (a test's: a planet's traits come with the start message)
       case 'mended': if (G.me && !G.dead) { mended(nameOf(m.by)); G.suit = Math.min(1, G.suit + 0.1); } return;
       case 'shoved': if (G.me && !G.dead) { G.me.vx += m.vx; G.me.vy = Math.min(G.me.vy, m.vy); G.me.ground = false; } return;
       case 'gore': gore(m); return;
@@ -1587,6 +1622,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
   }
   function fx(m) {
+    if (m.k === 'rumble') { G.shake = Math.max(G.shake, 0.45); sfx('thud', 0.5, 0.3); input.rumble(0.3, 0.2, 900); return; }
+    if (m.k === 'quake') { G.shake = Math.max(G.shake, 2.2); sfx('boom', 0.6, 0.35); sfx('thud', 1, 0.3); input.rumble(1, 0.9, 900); G.quaked = (G.quaked || 0) + 1; return; }
+    if (m.k === 'chew') { playAt('slime', m.x, m.y, 0.5, 1.3); for (let k = 0; k < 6; k++) part(m.x + (Math.random() - 0.5) * 6, m.y, (Math.random() - 0.5) * 60, -20 - Math.random() * 40, [0.85, 0.55, 0.2], { t: 0.4 }); return; }
     if (m.k === 'swell') { playAt('soft', m.x, m.y, 0.8, 0.5); playAt('pop', m.x, m.y, 0.4, 0.5); return; }
     if (m.k === 'heal') { const c = G.w.biome === 'living' ? [0.95, 0.45, 0.5] : G.w.biome === 'fungal' ? [0.5, 0.9, 0.7] : [0.75, 0.68, 0.6]; for (let k = 0; k < 5; k++) part(m.x + (Math.random() - 0.5) * 10, m.y + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 14, -6 - Math.random() * 14, c, { t: 0.5 + Math.random() * 0.6, g: -6, s: 2 }); if (Math.random() < 0.3) playAt('soft', m.x, m.y, 0.18, 0.6); return; } // rock growing back
     if (m.k === 'puff') { for (let k = 0; k < 50; k++) { const a = Math.random() * 6.283, v = 40 + Math.random() * 190; part(m.x, m.y - 8, Math.cos(a) * v, Math.sin(a) * v - 30, k % 4 ? [0.6, 0.8, 0.32] : [0.9, 1, 0.55], { t: 0.8 + Math.random() * 1.2, g: 20, s: k % 3 ? 2 : 3, gl: k % 4 === 0 }); } playAt('pop', m.x, m.y, 1, 0.45); playAt('slime', m.x, m.y, 0.7, 0.7); return; }
@@ -1792,10 +1830,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // (solo) a saved descent picked on the front page
     if (G.pending) { const S = G.pending; G.pending = null; seed = S.seed; m = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); G.saved = S; }
     const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
-    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos), tut: cleanTut(m.tut), rl: cleanRelics(m.rl) };
-    G.tutC = {}; G.shiftGone = 0; G.hubTold = false; G.reading = []; shiftEl._k = null;
+    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos), tut: cleanTut(m.tut), rl: cleanRelics(m.rl), traits: Array.isArray(m.tr) ? cleanTraits(m.tr) : TEST ? [] : traitsOf(seed >>> 0) }; // (traits come from the seed; only a test hands them over)
+    G.planetSaid = false; G.plT = 0; G.quakeT = null; G.quakeWarned = false; G.quakes = 0; G.tutC = {}; G.shiftGone = 0; G.hubTold = false; G.reading = []; shiftEl._k = null;
     if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
-    const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.outNow = false;
+    const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers), traits: G.run.traits, logN: logIds(G.run.seed, layer, layers, G.run.traits.includes('old')).length }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.outNow = false;
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots();
     G.fin = null; G.finC = null; G.hwarn = null; G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.windUsed = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
@@ -1818,7 +1856,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   };
 
   // ---------- the descent: layer after layer, with a camp night between ----------
-  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary, flags: G.run.flags, sk: G.run.sk, ms: G.run.ms, combos: G.run.combos, tut: G.run.tut, rl: G.run.rl });
+  const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary, flags: G.run.flags, sk: G.run.sk, ms: G.run.ms, combos: G.run.combos, tut: G.run.tut, rl: G.run.rl, tr: G.run.traits });
   const depthNow = () => G.run.depth + Math.round((G.rig.cy - G.rig.cy0) * 0.5);
   const camp = createCamp({ net, input, pix: view.spritePix, rowOf, say, quick: TEST, points: () => { const v = G.run && G.run.sk[G.cast[net.myId]]; return v ? v.p : 0; }, busy: () => !!G.skOpen, on: {
     skills: () => openSkills(true),
@@ -1846,7 +1884,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     G.carry = { seed: run.seed, layer: run.layer + 1, rig: RIG.carryRig(R) };
     const V = voteFor(run.seed, run.layer);
     G.campS = { layer: run.layer, layers: run.layers, name, next: layerName(run.seed, run.layer + 1, run.layers), depth, meals, votes: {}, ready: [], said: [], saved: false, crew: [],
-      vote: { id: V.id, title: V.title, text: V.text, opts: V.opts.map(o => ({ name: o.name, does: o.does })) }, cv: {}, fore: foreman(), pulse: moodWord(run.mood),
+      vote: { id: V.id, title: V.title, text: V.text, opts: V.opts.map(o => ({ name: o.name, does: o.does })) }, cv: {}, fore: foreman(), pulse: moodWord(run.mood), planet: planetLine(run.seed, run.traits),
       lines: banter({ name, depth, rows, left, lever: G.lever ? nameOf(G.lever) : '', hull: R.hull, n: rows.length, mood: moodStep(run.mood), logs: run.logs.length, logN: LOG_N, vote: V, diary: run.diary.filter(e => e.l === run.layer).map(e => e.x) }) };
     campCrew(); keepSave(''); sendCamp();
   }
@@ -1874,7 +1912,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       mood = clampMood(mood + (o.mood || 0)); mod = cleanMod({ calm: o.calm, meaner: o.meaner, vote: V.id, pick });
     }
     keepSave(buff, mood, mod); G.campS = null;
-    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms, combos: G.run.combos, rl: G.run.rl });
+    net.broadcast({ t: 'start', seed: G.run.seed, layer: G.run.layer + 1, layers: G.run.layers, buff, depth: S.depth, mood: +mood.toFixed(3), logs: G.run.logs, mod, diary: G.run.diary, flags: G.run.flags, sk: givePoints(G.run.sk, CAMP_P), ms: G.run.ms, combos: G.run.combos, rl: G.run.rl, tr: G.run.traits });
   }
   // host: pick a saved descent up at its camp night. After losing the Rig it costs something: half the hopper, some fuel, some hull
   function resume(S, setback) {
@@ -1949,7 +1987,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     return best;
   }
   // every recorder in this layer, and the one a miner is standing at
-  const logSpots = () => { const w = G.w, out = []; if (w.site && w.site.box) out.push({ id: 0, x: w.site.box.x, y: w.site.box.y }); const ids = logIds(G.run.seed, G.run.layer, G.run.layers); (w.logs || []).forEach((L, k) => out.push({ id: ids[k], x: L.x, y: L.y })); return out; };
+  const logSpots = () => { const w = G.w, out = []; if (w.site && w.site.box) out.push({ id: 0, x: w.site.box.x, y: w.site.box.y }); const ids = logIds(G.run.seed, G.run.layer, G.run.layers, G.run.traits.includes('old')); (w.logs || []).forEach((L, k) => out.push({ id: ids[k], x: L.x, y: L.y })); return out; };
   const nearLog = () => { if (G.over) return null; const B = G.me; for (const L of G.spots) if (Math.abs(B.x - L.x) < 16 && Math.abs(B.y - L.y) < 20) return L; return null; };
   const scratched = id => /^Scratched/.test(LOGS[id].what);
   function promptFor(T) {
@@ -2005,6 +2043,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
         else if ((G.momHold = (G.momHold || 0) + 1) >= WHEN[0]) { G.momHold = 0; G.momWait = G.t + 25; net.send({ t: 'moment' }); }
       }
       if (G.callC && !sat) { if (input.pressed('aye')) castCall(0); else if (input.pressed('nay')) castCall(1); }
+      if (!G.planetSaid && !G.intro && !G.castWant && !G.castOpen && !G.briefWant && !G.briefOpen && (G.plT = G.intro ? 0 : (G.plT || 0) + dt) > 2 && G.run.traits.length) { G.planetSaid = true; const p = planetName(G.run.seed); feed(`<b>${p.code}, "${p.nick}"</b>: ${G.run.traits.map(t => `<b>${TRAITS[t].name}</b> (${TRAITS[t].does.split(':')[0].toLowerCase()})`).join(', ')}`); } // (what this planet is like: once a layer)
       if (G.briefWant && !G.intro && !G.over && G.t > 1.5 && logEl.hidden && !G.bookOpen && !G.castOpen) { G.briefWant = false; openBrief(true); }
       if (G.castWant && !G.intro && !G.over && G.t > 1.5 && logEl.hidden && !G.bookOpen && !G.briefOpen && !G.briefWant) { G.castWant = false; openCast(true); }
       if (hub.open && !G.run.layer && !G.hubTold && !(G.run.tut >> JOB.hub & 1)) { G.hubTold = true; net.send({ t: 'tut', k: 'hub' }); }
@@ -2062,7 +2101,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if ((G.stepT = (G.stepT || 0) + dt) > 0.25) { for (const P of G.players.values()) { const q = posOf(P.id); if (!q) continue; const o = P.heard; P.heard = [q.x, q.y]; if (o && !(P.id === net.myId ? G.dead : q.d)) { const v = Math.hypot(q.x - o[0], q.y - o[1]) / G.stepT; if (v > 75 && v < 900) noise(q.x, q.y - 13, 56); } } G.stepT = 0; }
       if ((G.tidyT += dt) > 1) { G.tidyT = 0; if (BUILD.tidy(w, G.things) || G.thingsDirty) { G.thingsDirty = false; sendThings(); } }
       for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (E.k === 'spike') stepSpike(E, dt); else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
-      hostQueen(dt); hostShatter(dt); hostFin(dt);
+      hostQueen(dt); hostShatter(dt); hostFin(dt); hostPlanet(dt);
       if (!G.simOff && !G.over && !G.calm && !G.fin) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
       if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
       G.w.now = G.t; if (!G.simOff && !G.over && (!TEST || G.healOn) && (G.healT = (G.healT || 0) + dt) >= 1) { G.healT = 0; healTick(); }

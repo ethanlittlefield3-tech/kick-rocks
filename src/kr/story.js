@@ -24,11 +24,14 @@ const h = (a, b) => { let x = (Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 66
 // which recordings a layer holds, two to a layer (the same on every machine). Each crew got as far as it got (deep: 0 near
 // the top, 1 the middle layers, 2 the bottom), so the eleven are put in that order, the planet's seed shuffling each
 // group: the layers take them from the top down and the last layer takes the deepest two. One descent can't find them all.
-export function logIds(seed, layer, layers = 4) {
+// An Old planet (planet.js) shares the ones left over among its middle layers, so one descent can find them all.
+export function logIds(seed, layer, layers = 4, old = false) {
   const ids = []; for (let i = 1; i < LOG_N; i++) ids.push(i);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(h(seed, 700 + i) * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   const S = [0, 1, 2].flatMap(d => ids.filter(i => LOGS[i].deep === d)), k = layer >= layers - 1 ? S.length - 2 : (layer * 2) % (S.length - 2);
-  return [S[k], S[k + 1]];
+  const out = [S[k], S[k + 1]];
+  if (old && layer > 0 && layer < layers - 1) { const used = new Set(); for (let l = 0; l < layers; l++) { const q = l >= layers - 1 ? S.length - 2 : (l * 2) % (S.length - 2); used.add(S[q]); used.add(S[q + 1]); } const left = S.filter(i => !used.has(i)), mids = layers - 2; left.forEach((i, n) => { if (n % mids === layer - 1) out.push(i); }); }
+  return out;
 }
 // the log book of this browser: every recording anyone in its crews has found, on any descent
 const BOOK = 'kr-book';

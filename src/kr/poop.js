@@ -65,6 +65,8 @@ export const LINES = {
   heaveHit: ['When it swells up like that, roll through it, {n}. Through.', 'That is what a heartbeat does at this range. Roll.'],
   fin3: ['It stopped. IT STOPPED. Vote, then kick it, all of you, NOW.', 'Flatline. You have half a minute. Decide what it is for and kick it.'],
   finRestart: ['Too slow. It is beating again.', 'And it is back. Hurt it again.'],
+  quake1: ['QUAKE. This rock is restless: it will do that every few minutes. When the ground hums, get out from under the roof.', 'Hold on to something. Restless planet: it shakes, the roofs come down. Learn the hum.'],
+  quake: ['Quake! Heads up, rocks down.', 'And again. Watch the roof.', 'It shrugged. Mind your skulls.'],
   ghosts: ['Every suit is reading zero. Every single one. ... And you are all still standing there. Fine. Kick it.', 'Crew status: dead. Crew status: still kicking, apparently. Go on, then.'],
   truth: ['Eleven good beats and a bad one. Every crew wrote it down. You know what to do with that.'],
   kick: ['It flinched. Again.', 'Harder, {n}. Like it owes you money.', 'The rock is pissed now.'],

@@ -5,6 +5,7 @@
 //
 // Two grids share the space: grains (CELL = 4 px, CW x CH) hold the rock, and tiles (TILE = 16 px, TW x TH) are
 // the coarser squares the light map and a few counts use.
+import { TR } from './planet.js';
 
 export const CELL = 4, TILE = 16, CPT = TILE / CELL;
 export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
@@ -93,7 +94,7 @@ export const layerSeed = (seed, layer) => (layer ? Math.floor(hash(seed | 0, lay
 export function createWorld(seed, opt = {}) {
   const layer = Math.max(0, opt.layer | 0), last = opt.last !== false;
   const w = {
-    seed: layerSeed(seed, layer), planet: seed >>> 0, layer, last, biome: opt.biome || (layer ? (last ? 'living' : 'fungal') : 'crust'), mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
+    seed: layerSeed(seed, layer), planet: seed >>> 0, layer, last, traits: Array.isArray(opt.traits) ? opt.traits : [], logN: Math.max(2, Math.min(6, opt.logN | 0)), biome: opt.biome || (layer ? (last ? 'living' : 'fungal') : 'crust'), mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
     fill: new Uint8Array(TW * TH),   // solid grains in each tile (16 is full): the light map's walls
     glow: new Uint8Array(TW * TH * 4), // grains of crystal, ore, ice and fungus in each tile: where the glints come from
     awake: new Uint8Array(CXN * CYN),
@@ -118,7 +119,8 @@ export function createWorld(seed, opt = {}) {
 function placeLogs(w) {
   const { mat, back } = w, R = rng((w.seed ^ 0x5bd1e995) >>> 0), sealed = w.layer > 0, mid = w.rigStart.cx + RIG_W / 2;
   w.logs = [];
-  for (let k = 0; k < 900 && w.logs.length < 2; k++) {
+  const want = w.logN; // (two, or more on an Old planet's middle layers: logIds in story.js)
+  for (let k = 0; k < 1400 && w.logs.length < want; k++) {
     const x = 24 + Math.floor(R() * (CW - 48)), y0 = (sealed ? 50 : 170) + Math.floor(R() * (CH - (sealed ? 110 : 240)));
     if (mat[y0 * CW + x] !== M.AIR || !back[y0 * CW + x] || Math.abs(x - mid) < RIG_W / 2 + 36) continue;
     let fy = y0; while (fy < CH - 24 && mat[(fy + 1) * CW + x] === M.AIR) fy++;
@@ -203,7 +205,7 @@ function swap(w, i, j) {
 }
 
 function generate(w) {
-  const R = rng(w.seed), s = w.seed % 100003, B = w.biome;
+  const R = rng(w.seed), s = w.seed % 100003, B = w.biome, hol = w.traits.includes('hollow') ? TR.hollow : 0, wet = w.traits.includes('drowned'); // (the planet's traits: planet.js)
   const { mat, back } = w;
   const sealed = w.layer > 0; // no sky: rock to the top, and the Rig comes in through the roof
   const craterX = Math.floor(TW / 2 + (R() - 0.5) * 50), ground = 16; // in tiles
@@ -223,7 +225,7 @@ function generate(w) {
       if (vnoise(u * 0.11, v * 0.13, s + 3) > 0.81) m = M.SAND;
       else if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.75 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
       const cave = fbm(u * 0.042, v * 0.062, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
-      if (cave > 0.575) m = M.AIR;
+      if (cave > 0.575 - hol) m = M.AIR;
     }
     else if (B === 'crystal') {
       // the Glass: midnight slabs, seams of crystal running through them, and tall narrow rifts
@@ -232,7 +234,7 @@ function generate(w) {
       else if (vnoise(u * 0.12, v * 0.12, s + 5) > 0.85) m = M.ICE;
       else if (Math.abs(vnoise(u * 0.085, v * 0.085, s + 8) - 0.5) < 0.012 && vnoise(u * 0.4, v * 0.4, s + 9) > 0.3) m = M.CRYST;
       const cave = fbm(u * 0.078, v * 0.044, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
-      if (cave > 0.645) m = M.AIR;
+      if (cave > 0.645 - hol) m = M.AIR;
     }
     else if (B === 'living') {
       // the Heart's layer: the planet's shell thins out into meat, with vessels winding through it and a few wide chambers
@@ -240,7 +242,7 @@ function generate(w) {
       m = b = vnoise(u * 0.06, v * 0.08, s + 2) > 0.3 + meat * 0.5 ? M.ROCK : M.FLESH;
       if (m === M.ROCK && vnoise(u * 0.19, v * 0.19, s + 4) > 0.74 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
       const tube = Math.abs(vnoise(u * 0.034, v * 0.058, s + 6) - 0.5), wide = 0.03 + vnoise(u * 0.09, v * 0.09, s + 45) * 0.045;
-      if (tube < wide || fbm(u * 0.05, v * 0.075, s + 46) > 0.69) m = M.AIR;
+      if (tube < wide * (hol ? 1.4 : 1) || fbm(u * 0.05, v * 0.075, s + 46) > 0.69 - hol) m = M.AIR;
     }
     else {
       const upper = d < 34;
@@ -253,7 +255,7 @@ function generate(w) {
         else if (vnoise(u * 0.12, v * 0.12, s + 5) > (d < 40 ? 0.82 : 0.865)) m = M.ICE; // ice all the way down, more of it near the top
       }
       const cave = fbm(u * 0.05, v * 0.075, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035, thr = 0.63 - Math.min(d, 90) * 0.0011;
-      if (d > 5 && cave > thr) m = M.AIR;
+      if (d > 5 && cave > thr - hol) m = M.AIR;
     }
     if (x < 8 || x >= CW - 8 || y >= CH - 8 || (sealed && y < 8)) { m = M.BED; b = M.BED; }
     mat[i] = m; back[i] = b;
@@ -315,13 +317,13 @@ function generate(w) {
     if (open) mat[i] = M.FUNGUS;
   }
   // pools of water in cave floors, filled level
-  for (let k = 0, pools = B === 'fungal' ? 26 : B === 'crystal' ? 10 : B === 'living' ? 9 : 14; k < pools; k++) {
+  for (let k = 0, pools = Math.round((B === 'fungal' ? 26 : B === 'crystal' ? 10 : B === 'living' ? 9 : 14) * (wet ? TR.pools : 1)); k < pools; k++) {
     let x = 16 + Math.floor(R() * (CW - 32)), top = sealed ? 2 : surf[x], y = Math.floor((top + 18) * CPT + R() * (CH - top * CPT - 160));
     if (mat[y * CW + x] !== M.AIR) continue;
     while (y < CH - 10 && mat[(y + 1) * CW + x] === M.AIR) y++;
-    const level = y - Math.floor(R() * 11);
+    const level = y - Math.floor(R() * 11 * (wet ? TR.deep : 1));
     const q = [y * CW + x], seen = new Set(q); let n = 0, qi = 0;
-    while (qi < q.length && n < 1900) {
+    while (qi < q.length && n < (wet ? 1900 * TR.deep : 1900)) {
       const i = q[qi++], yy = (i / CW) | 0; if (mat[i] !== M.AIR || yy < level) continue;
       mat[i] = M.WATER; n++;
       for (const j of [i - 1, i + 1, i + CW, i - CW]) if (!seen.has(j)) { seen.add(j); q.push(j); }
