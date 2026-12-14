@@ -2160,7 +2160,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       const me = P.id === net.myId, s = me ? (G.dead ? { x: B.x, y: B.y, f: B.face, a: 0, n: 0, l: 0, s: 0, d: 1 } : { x: B.x, y: B.y, f: B.face, a: G.aim, n: G.anim, l: myFlags(), s: G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0 }) : P.s || null;
       if (!s) { if (P.tag) P.tag.hidden = true; continue; }
       miners.push([P, s]);
-      if (s.d) { view.light(s.x, s.y - 16, 5, [0.55, 0.85, 1], me ? 0.6 : 0.45); continue; } // (a ghost glows a little, and carries no lamp)
+      if (s.d) { view.light(s.x, s.y - 16, 7, [0.55, 0.85, 1], me ? 0.8 : 0.6); continue; } // (a ghost glows a little, and carries no lamp)
       const lampX = s.x + s.f * 7, lampY = s.y - 26;
       view.light(s.x, s.y - 14, 3.5, [0.75, 0.75, 0.85], me ? 0.6 : 0.4);
       if (s.l & 1) view.light(lampX, lampY, 14 * modOf(P.id).lamp * (me && G.wound.crack ? 1 - 0.22 * G.wound.crack : 1), [1, 0.9, 0.72], 1.6, [s.a, 0.55]);

@@ -152,7 +152,7 @@ void main(){
   if (mode == 3) { fragColor = vec4(vTint.rgb, 0.97); return; }
   ivec2 lp = ivec2(floor(vL)); if (mode == 2 || mode == 6) lp.x = int(vUv.z) - 1 - lp.x;
   vec4 a = texelFetch(uAtlas, ivec2(vUv.xy) + lp, 0); if (a.a < 0.002) discard;
-  if (mode >= 4) { if (((lp.x + lp.y) & 1) == 1 && a.a < 0.74) discard; float l = dot(a.rgb, vec3(0.3, 0.55, 0.15)); fragColor = vec4((0.35 + 0.9 * l) * vTint.rgb, 0.8); return; } // a ghost: every other pixel, pale and lit from inside
+  if (mode >= 4) { if (((lp.x + lp.y) & 1) == 1 && a.a < 0.74) discard; float l = dot(a.rgb, vec3(0.3, 0.55, 0.15)); fragColor = vec4((0.45 + 0.9 * l) * vTint.rgb, 0.9); return; } // a ghost: every other pixel, pale and lit from inside
   fragColor = vec4(a.rgb * vTint.rgb, a.a);
 }`;
 
