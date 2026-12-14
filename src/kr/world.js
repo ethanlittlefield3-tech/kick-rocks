@@ -101,14 +101,14 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], vault: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
   recount(w);
   // let loose sand slide and the pools find their level before anyone arrives (the same on every machine)
   w.awake.fill(6); for (let k = 0, still = 0; k < 4000 && still < 8; k++) still = step(w) ? 0 : still + 1;
-  placeLogs(w); recount(w);
+  placeLogs(w); if (!w.last) vault(w); recount(w);
   w.tick = 0; w.edited.clear(); w.changed.clear(); w.awake.fill(0);
   return w;
 }
@@ -133,6 +133,36 @@ function placeLogs(w) {
     }
     for (const [dx, dy] of [[-3, 0], [-2, 0], [3, 0], [-3, -1], [2, 0]]) mat[(fy + dy) * CW + x + dx] = M.BONE;
     w.logs.push({ x: (x + 0.5) * CELL, y: (fy + 1) * CELL });
+  }
+}
+// a vault an earlier crew sealed a relic in (relics.js): a small room shut in the rock beside a cave, at the height of the
+// cave's floor, framed in scrap, with a window of crystal three grains thick between it and the cave, so it glows through
+// and a burner gets in. A bone plinth in the middle for the relic (the host puts it there: w.vault). Placed like the
+// recordings, after the settle and with a dice of its own; well above the layer's floor, where the set pieces are.
+function vault(w) {
+  const { mat, back } = w, R = rng((w.seed ^ 0x7f4a7c15) >>> 0), mid = w.rigStart.cx + RIG_W / 2, floorY = w.rigStart.stopCy + NEST_SILL;
+  const ok = m => m !== M.AIR && m !== M.WATER && m !== M.SAND && m !== M.GRAVEL && m !== M.BED && m !== M.METAL && m !== M.HEART && m !== M.SCRAP && m !== M.DOOR;
+  for (let k = 0; k < 2500 && !w.vault; k++) {
+    const x = 30 + Math.floor(R() * (CW - 60)), y = 40 + Math.floor(R() * (CH - 100)), d = R() < 0.5 ? -1 : 1;
+    if (mat[y * CW + x] !== M.AIR || !back[y * CW + x] || Math.abs(x - mid) < RIG_W / 2 + 34) continue;
+    let fy = y; while (fy < CH - 20 && mat[(fy + 1) * CW + x] === M.AIR) fy++;
+    if (fy >= CH - 20 || fy > floorY - 50 || !RIGID[mat[(fy + 1) * CW + x]]) continue;
+    // the cave's wall, at a miner's chest height, no more than 24 grains along
+    let wx = x; while (Math.abs(wx - x) < 24 && mat[(fy - 4) * CW + wx + d] === M.AIR) wx += d; wx += d;
+    if (Math.abs(wx - x) >= 24 || !ok(mat[(fy - 4) * CW + wx])) continue;
+    // solid rock where the room goes, with a grain to spare all round
+    let solid = true; for (let dy = -11; dy <= 2 && solid; dy++) for (let j = 0; j <= 16; j++) { const xx = wx + d * j; if (xx < 4 || xx >= CW - 4 || !ok(mat[(fy + dy) * CW + xx])) { solid = false; break; } }
+    if (!solid) continue;
+    const cx = wx + d * 9;
+    if (Math.hypot(cx / CPT - w.heart.x, fy / CPT - w.heart.y) < 24 || w.logs.some(L => Math.abs(L.x / CELL - cx) < 40 && Math.abs(L.y / CELL - fy) < 30)) continue;
+    if (w.site && Math.abs((cx + 0.5) * CELL - w.site.cx) < w.site.w + 40) continue;
+    for (let dy = -10; dy <= 1; dy++) for (let j = 0; j <= 15; j++) {
+      const i = (fy + dy) * CW + wx + d * j, edge = dy === -10 || dy === 1 || j === 15;
+      if (j < 3) { mat[i] = dy > -9 && dy < 1 ? M.CRYST : M.SCRAP; continue; } // the window, framed
+      if (edge || j === 3) mat[i] = M.SCRAP; else { mat[i] = M.AIR; back[i] = M.METAL; }
+    }
+    for (let dy = -1; dy <= 0; dy++) for (let j = -1; j <= 1; j++) mat[(fy + dy) * CW + cx + j] = M.BONE; // the plinth
+    w.vault = { x: (cx + 0.5) * CELL, y: (fy - 1) * CELL, d };
   }
 }
 export const cidx = (x, y) => y * CW + x;

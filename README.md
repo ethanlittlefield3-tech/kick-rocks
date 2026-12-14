@@ -44,6 +44,19 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - **The Glass's last hall**, the crystal layer's disaster: no guardian, the cavern itself. The Glass ends in a tall hall lined with crystal, with glass spikes hanging from its roof, and the Rig lands on a **plug of crystal** it has to drill through before it can drop (the lever has nothing to do with it: the drill does). Run the drill and it grinds down, about two minutes at a slow throttle and one at full, with all the heat and jams that costs.
   - **The hall comes apart while the drill runs.** A spike glints and trickles grit for a second, then falls: on a miner out in the hall more often than not, otherwise anywhere, and often straight down the Rig's shaft. Glass on a miner takes a third of their suit; glass on the hull dents it and sometimes breaks a breach open on that side. A brace or foam above catches it. It comes about every six seconds for one miner and nearer four for seven, faster as the plug thins, slower on a planet the crew has been kind to.
   - **Through the plug, the floor goes.** The drop counts down by itself, the roof comes down for the last fifteen seconds, and anyone outside is left behind. The bar over the Rig says how far through the crew is, and why the drill has stopped if it has.
+- **Relics.** Every layer but the heart's hides a vault an earlier crew sealed: a small room shut in the rock beside a cave, framed in scrap, with a window of crystal that glows through the cave wall. Burn in and a relic lies on a bone plinth. Whoever takes it gives its one strange power to the character they play, for the rest of the descent (it rides down with the Rig and is in the save). A character holds one relic; taking another leaves the old one where the new one lay, for someone else. A descent holds a different set each time, never the same one twice:
+
+  | Relic | What it does |
+  | --- | --- |
+  | Spring Heel | Jump again in mid-air |
+  | Glass Eye | Feel what is alive through the rock around you |
+  | Lung Stone | Your suit's tank lasts twice as long |
+  | Feather Bone | No fall ever hurts you |
+  | Hush Stone | Everything you do makes half the noise |
+  | Second Wind | Once a layer, a blow that would kill you leaves you standing |
+  | Ember Heart | Your burner cuts a third faster |
+  | Deep Pouch | Carry six more chunks |
+
 - **Tool mastery.** A tool gets better the more a character uses it, for the rest of the descent: three ranks a tool, a named upgrade at each. Only a use that does something counts (rock worked on, something alive hit, a charge thrown, a chunk fired, a hook that caught), so hammering the air teaches nothing. Like skills, mastery belongs to the character, rides down with the Rig, is in the save, and is gone when the descent is. The rank shows in the corner of the tool on the belt, with a thin line for how far the next one is, and the locker lists what each tool has learned and what comes next.
 
   | Tool | I | II | III |
@@ -159,7 +172,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 290 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 300 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -182,12 +195,13 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/skills.js` | Skills: the seven trees, the special moves, points, and the sums that turn what a character has learned into their numbers and the crew's |
 | `src/kr/mastery.js` | Tool mastery: what each rank of each tool takes and does, and the check on a saved count |
 | `src/kr/combos.js` | Team combos: the six, what each is worth, and the check on a saved count |
+| `src/kr/relics.js` | The eight relics, their numbers, which layer's vault holds which, and checking who holds what |
 | `src/kr/tutorial.js` | The team tutorial: POOP's briefing pages (written for the device in hand) and the first shift's jobs |
 | `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules, each character's own moment |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, the Queen's own rules and numbers, and the Broodmother's numbers |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |
 | `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |
-| `src/kr/world.js` | The world of grains: materials, the seeded cave and its set pieces (the wreck, the Queen's nest, the Broodmother's garden, the Glass's last hall), the burner, bites, cave-ins, falling rubble and water, sending grains |
+| `src/kr/world.js` | The world of grains: materials, the seeded cave and its set pieces (the wreck, the Queen's nest, the Broodmother's garden, the Glass's last hall, the relics' vaults), the burner, bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |
 | `src/kr/miner.js` | A miner's body against the grains: run, jump, climb, ladders, swim, getting buried |

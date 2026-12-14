@@ -2,6 +2,7 @@
 // Each pixel stores a colour and, in alpha, how it is lit:
 //   alpha 0: empty · up to 0.7: height (0 deep, 0.7 high), the light pass turns it into a normal · 0.75..1: glows by itself
 import { hash, NMAT } from './world.js';
+import { RELICS, RELIC_IDS } from './relics.js';
 
 export const ENC = (h, e = 0) => e > 0 ? Math.round((0.75 + 0.25 * Math.min(1, e)) * 255) : Math.max(1, Math.round(Math.min(1, Math.max(0, h)) * 0.7 * 255));
 const hx = c => { const n = parseInt(c.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
@@ -190,7 +191,7 @@ function suitPal(col) {
   const c = [(col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255];
   return { k: hx('#16110e'), G: hx('#b9bfc6'), g: hx('#6d727a'), v: hx('#173247'), V: hx('#8fdcff'), y: hx('#fff2b0'), o: shade(c, 0.78), O: c, d: shade(c, 0.45), s: hx('#e9e1c9'), b: hx('#3a2e27') };
 }
-export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8], box: [[272, 0, 12, 9], [288, 0, 12, 9]], spike: [496, 454, 8, 22] };
+export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8], box: [[272, 0, 12, 9], [288, 0, 12, 9]], spike: [496, 454, 8, 22], relic: RELIC_IDS.map((_, i) => [i * 12, 524, 10, 10]) };
 export const pickFrame = i => [144 + (i % 8) * 20, 32 + Math.floor(i / 8) * 20, 20, 20];
 // the Rig's machines and fittings
 export const RG = {
@@ -285,6 +286,28 @@ function drawTool(id, ang, dot, size = 28) {
     else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) dot(x, y, hx('#16110e'), ENC(0.08));
   }
 }
+// the relics (relics.js): little things in text, d dark, m middle, l light, g glowing
+const RELIC_ART = {
+  heel: ['..........', '....gg....', '...gllg...', '...dlld...', '...dmmd...', '..ddmmd...', '.dmmmmdd..', 'dmmmmmmmd.', 'dddddddddd', '.g.g..g.g.'],
+  eye: ['...dddd...', '..dmmmmd..', '.dmllllmd.', 'dmllgglld.', 'dmlgddglmd', 'dmlgddglmd', 'dmllgglld.', '.dmllllmd.', '..dmmmmd..', '...dddd...'],
+  lung: ['....g.....', '...g..g...', '..dddd....', '.dmmmmd...', 'dmmllmmd..', 'dmllllmmd.', 'dmllglmmd.', 'dmmllmmmd.', '.dmmmmmd..', '..ddddd...'],
+  feather: ['........gl', '.......lmd', '......lmd.', '.....lmd..', '....lmd...', '...lmd....', '..lmd.....', '.lmd......', 'dd........', 'd.........'],
+  hush: ['..........', '..........', '...dddd...', '.ddmmmmdd.', 'dmmmllmmmd', 'dmmlggllmd', 'dmmmllmmmd', '.ddmmmmdd.', '...dddd...', '..........'],
+  wind: ['...ddd....', '..dmmmd...', '.dm..gmd..', '.dm.g.md..', '..d.gmd...', '...gmd....', '..gmd.....', '.gld......', 'gl........', '..........'],
+  ember: ['....g.....', '...glg....', '..glllg...', '.dllglld..', 'dmllgglmd.', 'dmlgggglmd', '.dmlgglmd.', '..dmllmd..', '...dmmd...', '....dd....'],
+  pouch: ['...dd.....', '..dmmd....', '...dd.....', '.dmmmmd...', 'dmmllmmd..', 'dmllglmmd.', 'dmmllmmmd.', 'dmmmmmmmd.', 'dmmmmmmmd.', '.ddddddd..'],
+};
+function drawRelicPix(id, put) {
+  const R = RELICS[id], A = RELIC_ART[id]; if (!R || !A) return; const L = hx(R.col[0]), D = hx(R.col[1]), Mi = L.map((v, k) => (v + D[k]) / 2);
+  A.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const ch = row[x]; if (ch === '.') continue; put(x, y, ch === 'd' ? D : ch === 'm' ? Mi : ch === 'l' ? L : [1, 1, 0.95].map((v, k) => (v + L[k]) / 2), ch === 'g' ? ENC(0, 1) : ENC(ch === 'd' ? 0.3 : ch === 'm' ? 0.55 : 0.7)); } });
+}
+export function drawRelics(put) { RELIC_IDS.forEach((id, i) => { const [ox, oy] = SP.relic[i]; drawRelicPix(id, (x, y, c, a) => put(ox + x, oy + y, c, a)); }); }
+// a relic as a little picture for the belt (a canvas, drawn large with hard pixels)
+export function relicIcon(id) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 12; const g = cv.getContext('2d'), im = g.createImageData(12, 12);
+  drawRelicPix(id, (x, y, c) => { const o = ((y + 1) * 12 + x + 1) * 4; im.data[o] = c[0] * 255; im.data[o + 1] = c[1] * 255; im.data[o + 2] = c[2] * 255; im.data[o + 3] = 255; });
+  g.putImageData(im, 0, 0); return cv;
+}
 // a tool as a little picture for the belt and the locker (a canvas, drawn large with hard pixels)
 export function toolIcon(id) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 28; const g = cv.getContext('2d'), im = g.createImageData(28, 28);
@@ -344,7 +367,7 @@ export function makeSprites(colors) {
   }
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = Math.hypot(x - 3.5, y - 3.5); if (q > 4.2) continue; const cage = q > 3.1 || x === 0 || y === 0; put(SP.blamp[0] + x, SP.blamp[1] + y, cage ? hx('#3a2e27') : q < 1.6 ? [1, 1, 0.9] : [1, 0.85, 0.5], cage ? ENC(0.3) : ENC(0, 1)); }
   drawRig(put);
-  drawCritters(put); drawQueen(put); drawBrood(put); drawSpike(put);
+  drawCritters(put); drawQueen(put); drawBrood(put); drawSpike(put); drawRelics(put);
   return d;
 }
 

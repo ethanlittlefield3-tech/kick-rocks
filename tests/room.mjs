@@ -67,6 +67,10 @@ try {
       const Hc = glass.cath, hf = Hc ? Hc.y / 4 : 0, gat = (x, y) => glass.mat[Math.floor(y / 4) * CW + Math.floor(x / 4)];
       ok('The Glass ends in a tall hall of crystal across the Rig\'s path, glass hanging from its roof where a miner can see it, and glass over the Rig\'s own shaft', !!Hc && hf === glass.rigStart.stopCy + WD.NEST_SILL && Hc.spikes.length >= 4 && Hc.spikes.every(q => gat(q.x, q.y + 2) === M.AIR && gat(q.x, q.y - 2) === M.CRYST && Hc.y - q.y < 36 * 4 && (q.x < glass.rigStart.cx * 4 || q.x > (glass.rigStart.cx + RG.RW) * 4)) && Hc.shaft.length === 4 && Hc.shaft.every(q => q.x > glass.rigStart.cx * 4 && q.x < (glass.rigStart.cx + RG.RW) * 4), Hc ? `${Hc.spikes.length} spikes, ${Math.round((Hc.x1 - Hc.x0) / 4)} grains wide` : 'no hall');
       ok('No other layer ends in one', !top.cath && !bloom.cath && !heart.cath && !WD.createWorld(4242, { layer: 2, last: true, biome: 'crystal' }).cath);
+      // a relic's vault: on every layer but the heart's, shut in the rock beside a cave, behind a window of crystal
+      const RL = await import('../src/kr/relics.js'), vaults = [top, bloom, glass].map(w => w.vault), V0 = top.vault, vat = (x, y) => top.mat[Math.floor(y / 4) * CW + Math.floor(x / 4)];
+      ok('Every layer but the heart\'s hides a relic\'s vault: a room shut in the rock beside a cave, a bone plinth inside, a crystal window to the cave', vaults.every(Boolean) && !heart.vault && vat(V0.x, V0.y + 2) === M.BONE && vat(V0.x, V0.y - 12) === M.AIR && [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].some(j => vat(V0.x - V0.d * (12 + j * 4), V0.y - 8) === M.CRYST), JSON.stringify(vaults));
+      ok('A descent\'s relics are never the same one twice, and a different planet hides them in a different order', [1, 2, 3, 77, 4242].every(sd => new Set([0, 1, 2, 3].map(l => RL.relicOf(sd, l))).size === 4) && new Set([1, 2, 3, 4, 5].map(sd => RL.relicOf(sd, 0))).size > 1);
       ok('No other layer has one of those either', !top.garden && !glass.garden && !heart.garden && !WD.createWorld(4242, { layer: 1, last: true, biome: 'fungal' }).garden);
     }
     ok('The Bloom is loam and caverns full of glowing fungus', share(bloom, M.FUNGUS) > 0.015 && share(bloom, M.AIR) > 0.25 && !share(bloom, M.HEART), `${(share(bloom, M.FUNGUS) * 100).toFixed(1)}% fungus`);
@@ -1036,6 +1040,55 @@ try {
     await kr(host, () => { KR.tutOn = false; });
   }
 
+  // ---- relics: one strange power each, sealed in a vault on the layer; whoever takes one gives it to the character they play ----
+  let relicsHeld = '{}';
+  {
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), RLm = await import('../src/kr/relics.js');
+    const hostHas = async p => { const i = await kr(p, () => KIT.net.myId), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    const take = async (p, x, y) => { await caveAt(p, { x, y }); await kr(p, ([x, y]) => { KR.goto(x, y); KR.suit = 1; }, [x, y]); await hostHas(p); await p.bringToFront(); await pause(p, 300); await p.keyboard.press('KeyE'); };
+    const V = await kr(host, () => KR.w.vault), want = await kr(host, () => [...KR.ents.values()].find(E => E.k === 'relic')?.rl);
+    ok('The vault\'s relic lies on its plinth on every machine', !!V && await everyone(p => waitFor(p, v => [...KR.ents.values()].some(E => E.k === 'relic' && Math.abs(E.x - v.x) < 6 && Math.abs(E.y - v.y) < 14), V, 10000)), JSON.stringify(V));
+    const c1 = await kr(f1, () => KR.cast[KIT.net.myId]); if (V) await take(f1, V.x + V.d * 12, V.y + 7);
+    ok('Taking it gives its power to the character the miner plays, on every machine, and the crew hears who took what', await everyone(p => waitFor(p, ([c, r]) => KR.run.rl[c] === r && ![...KR.ents.values()].some(E => E.k === 'relic'), [c1, want], 10000)) && await waitFor(f2, r => [...document.querySelectorAll('.nk-feed div')].some(d => d.textContent.includes('took the ' + r)), RLm.RELICS[want].name, 8000), `${await kr(host, () => JSON.stringify(KR.run.rl))}; miner ${await kr(f1, () => `at ${Math.round(KR.me.x)},${Math.round(KR.me.y)} ground ${KR.me.ground} prompt ${document.querySelector('.nk-prompt').textContent} dead ${KR.dead} menu ${Math.max(0, KR.menuT - KR.t).toFixed(1)}`)}; host has them at ${await kr(host, id => { const q = (KR.players.get(id) || {}).last; return q ? `${Math.round(q.x)},${Math.round(q.y)}` : '?'; }, await kr(f1, () => KIT.net.myId))}; relics ${await kr(host, () => [...KR.ents.values()].filter(E => E.k === 'relic').map(E => `${E.rl} ${Math.round(E.x)},${Math.round(E.y)}`).join(' '))}`);
+    // a character holds one relic: the one they had is left where the new one lay
+    const R1 = want === 'eye' ? 'lung' : 'eye', at1 = V ? { x: V.x + V.d * 12, y: V.y + 7 } : null;
+    if (V) { await kr(host, ([r, s]) => KR.spawnRelic(r, s.x, s.y - 14), [R1, at1]); await pause(f1, 600); await take(f1, at1.x, at1.y); }
+    ok('A character holds one relic: taking another leaves the old one where the new one lay, for anyone', !!V && await everyone(p => waitFor(p, ([c, r, s]) => KR.run.rl[c] === r && [...KR.ents.values()].some(E => E.k === 'relic' && Math.abs(E.x - s.x) < 14 && Math.abs(E.y - s.y) < 20), [c1, R1, at1], 10000)), await kr(host, () => JSON.stringify(KR.run.rl)));
+    await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'relic') KR.ents.delete(E.id); });
+    // a relic of numbers: the Deep Pouch, for a second miner, and both machines work it out the same
+    const c2 = await kr(f2, () => KR.cast[KIT.net.myId]), f2id2 = await kr(f2, () => KIT.net.myId), pk0 = await kr(f2, () => KR.my.pack);
+    // a flat room tall enough to jump twice in, far from the Rig
+    const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 30; y < cy; y++) for (let k = cx - 32; k <= cx + 32; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2 }; });
+    const sp = { x: room.x - 96, y: room.y };
+    await kr(host, s => KR.spawnRelic('pouch', s.x, s.y - 5), sp); await take(f2, sp.x, sp.y);
+    ok('The Deep Pouch makes that character\'s pack six chunks bigger, on their machine and in the host\'s sums', await waitFor(f2, n => KR.my.pack === n + 6, pk0, 10000) && await waitFor(host, ([id, n]) => KR.mods.get(id).pack === n + 6, [f2id2, pk0], 10000), `${pk0} to ${await kr(f2, () => KR.my.pack)}`);
+    // the Spring Heel: a jump in mid-air (the second press made on the miner's own machine at the top of the first, as a player would)
+    const hall = { x: room.x + 8, y: room.y };
+    await waitFor(f2, s => { for (let y = Math.floor(s.y / 4) - 29; y < Math.floor(s.y / 4); y++) for (const dx of [-8, 0, 8]) if (KR.w.mat[y * 800 + Math.floor(s.x / 4) + dx] !== 0) return false; return true; }, hall, 15000); // (the whole room has reached this miner's machine, roof and all)
+    await kr(host, s => KR.spawnRelic('heel', s.x, s.y - 8), hall); await take(f2, hall.x, hall.y);
+    await waitFor(f2, () => KR.my.jumps === 1 && KR.my.pack < 10, null, 10000); await waitFor(f2, () => KR.me.ground, null, 5000); await pause(f2, 400);
+    const J = await kr(f2, async () => {
+      const zz = ms => new Promise(r => setTimeout(r, ms)), key = t => dispatchEvent(new KeyboardEvent(t, { code: 'Space' })), y0 = KR.me.y;
+      let m = y0; const watch = setInterval(() => { m = Math.min(m, KR.me.y); }, 10);
+      key('keydown'); let k = 0; while (k++ < 300 && !(!KR.me.ground && KR.me.vy > -80)) await zz(10);
+      const mid = KR.me.y; key('keyup'); await zz(30); key('keydown');
+      for (let n = 0; n < 80; n++) { await zz(25); if (KR.me.ground && n > 4) break; } key('keyup'); clearInterval(watch);
+      return { rise: Math.round(y0 - m), first: Math.round(y0 - mid), at: [Math.round(KR.me.x), Math.round(KR.me.y)], roof: (() => { let n = 0; while (n < 40 && KR.w.mat[(Math.floor(y0 / 4) - 1 - n) * 800 + Math.floor(KR.me.x / 4)] === 0) n++; return n; })() };
+    });
+    ok('The Spring Heel jumps again in mid-air', J.rise > J.first + 20 && J.rise > 60, JSON.stringify(J) + ' (one jump rises about 50)');
+    // Second Wind: a blow that would kill leaves the miner standing, once a layer
+    const sp3 = { x: room.x + 72, y: room.y };
+    await kr(host, s => KR.spawnRelic('wind', s.x, s.y - 8), sp3); await take(f2, sp3.x, sp3.y);
+    await waitFor(f2, () => KR.my.spare === 1, null, 10000);
+    await kr(host, id => KIT.net.sendTo(id, { t: 'hurt', a: 3, why: 'eaten' }), f2id2);
+    ok('Second Wind leaves a miner standing after a blow that should have killed them, and the diary says so', await waitFor(f2, () => !KR.dead && KR.suit > 0.3 && KR.windUsed, null, 10000) && await waitFor(host, () => KR.run.diary.some(e => /should have died/.test(e.x)), null, 10000), await kr(f2, () => `suit ${KR.suit.toFixed(2)} dead ${KR.dead}`));
+    await kr(host, id => KIT.net.sendTo(id, { t: 'hurt', a: 3, why: 'eaten' }), f2id2);
+    ok('Only once a layer: the next one kills', await waitFor(f2, () => !!KR.dead, null, 10000));
+    await waitFor(f2, () => !KR.dead, null, 15000);
+    relicsHeld = await kr(host, () => JSON.stringify(KR.run.rl));
+    await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'relic') KR.ents.delete(E.id); });
+  }
+
   // ---- the floor of the first layer: the drop lever, a camp night, a save, and the layer under it ----
   ok('A descent is two layers, and the heart is not in the first one', (await Promise.all(all.map(p => kr(p, () => KR.run.layers === 2 && KR.run.layer === 0 && !KR.w.last && !KR.rig.last)))).every(Boolean));
   await kr(host, () => { KR.calm = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler' || E.k === 'queen') KR.ents.delete(E.id); KR.rigSet({ done: 1, thr: 0, ore: 23, hull: 0.8, heat: 0.2, breaches: [] }); });
@@ -1086,10 +1139,11 @@ try {
   ok('It is the planet\'s living layer: flesh and bone, in its own colours', (await Promise.all(all.map(p => kr(p, () => { let f = 0, b = 0; const m = KR.w.mat; for (let i = 0; i < m.length; i += 7) { if (m[i] === 18) f++; else if (m[i] === 19) b++; } return KR.w.biome === 'living' && f > 15000 && b > 800 && KR.view.amb[0] > KR.view.amb[2]; })))).every(Boolean));
   ok('The vote went the way of the most hands, and the layer below knows it', (await Promise.all(all.map(p => waitFor(p, ([v, m, c, e]) => KR.run.mod.vote === v && KR.run.mod.pick === 1 && KR.run.mod.calm === c && KR.run.mod.meaner === e && Math.abs(KR.run.mood - m) < 0.05, [told.vote, moodWant, won.calm || 0, won.meaner || 0], 10000)))).every(Boolean), `${told.vote}: ${won.name}`);
   ok('What the vote cost or bought is in the Rig, and the planet\'s mood moved with it', await kr(host, ([rig, d]) => Object.entries(d).every(([k, v]) => Math.abs(KR.rig[k] - Math.max(0, Math.min(1, (rig[k] || 0) + v))) < 0.04), [told.rig, won.rig || {}]), `mood ${told.mood.toFixed(2)} to ${moodWant.toFixed(2)}${won.rig ? ', rig ' + JSON.stringify(won.rig) : ''}`);
-  ok('POOP read from the diary at the table, and the diary rode down too, vote and all', told.quoted && (await Promise.all(all.map(p => kr(p, n => KR.run.diary.length >= n + 1 && /camp table/.test(KR.run.diary[n].x), told.diary)))).every(Boolean) && await kr(host, n => KR.readSave().diary.length === n + 1, told.diary));
+  ok('POOP read from the diary at the table, and the diary rode down too, vote and all', told.quoted && (await Promise.all(all.map(p => kr(p, n => KR.run.diary.length >= Math.min(n + 1, 40) && KR.run.diary.some(e => /camp table/.test(e.x)), told.diary)))).every(Boolean) && await kr(host, n => { const S = KR.readSave(); return S.diary.length === Math.min(n + 1, 40) && /camp table/.test(S.diary[S.diary.length - 1].x); }, told.diary), `${told.diary} lines before (the diary keeps the last 40)`);
   ok('The recordings found and the mood ride down with the Rig, and are in the save', (await Promise.all(all.map(p => kr(p, l => KR.run.logs.length === l.length && l.every(i => KR.run.logs.includes(i)), told.logs)))).every(Boolean) && await kr(host, ([v, m, l]) => { const S = KR.readSave(); return !!S && S.mod.vote === v && S.mod.pick === 1 && Math.abs(S.mood - m) < 0.01 && S.logs.length === l.length && Object.keys(S.flags).length === 1 && Object.keys(KR.run.flags).length === 1; }, [told.vote, moodWant, told.logs]) && told.flags === 1);
   ok('Skills ride down with the Rig, every character two points richer, on every machine and in the save', await agree(was => Object.keys(was).every(c => KR.run.sk[c].p === was[c].p + 2 && KR.run.sk[c].got.join() === was[c].got.join()), sk0) && await kr(host, () => JSON.stringify(KR.readSave().sk) === JSON.stringify(KR.run.sk)) && await kr(phone, () => KR.my.act === 'sonar'), Object.entries(sk0).map(([c, v]) => `${c} ${v.got.length}`).join(', '));
   ok('Tool mastery rides down with the Rig too, on every machine and in the save', await agree(() => KR.run.ms && Object.values(KR.run.ms).filter(v => v.jack >= 400 && v.charge >= 12 && v.foam >= 480).length === 1 && Object.values(KR.run.ms).filter(v => Object.keys(v).length).length === 1, null) && await kr(host, () => JSON.stringify(KR.readSave().ms) === JSON.stringify(KR.run.ms)));
+  ok('So do the relics, held by the same characters, on every machine and in the save', relicsHeld !== '{}' && await agree(h => JSON.stringify(KR.run.rl) === h, relicsHeld) && await kr(host, h => JSON.stringify(KR.readSave().rl) === h, relicsHeld), relicsHeld);
   ok('So do the combos the crew has pulled off', await agree(() => Object.keys(KR.run.combos).length === 6 && Object.values(KR.run.combos).every(n => n === 1), null) && await kr(host, () => JSON.stringify(KR.readSave().combos) === JSON.stringify(KR.run.combos)));
   ok('The Rig brought its hopper down with it, and dinner counts', await waitFor(f2, d => KR.rig.ore === 23 && KR.run.buff === d, dinner, 10000) && await kr(host, d => KR.run.buff === d, dinner), dinner);
   await host.screenshot({ path: 'tests/out/layer2.png' });

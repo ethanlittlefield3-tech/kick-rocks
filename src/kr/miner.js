@@ -68,6 +68,9 @@ export function stepBody(w, B, inp, dt) {
   let jumped = false;
   if (B.buf > 0 && (B.coyote > 0 || swim)) { B.vy = swim ? -190 : -300 * jm; B.buf = 0; B.coyote = 0; jumped = true; }
   else if (B.buf > 0 && B.cling) { B.vy = -285 * jm; B.vx = -B.cling * 175; B.face = -B.cling; B.buf = 0; B.cling = 0; jumped = true; }
+  // a jump in mid-air, for whoever can (the Spring Heel: inp.air of them before the boots touch something again)
+  else if (inp.jump && (inp.air | 0) > (B.airJ | 0) && !B.ground && !B.climb && !swim) { B.vy = -270 * jm; B.buf = 0; B.airJ = (B.airJ | 0) + 1; jumped = true; out.air2 = 1; }
+  if (B.ground || B.climb || B.cling || swim) B.airJ = 0;
   if (B.climb) { B.vy = -inp.my * 88; B.peakY = B.y; }
   else {
     B.vy += g * dt;
