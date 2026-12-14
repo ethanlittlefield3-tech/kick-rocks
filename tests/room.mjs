@@ -81,6 +81,9 @@ try {
     ok('A descent is the Crust, then the Bloom and the Glass in the order the planet\'s seed picks, then the Heart', ends && orders.size === 2, [...orders].join(' | '));
     { const CRm = await import('../src/kr/critters.js'), A = CRm.ANTI;
       ok('Antibodies are the Heart\'s own creature, and how far one notices a miner follows the planet\'s mood: a kind planet\'s leave everyone be', BIO.biome('living').crit.anti > 0 && !BIO.biome('crust').crit.anti && A.sense(0.6) === 0 && A.sense(0) > 60 && A.sense(-1) > A.sense(0) && A.group(-1) > A.group(0), `${A.sense(0.6)}, ${A.sense(0)}, ${A.sense(-1)} px`); }
+    { const FI = await import('../src/kr/finale.js'), STm = await import('../src/kr/story.js'), five = ['crack', 'wake', 'keep', 'truth', 'ghosts'];
+      const votes = [-0.8, 0, 0.8].map(m => [FI.finCall(m, true), FI.finCan(m, true)]), plain = [-0.8, 0, 0.8].map(m => FI.finCall(m, false));
+      ok('Five endings; a crew that has heard every earlier crew\'s recording gets a vote nobody else sees, between the kindest ending the mood offers and the truth', five.every(e => FI.ENDINGS[e] && FI.ENDINGS[e].line.length > 40) && votes.every(([id, can]) => { const c = STm.callById(id); return c && c.fin && c.opts.map(o => o.end).join() === can.join() && can[1] === 'truth'; }) && plain[0] === null && plain[1] === 'fin1' && plain[2] === 'fin2', JSON.stringify(votes)); }
     // ---- what earlier crews left: two recordings to a layer ----
     const ST = await import('../src/kr/story.js'), crust = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' }), crust2 = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' });
     const room = w => w.logs.length === 2 && w.logs.every(L => { const x = Math.floor(L.x / WD.CELL), fy = Math.round(L.y / WD.CELL) - 1; for (let d = 0; d < 6; d++) if (w.mat[(fy - d) * WD.CW + x] !== M.AIR) return false; return w.mat[(fy + 1) * WD.CW + x] !== M.AIR; });
@@ -1082,6 +1085,28 @@ try {
     const docHow = mended ? '' : await kr(doc, id => { const P = KR.players.get(id); return `doc ${KR.iAm} at ${Math.round(KR.me.x)},${Math.round(KR.me.y)}, crewmate ${P && P.s ? `${Math.round(P.s.x)},${Math.round(P.s.y)} flags ${P.s.l}` : '?'}, near ${KR.near ? KR.near.id : 'nothing'}, prompt ${document.querySelector('.nk-prompt').textContent}, hold ${KR.holdT.toFixed(2)}, menu ${Math.max(0, KR.menuT - KR.t).toFixed(1)}`; }, f2i);
     if (doc === pad) await kr(pad, () => { window.__pad.buttons[1].pressed = false; }); else await doc.keyboard.up('KeyE');
     ok('Doc patches a crewmate\'s visor and air line by holding use beside them, and the crewmate hears who did it', sees && mended, docHow || (sees ? '' : 'Doc never saw the wounds'));
+    // ghosts: a dead miner flies through rock, can be raised by Doc, can still work the Rig's buttons, and comes home by itself
+    const ghostHow = p => kr(p, () => `dead ${(+KR.dead || 0).toFixed(1)} at ${Math.round(KR.me.x)},${Math.round(KR.me.y)}, idle ${(+KR.ghostIdle || 0).toFixed(1)}, near ${KR.near ? KR.near.id : 'nothing'}, banner ${document.querySelector('.kr-dead').hidden ? 'hidden' : document.querySelector('.kr-dead').textContent}`);
+    await put(F2, room.x - 90); await kr(F2, () => { KR.tank = 0; KR.suit = 0.02; });
+    ok('A miner who dies is a ghost, and the whole crew sees it', await waitFor(F2, () => KR.dead > 0 && /ghost/i.test(document.querySelector('.kr-dead').textContent), null, 8000) && await everyone(p => waitFor(p, id => id === KIT.net.myId || !!(((KR.players.get(id) || {}).s || {}).d), f2i, 10000)), await ghostHow(F2));
+    await F2.bringToFront(); const gy = await kr(F2, () => KR.me.y); await F2.keyboard.down('KeyW'); await pause(F2, 900); await F2.keyboard.up('KeyW');
+    ok('A ghost flies where it is steered, through the rock, and the host sees it there', await kr(F2, y => KR.dead > 0 && KR.me.y < y - 60, gy) && await waitFor(host, ([id, y]) => { const q = (KR.players.get(id) || {}).last; return !!(q && q.d && q.y < y - 60); }, [f2i, gy], 8000), await ghostHow(F2));
+    await kr(F2, ([x, y]) => { KR.me.x = x; KR.me.y = y; KR.ghostIdle = -60; }, [room.x - 90, room.y]); await put(doc, room.x - 76);
+    const seesG = await waitFor(doc, id => KR.near && KR.near.id === 'raise' && KR.near.pid === id, f2i, 10000);
+    await doc.bringToFront(); if (doc === pad) await kr(pad, () => { window.__pad.buttons[1].pressed = true; }); else await doc.keyboard.down('KeyE');
+    const raisedOk = await waitFor(F2, () => !KR.dead && KR.suit > 0.3 && KR.suit < 0.8 && [...document.querySelectorAll('.nk-feed div')].some(d => /raised you/.test(d.textContent)), null, 12000);
+    if (doc === pad) await kr(pad, () => { window.__pad.buttons[1].pressed = false; }); else await doc.keyboard.up('KeyE');
+    ok('Doc raises a ghost where it is by holding use beside it', seesG && raisedOk && await kr(F2, x => Math.abs(KR.me.x - x) < 30, room.x - 90), `${seesG ? '' : 'Doc never saw the ghost; '}${await ghostHow(F2)}; doc near ${await kr(doc, () => KR.near ? KR.near.id : 'nothing')}`);
+    await kr(F2, () => { KR.tank = 0; KR.suit = 0.02; }); await waitFor(F2, () => KR.dead > 0, null, 8000);
+    // (the breaker: the throttle may be the drop lever by now)
+    await kr(host, () => KR.rigSet({ brk: 1 }));
+    const brkAt = await kr(F2, () => { const st = KR.station('breaker'); KR.me.x = st.x; KR.me.y = st.y; KR.ghostIdle = -60; KR.dead = 30; return [st.x, st.y]; });
+    const atBrk = await waitFor(F2, () => KR.near && KR.near.id === 'breaker', null, 8000) && await waitFor(host, ([id, s]) => { const q = (KR.players.get(id) || {}).last; return !!(q && q.d && Math.hypot(q.x - s[0], q.y - s[1]) < 8); }, [f2i, brkAt], 8000);
+    await F2.bringToFront(); await waitFor(F2, () => KR.t > KR.menuT, null, 5000); await F2.keyboard.press('KeyE');
+    ok('A ghost can still work the Rig\'s buttons', atBrk && await waitFor(host, () => KR.rig.brk === 0, null, 8000), `${await ghostHow(F2)}; breaker ${await kr(host, () => KR.rig.brk)}`);
+    await kr(host, () => KR.rigSet({ brk: 0 }));
+    await kr(F2, ([x, y]) => { KR.me.x = x; KR.me.y = y; KR.ghostIdle = 0; KR.dead = 3.5; }, [room.x - 90, room.y]);
+    ok('Left alone, the Rig pulls a ghost home, and a few seconds aboard bring it back to life', await waitFor(F2, () => !KR.dead && Math.abs(KR.me.y - KR.station('throttle').y) < 30, null, 30000), await ghostHow(F2));
     // aboard the Rig, a few seconds patches them too
     await kr(F2, () => { KR.addWound('crack'); KR.home(); });
     ok('A few seconds aboard the Rig patch a cracked visor', await waitFor(F2, () => !KR.wound.crack && document.querySelector('.kr-crack').hidden, null, 12000), await kr(F2, () => JSON.stringify(KR.wound)));
@@ -1163,7 +1188,7 @@ try {
     ok('Second Wind leaves a miner standing after a blow that should have killed them, and the diary says so', await waitFor(f2, () => !KR.dead && KR.suit > 0.3 && KR.windUsed, null, 10000) && await waitFor(host, () => KR.run.diary.some(e => /should have died/.test(e.x)), null, 10000), await kr(f2, () => `suit ${KR.suit.toFixed(2)} dead ${KR.dead}`));
     await kr(host, id => KIT.net.sendTo(id, { t: 'hurt', a: 3, why: 'eaten' }), f2id2);
     ok('Only once a layer: the next one kills', await waitFor(f2, () => !!KR.dead, null, 10000));
-    await waitFor(f2, () => !KR.dead, null, 15000);
+    await waitFor(f2, () => !KR.dead, null, 30000);
     relicsHeld = await kr(host, () => JSON.stringify(KR.run.rl));
     await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'relic') KR.ents.delete(E.id); });
   }

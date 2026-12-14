@@ -150,8 +150,9 @@ void main(){
   int mode = int(vTint.a + 0.5);
   if (mode == 1) { fragColor = vec4(vTint.rgb, 0.4); return; }
   if (mode == 3) { fragColor = vec4(vTint.rgb, 0.97); return; }
-  ivec2 lp = ivec2(floor(vL)); if (mode == 2) lp.x = int(vUv.z) - 1 - lp.x;
+  ivec2 lp = ivec2(floor(vL)); if (mode == 2 || mode == 6) lp.x = int(vUv.z) - 1 - lp.x;
   vec4 a = texelFetch(uAtlas, ivec2(vUv.xy) + lp, 0); if (a.a < 0.002) discard;
+  if (mode >= 4) { if (((lp.x + lp.y) & 1) == 1 && a.a < 0.74) discard; float l = dot(a.rgb, vec3(0.3, 0.55, 0.15)); fragColor = vec4((0.35 + 0.9 * l) * vTint.rgb, 0.8); return; } // a ghost: every other pixel, pale and lit from inside
   fragColor = vec4(a.rgb * vTint.rgb, a.a);
 }`;
 
@@ -190,10 +191,10 @@ export function createView(renderer, colors) {
   const sprMesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SPR_VS, fragmentShader: SPR_FS, uniforms: sprU, depthTest: false, depthWrite: false, blending: THREE.NoBlending, side: THREE.DoubleSide }));
   sprMesh.frustumCulled = false; const sprScene = new THREE.Scene(); sprScene.add(sprMesh);
   let n = 0;
-  // draw: x, y top-left in world px; uv [x, y, w, h] in the sprite atlas; flip; tint [r,g,b]
+  // draw: x, y top-left in world px; uv [x, y, w, h] in the sprite atlas; flip; tint [r,g,b]; ghost: half its pixels, pale, glowing
   // (written straight into the arrays: a few hundred of these a frame, and three throwaway arrays each added up to work for the garbage collector)
   const R = aRect.array, U = aUv.array, T = aTint.array;
-  V.sprite = (x, y, uv, flip = false, tint = null) => { if (n >= MAXSPR) return; const k = n++ * 4; R[k] = Math.round(x); R[k + 1] = Math.round(y); R[k + 2] = uv[2]; R[k + 3] = uv[3]; U[k] = uv[0]; U[k + 1] = uv[1]; U[k + 2] = uv[2]; U[k + 3] = uv[3]; if (tint) { T[k] = tint[0]; T[k + 1] = tint[1]; T[k + 2] = tint[2]; } else T[k] = T[k + 1] = T[k + 2] = 1; T[k + 3] = flip ? 2 : 0; };
+  V.sprite = (x, y, uv, flip = false, tint = null, ghost = false) => { if (n >= MAXSPR) return; const k = n++ * 4; R[k] = Math.round(x); R[k + 1] = Math.round(y); R[k + 2] = uv[2]; R[k + 3] = uv[3]; U[k] = uv[0]; U[k + 1] = uv[1]; U[k + 2] = uv[2]; U[k + 3] = uv[3]; if (tint) { T[k] = tint[0]; T[k + 1] = tint[1]; T[k + 2] = tint[2]; } else T[k] = T[k + 1] = T[k + 2] = 1; T[k + 3] = (flip ? 2 : 0) + (ghost ? 4 : 0); };
   // a solid block of colour (particles); glow: it lights itself
   V.rect = (x, y, w, h, c, glow = false) => { if (n >= MAXSPR) return; const k = n++ * 4; R[k] = Math.round(x); R[k + 1] = Math.round(y); R[k + 2] = w; R[k + 3] = h; U[k] = 0; U[k + 1] = 0; U[k + 2] = w; U[k + 3] = h; T[k] = c[0]; T[k + 1] = c[1]; T[k + 2] = c[2]; T[k + 3] = glow ? 3 : 1; };
 

@@ -47,7 +47,7 @@ export function pages(g, dev) {
       '<b>Heat</b>: the drill runs hot. Open the <b>coolant valve</b> before it cooks. Ice in the chute fills the coolant.',
       '<b>Air</b> comes from the Rig. Outside, clip an air line at a door or live off your suit\'s tank.',
       '<b>Hull</b>: things chew on it. Patch a breach by holding ' + g('use') + ' on it. A jammed drill needs a kick at the motor; a tripped breaker needs a hand in the reactor room.',
-      '<b>Your suit</b> is your health. A hard hit can crack your visor (your lamp reaches less) or nick your air line (your tank leaks). A few seconds aboard the Rig patches both, and so does Doc out in the caves.',
+      '<b>Your suit</b> is your health. A hard hit can crack your visor (your lamp reaches less) or nick your air line (your tank leaks). A few seconds aboard the Rig patches both, and so does Doc out in the caves. Die and you are a <b>ghost</b>: fly back aboard to come back to life, or let Doc raise you where you are.',
       'The <b>hub</b> (' + g('hub') + ') shows all of it, and the top line in the corner always says what matters most.',
     ] },
     { h: 'HOW TO PLAY' + (touch ? ' (PHONE)' : pad ? ' (CONTROLLER)' : ' (KEYBOARD AND MOUSE)'), p: [

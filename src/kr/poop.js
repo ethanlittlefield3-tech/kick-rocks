@@ -65,6 +65,8 @@ export const LINES = {
   heaveHit: ['When it swells up like that, roll through it, {n}. Through.', 'That is what a heartbeat does at this range. Roll.'],
   fin3: ['It stopped. IT STOPPED. Vote, then kick it, all of you, NOW.', 'Flatline. You have half a minute. Decide what it is for and kick it.'],
   finRestart: ['Too slow. It is beating again.', 'And it is back. Hurt it again.'],
+  ghosts: ['Every suit is reading zero. Every single one. ... And you are all still standing there. Fine. Kick it.', 'Crew status: dead. Crew status: still kicking, apparently. Go on, then.'],
+  truth: ['Eleven good beats and a bad one. Every crew wrote it down. You know what to do with that.'],
   kick: ['It flinched. Again.', 'Harder, {n}. Like it owes you money.', 'The rock is pissed now.'],
   blast: ['{n} stood next to the bang. There is {n} on everything.', '{n} is now a fine red mist. Fuse discipline, people.', 'Boom. No more {n}. Throw it, then RUN, you muppets.'],
   boom: ['Fire in the hole. Thank you for the warning, {n}. Oh wait.', 'Boom. {n} is redecorating.', 'That was a perfectly good wall, {n}.', 'I felt that one in my bolts.'],

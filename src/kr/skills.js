@@ -104,7 +104,7 @@ export const TREES = {
       S('o-a4', 'Rebreather', 'Another 30% on the tank.', { m: { air: 1.3 } }),
     ] },
     { name: 'Ghostline', skills: [
-      S('o-g1', 'Quick return', 'When you die you are back on the bridge in half the time.', { m: { back: 0.5 } }),
+      S('o-g1', 'Quick return', 'Dead, you come back to life aboard in half the time.', { m: { back: 0.5 } }),
       S('o-g2', 'Come back, all of you', 'The whole crew comes back a third sooner.', { tm: { backAll: 0.67 } }),
       S('o-g3', 'Thick hide', 'Your suit takes 15% less from everything.', { m: { armor: 0.85 } }),
       S('o-g4', 'Unfinished business', 'Once a layer you come back where you fell, not on the bridge.', { a: { rise: 1 } }),

@@ -23,10 +23,15 @@ export const ENDINGS = {
   crack: { name: 'Crack it', line: 'The heart shattered. The crew rode the blast up and out and went home rich, and the planet went dark behind them.' },
   wake: { name: 'Wake it', line: 'The kick did not kill the heart. It woke it. The planet rose out of its sleep and threw the crew back to their stars, gently.' },
   keep: { name: 'Stay and keep it', line: 'The crew stayed to keep it. Years later their lamps are still down there in the dark, and the heart is still beating.' },
+  truth: { name: 'Kick it in time', line: 'They kicked with the beat, eleven and one, until the bad one came out right. For the first time in centuries the heart beat clean, and by morning every wreck on the surface had its helm back.' },
+  ghosts: { name: 'Ghosts', line: 'Nobody walked out of the heart. Their ghosts kicked it anyway, and it heard them. Up top there is a new wreck now, with a recording on it for the next crew.' },
 };
 // which endings a planet in this mood offers at the kick: an angry one only the one, otherwise two for the crew to vote between
 export const endingsFor = m => m <= -0.3 ? ['crack'] : m >= 0.3 ? ['wake', 'keep'] : ['crack', 'wake'];
-export const finCall = m => { const e = endingsFor(m); return e.length < 2 ? null : e[0] === 'crack' ? 'fin1' : 'fin2'; };
+// the vote at the kick, if there is one. A crew whose browser has heard every earlier crew's recording (truth) gets a choice nobody
+// else sees, against the kindest ending the mood offers
+export const finCall = (m, truth = false) => { const e = endingsFor(m); if (truth) return { crack: 'fint1', wake: 'fint2', keep: 'fint3' }[e[e.length - 1]]; return e.length < 2 ? null : e[0] === 'crack' ? 'fin1' : 'fin2'; };
+export const finCan = (m, truth = false) => truth ? [endingsFor(m).slice(-1)[0], 'truth'] : endingsFor(m);
 // where things grow on the chamber's wall: from the heart's middle (x, y in px) out along each angle (degrees, y down) to the first
 // solid grain, then back into the air. The sides and the floor; never the roof, where the drill came through
 export const KNOT_AT = [180, 0, 140, 40, 90, 160, 20];

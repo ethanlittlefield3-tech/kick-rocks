@@ -15,6 +15,8 @@ body[data-device="touch"] #nk-hud { display: none; }
 .nk-feed { max-width: calc(100vw - 310px); } .nk-feed div { max-width: 100%; box-sizing: border-box; }
 .kr-dead { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; font: 28px KPixel, monospace; color: #ff6a5a; text-shadow: 0 2px 0 #000; text-align: center; }
 .kr-dead small { display: block; font-size: 18px; color: #f4ecd8; }
+.kr-dead.ghost { top: auto; bottom: 128px; transform: translate(-50%, 0); font-size: 20px; color: #9fdcff; letter-spacing: 3px; }
+.kr-dead.ghost small { font-size: 14px; letter-spacing: 0; color: #d6ecff; margin-top: 4px; }
 
 /* ---------- the hub: the Rig's pixel screen ---------- */
 .kr-strip { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 6; pointer-events: none; font: 18px/1.15 KPixel, monospace; color: #b9f5cf; background: rgba(6, 16, 11, .8); border: 2px solid #2c5a41; padding: 5px 9px 6px; text-shadow: 0 1px 0 #000; width: 268px; }

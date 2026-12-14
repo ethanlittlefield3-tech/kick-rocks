@@ -104,6 +104,16 @@ export const FIN_CALLS = [
   { id: 'fin2', fin: 1, title: 'What the kick is for', text: 'It has stopped. It is not fighting you any more. Decide what the kick is for.', idle: 0, opts: [
     { name: 'Wake it', does: 'Kick it back to life, and see what it does for the crew that did.', end: 'wake' },
     { name: 'Stay and keep it', does: 'Nobody goes home. Somebody has to look after it.', end: 'keep' }] },
+  // (only for a crew that has heard every earlier crew's recording: the truth)
+  { id: 'fint1', fin: 1, title: 'What the kick is for', text: 'It has stopped. Every crew before you left a piece of the same story, and you have heard them all.', idle: 0, opts: [
+    { name: 'Crack it', does: 'Shatter it and ride the blast home, rich. The planet goes dark.', end: 'crack' },
+    { name: 'Kick it in time', does: 'Eleven good beats and a bad one, every crew wrote it down. Kick with the beat and put the bad one right.', end: 'truth' }] },
+  { id: 'fint2', fin: 1, title: 'What the kick is for', text: 'It has stopped. Every crew before you left a piece of the same story, and you have heard them all.', idle: 0, opts: [
+    { name: 'Wake it', does: 'Kick it back to life, and see what it does for the crew that did.', end: 'wake' },
+    { name: 'Kick it in time', does: 'Eleven good beats and a bad one, every crew wrote it down. Kick with the beat and put the bad one right.', end: 'truth' }] },
+  { id: 'fint3', fin: 1, title: 'What the kick is for', text: 'It has stopped. Every crew before you left a piece of the same story, and you have heard them all.', idle: 0, opts: [
+    { name: 'Stay and keep it', does: 'Nobody goes home. Somebody has to look after it.', end: 'keep' },
+    { name: 'Kick it in time', does: 'Eleven good beats and a bad one, every crew wrote it down. Kick with the beat and put the bad one right.', end: 'truth' }] },
 ];
 export const callById = id => CALLS.find(c => c.id === id) || FIN_CALLS.find(c => c.id === id) || null;
 export const callFor = (seed, layer) => CALLS[(Math.floor(h(seed, 950) * CALLS.length) + layer * 2) % CALLS.length];
