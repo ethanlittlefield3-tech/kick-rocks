@@ -4,9 +4,6 @@
 #nk-hudkit .nk-compass, #nk-hudkit .nk-cross { display: none; }
 #nk-hud { top: auto; left: auto; right: max(12px, env(safe-area-inset-right)); transform: none; bottom: max(10px, env(safe-area-inset-bottom)); font-size: 12px; opacity: .85; }
 body[data-device="touch"] #nk-hud { display: none; }
-.kr-team { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 6; pointer-events: none; font: 20px/1.2 KPixel, monospace; color: #f4ecd8; background: rgba(14, 11, 10, .62); border: 1px solid rgba(244, 236, 216, .18); border-radius: 6px; padding: 6px 12px; text-align: left; text-shadow: 0 1px 0 #000; }
-.kr-team b { color: #ffcf6a; font-weight: 400; }
-.kr-team .hb { color: #ff5a6a; }
 .kr-tags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
 .kr-tags div { position: absolute; transform: translate(-50%, -100%); font: 16px KPixel, monospace; white-space: nowrap; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
 .kr-say { position: fixed; z-index: 7; transform: translate(-50%, -100%); pointer-events: none; font: 22px KPixel, monospace; color: #16110e; background: #f4ecd8; border: 2px solid #16110e; padding: 2px 10px 4px; white-space: nowrap; }
@@ -14,3 +11,34 @@ body[data-device="touch"] #nk-hud { display: none; }
 .nk-feed .poop { color: #8fdcff; }
 .kr-dead { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; font: 28px KPixel, monospace; color: #ff6a5a; text-shadow: 0 2px 0 #000; text-align: center; }
 .kr-dead small { display: block; font-size: 18px; color: #f4ecd8; }
+
+/* ---------- the hub: the Rig's pixel screen ---------- */
+.kr-strip { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 6; pointer-events: none; font: 18px/1.15 KPixel, monospace; color: #b9f5cf; background: rgba(6, 16, 11, .8); border: 2px solid #2c5a41; padding: 5px 9px 6px; text-shadow: 0 1px 0 #000; width: 268px; }
+.kr-strip b, .kr-hub b { color: #ffe9a8; font-weight: 400; }
+.kr-depth i { display: inline-block; width: 48px; height: 7px; margin: 0 2px; background: #0b2016; border: 1px solid #2c5a41; vertical-align: middle; }
+.kr-depth u, .kr-g u { display: block; height: 100%; background: #5fd08a; }
+.kr-depth em { font-style: normal; float: right; color: #5fd08a; } .kr-depth em.t0 { color: #ffb347; }
+.kr-gs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 3px 0 2px; }
+.kr-g span { display: block; font-size: 13px; letter-spacing: 1px; color: #7fc79f; }
+.kr-g i { display: block; height: 7px; background: #0b2016; border: 1px solid #2c5a41; } .kr-g u { background: var(--c); }
+.kr-g.warn span { color: #ffcf6a; } .kr-g.bad span { color: #ff5a4a; animation: kr-blink .5s steps(2) infinite; }
+@keyframes kr-blink { 50% { opacity: .25; } }
+.kr-hop { font-size: 15px; color: #7fc79f; }
+.kr-todo { font-size: 16px; margin-top: 2px; } .kr-todo small { color: #7fc79f; }
+.s3 { color: #ff6a5a; } .s2 { color: #ffcf6a; } .s1 { color: #b9f5cf; } .s0 { color: #5fd08a; }
+.kr-hub { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.kr-hub[hidden], .kr-strip[hidden] { display: none; }
+.kr-hub-in { font: 18px/1.2 KPixel, monospace; color: #b9f5cf; background: rgba(6, 16, 11, .94); border: 3px solid #2c5a41; box-shadow: 0 0 0 3px #06100b, 0 0 40px rgba(95, 208, 138, .18); padding: 10px 14px 12px; width: min(94vw, 700px); max-height: 94vh; overflow: hidden; text-shadow: 0 1px 0 #000; }
+.kr-hub-h { font-size: 24px; color: #5fd08a; border-bottom: 2px solid #2c5a41; margin-bottom: 8px; padding-bottom: 4px; } .kr-hub-h small { font-size: 14px; color: #3d8a60; margin-left: 8px; }
+.kr-hub-b { display: flex; gap: 14px; align-items: flex-start; }
+.kr-bp { height: min(64vh, 430px); width: auto; image-rendering: pixelated; border: 2px solid #2c5a41; flex: none; }
+.kr-hub-r { flex: 1; min-width: 0; }
+.kr-g.big { display: grid; grid-template-columns: 52px 1fr 34px; gap: 6px; align-items: center; margin: 2px 0; } .kr-g.big span { font-size: 16px; } .kr-g.big i { height: 10px; } .kr-g.big b { text-align: right; }
+.kr-vit p { margin: 6px 0 0; font-size: 15px; color: #7fc79f; }
+.kr-hub-t { margin-top: 9px; font-size: 15px; letter-spacing: 1px; color: #3d8a60; border-bottom: 1px solid #1d3d2c; }
+.kr-list { margin: 3px 0 0; padding-left: 24px; } .kr-list li { margin: 1px 0; }
+.kr-crew div { display: grid; grid-template-columns: 10px 1fr auto 62px 66px; gap: 6px; align-items: center; font-size: 16px; } .kr-crew i { width: 8px; height: 8px; } .kr-crew em { font-style: normal; color: #7fc79f; } .kr-crew b { color: #7fc79f; text-align: right; } .kr-crew b.bad { color: #ff6a5a; } .kr-crew .dead { opacity: .5; }
+@media (max-height: 480px) { .kr-hub-in { font-size: 15px; padding: 6px 10px; } .kr-bp { height: 72vh; } .kr-strip { font-size: 14px; width: 214px; } .kr-g span { font-size: 11px; } .kr-hop { font-size: 12px; } .kr-todo { font-size: 13px; } }
+/* six touch buttons: the ones used most sit lowest, under the thumb */
+#nk-touch .tb[data-act="hub"] { order: 1; } #nk-touch .tb[data-act="lamp"] { order: 2; } #nk-touch .tb[data-act="use"] { order: 3; } #nk-touch .tb[data-act="kick"] { order: 4; } #nk-touch .tb[data-act="dig"] { order: 5; } #nk-touch .tb[data-act="jump"] { order: 6; }
+@media (max-height: 480px) { #nk-touch .btns { grid-template-columns: repeat(2, 62px); gap: 8px; } #nk-touch .tb { width: 62px; height: 62px; } }

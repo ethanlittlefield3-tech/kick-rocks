@@ -14,15 +14,15 @@ const VS = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy 
 
 const WORLD_FS = /* glsl */`
 precision highp float; precision highp int;
-uniform sampler2D uCells, uAtlas; uniform vec2 uCam, uView; uniform float uTime, uPulse; uniform vec3 uRim[${NMAT}];
+uniform sampler2D uCells, uAtlas; uniform vec2 uCam, uView, uRig; uniform float uTime, uPulse; uniform vec3 uRim[${NMAT}];
 out vec4 fragColor;
 ivec4 C(ivec2 c){ if(c.x<0||c.y<0||c.x>=${CW}||c.y>=${CH}) return ivec4(3,3,0,0); return ivec4(texelFetch(uCells,c,0)*255.0+0.5); }
-bool sol(int m){ return m != 0 && m != ${M.WATER}; }
+bool sol(int m){ return m != 0 && m != ${M.WATER} && m != ${M.DOOR}; }
 float so(ivec2 c){ return sol(C(c).r) ? 1.0 : 0.0; }
 // is this pixel rock? The four nearest grains are blended, so edges run smooth and loose grains come out round
 bool S(vec2 p){ vec2 g = p / ${CELL}.0 - 0.5; ivec2 b = ivec2(floor(g)); vec2 f = g - vec2(b);
   return mix(mix(so(b), so(b + ivec2(1,0)), f.x), mix(so(b + ivec2(0,1)), so(b + ivec2(1,1)), f.x), f.y) > 0.5; }
-vec4 atl(int m, ivec2 p){ return texelFetch(uAtlas, ivec2(p.x & 127, m*128 + (p.y & 127)), 0); }
+vec4 atl(int m, ivec2 p){ if (m == ${M.METAL}) p -= ivec2(uRig); return texelFetch(uAtlas, ivec2(p.x & 127, m*128 + (p.y & 127)), 0); } // the hull's plates ride down with the Rig
 float hOf(float a){ return a < 0.74 ? a/0.7 : 0.8; }
 vec4 enc(vec3 c, float h, float e){ return vec4(c, e > 0.0 ? 0.75 + 0.25*min(e,1.0) : max(1.0/255.0, clamp(h,0.0,1.0)*0.7)); }
 float hsh(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
@@ -88,6 +88,12 @@ void main(){
       vec3 wc = isTop ? vec3(0.55,0.85,1.0) : mix(fragColor.rgb, vec3(0.1,0.3,0.48), 0.7);
       fragColor = enc(wc, 0.3, isTop ? 0.35 : 0.0);
     }
+  }
+  // an airlock curtain: a field that holds the air in and lets a suit through
+  if (c.r == ${M.DOOR}) {
+    float k = fract(float(wp.x + wp.y) * 0.125 - uTime * 0.9), f = hsh(vec2(wp) + floor(uTime * 12.0));
+    vec3 cc = mix(fragColor.rgb, vec3(0.25, 0.85, 1.0), 0.3 + 0.25 * step(k, 0.25));
+    fragColor = enc(cc, 0.3, k < 0.12 || f > 0.985 ? 0.7 : 0.18);
   }
 }`;
 
@@ -160,7 +166,7 @@ export function createView(renderer, colors) {
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.PlaneGeometry(1, 1);
   const pass = (fs, uniforms) => { const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending }); const s = new THREE.Scene(); const m = new THREE.Mesh(quad, mat); m.frustumCulled = false; s.add(m); return { s, u: uniforms }; };
   const rim = RIM.map(c => new THREE.Vector3(...c));
-  const world = pass(WORLD_FS, { uCells: { value: cells }, uAtlas: { value: atlas }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uTime: { value: 0 }, uPulse: { value: 0 }, uRim: { value: rim } });
+  const world = pass(WORLD_FS, { uCells: { value: cells }, uAtlas: { value: atlas }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uRig: { value: new THREE.Vector2() }, uTime: { value: 0 }, uPulse: { value: 0 }, uRim: { value: rim } });
   const light = pass(LIGHT_FS, { uAlb: { value: rtA.texture }, uLight: { value: lightTex }, uCam: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() }, uWorld: { value: new THREE.Vector2(W * TILE, H * TILE) }, uSteps: { value: 6 }, uAmb: { value: new THREE.Vector3() } });
   const blit = pass(BLIT_FS, { uSrc: { value: rtB.texture }, uScale: { value: 4 }, uOff: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() } });
 
@@ -183,9 +189,9 @@ export function createView(renderer, colors) {
   let dirty0 = 0, dirty1 = CH - 1, first = true;
   // alpha says where a grain sits: 1 deep in rock, 2 well out in the open (every grain within two is the same), else 0 near an edge
   const mark = new Uint8Array(CW * CH); let todo = [];
-  const isSol = m => m !== 0 && m !== M.WATER;
+  const isSol = m => m !== 0 && m !== M.WATER && m !== M.DOOR;
   function flag(w, i) {
-    const x = i % CW, y = (i / CW) | 0, mat = w.mat, m = mat[i]; if (x < 2 || y < 2 || x >= CW - 2 || y >= CH - 2 || m === M.WATER) return 0;
+    const x = i % CW, y = (i / CW) | 0, mat = w.mat, m = mat[i]; if (x < 2 || y < 2 || x >= CW - 2 || y >= CH - 2 || m === M.WATER || m === M.DOOR) return 0;
     const s = isSol(m);
     for (let j = -2; j <= 2; j++) { const o = i + j * CW; for (let k = -2; k <= 2; k++) { const q = mat[o + k]; if (s ? !isSol(q) : q !== 0) return 0; } }
     return s ? 1 : 2;
@@ -198,6 +204,14 @@ export function createView(renderer, colors) {
       todo.length = 0;
     } else { for (let i = 0; i < CW * CH; i++) { put(i); cellData[i * 4 + 3] = flag(w, i); } dirty0 = 0; dirty1 = CH - 1; }
   };
+  // a whole box of grains at once (the Rig moving)
+  V.syncRect = (w, x0, y0, x1, y1) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0, i = y * CW + x0, o = i * 4; x <= x1; x++, i++, o += 4) { cellData[o] = w.mat[i]; cellData[o + 1] = w.back[i]; cellData[o + 2] = w.stg[i]; }
+    const a = Math.max(0, x0 - 2), b = Math.min(CW - 1, x1 + 2), c = Math.max(0, y0 - 2), d = Math.min(CH - 1, y1 + 2);
+    for (let y = c; y <= d; y++) for (let x = a, i = y * CW + a; x <= b; x++, i++) cellData[i * 4 + 3] = flag(w, i);
+    if (c < dirty0) dirty0 = c; if (d > dirty1) dirty1 = d;
+  };
+  V.rig = { x: 0, y: 0 };
   function uploadCells() {
     if (dirty1 < dirty0) return;
     if (first) { cells.needsUpdate = true; first = false; renderer.initTexture(cells); }
@@ -239,10 +253,10 @@ export function createView(renderer, colors) {
         let att = 1 - d / r; att *= (0.55 + 0.45 * att) * L.i;
         if (L.cone && d > 1.2) { let a = Math.atan2(dy, dx) - L.cone[0]; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); if (a > L.cone[1]) att *= 0.06; else if (a > L.cone[1] * 0.65) att *= 0.45; }
         if (att < 0.01) continue;
-        // walk the line toward the light; a tile that is mostly rock in between casts a shadow
-        const steps = Math.ceil(d * 1.6); let blocked = false;
-        for (let k = 1; k < steps; k++) { const cx = Math.floor(L.x + (dx * k) / steps), cy = Math.floor(L.y + (dy * k) / steps); if (cx === tx && cy === ty) break; if (cx === sx && cy === sy) continue; if (fill[cy * W + cx] >= 9) { blocked = true; break; } }
-        if (blocked) continue;
+        // walk the line toward the light; each tile in between lets through as much as it is empty
+        const steps = Math.ceil(d * 1.6); let last = -1;
+        for (let k = 1; k < steps && att > 0.01; k++) { const cx = Math.floor(L.x + (dx * k) / steps), cy = Math.floor(L.y + (dy * k) / steps); if (cx === tx && cy === ty) break; if (cx === sx && cy === sy) continue; const j = cy * W + cx; if (j === last) continue; last = j; const f = fill[j]; if (f) att *= f >= 15 ? 0 : 1 - f / 16; }
+        if (att < 0.01) continue;
         const i = ty * W + tx; LR[i] += L.c[0] * att; LG[i] += L.c[1] * att; LB[i] += L.c[2] * att;
       }
     }
@@ -268,7 +282,7 @@ export function createView(renderer, colors) {
     uploadCells();
     castLights(w);
     const cam = [Math.round(V.cam.x), Math.round(V.cam.y)];
-    world.u.uCam.value.set(...cam); world.u.uView.value.set(V.vw, V.vh); world.u.uTime.value = t; world.u.uPulse.value = pulse;
+    world.u.uCam.value.set(...cam); world.u.uView.value.set(V.vw, V.vh); world.u.uTime.value = t; world.u.uPulse.value = pulse; world.u.uRig.value.set(V.rig.x, V.rig.y);
     light.u.uCam.value.set(...cam); light.u.uView.value.set(V.vw, V.vh); light.u.uSteps.value = V.steps; light.u.uAmb.value.set(...V.amb);
     blit.u.uScale.value = V.scale; blit.u.uView.value.set(V.vw, V.vh);
     g.instanceCount = n; aRect.needsUpdate = aUv.needsUpdate = aTint.needsUpdate = true;

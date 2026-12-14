@@ -92,7 +92,7 @@ export function makeTileAtlas() {
 export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3]];
 
 // ---------- sprites ----------
-export const SPR_W = 512, SPR_H = 256;
+export const SPR_W = 512, SPR_H = 512;
 const BODY = [
   '......kkkkkk......',
   '....kkGGGGGGkk....',
@@ -131,6 +131,13 @@ function suitPal(col) {
 }
 export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8] };
 export const pickFrame = i => [144 + (i % 8) * 20, 32 + Math.floor(i / 8) * 20, 20, 20];
+// the Rig's machines and fittings
+export const RG = {
+  reactor: [0, 256, 44, 56], tanks: [48, 256, 36, 56], console: [88, 256, 34, 22], lever: [124, 256, 18, 22], screen: [144, 256, 30, 22],
+  chute: [176, 256, 40, 26], air: [220, 256, 30, 40], breaker: [252, 256, 14, 20], motor: [0, 316, 64, 40], ladder: [120, 316, 16, 8],
+  lamp: [140, 316, 12, 6], breach: [156, 316, 12, 16], ping: [172, 316, 9, 12], valve: [184, 316, 14, 16], beacon: [200, 316, 6, 10],
+};
+export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 
 export function makeSprites(colors) {
   const d = new Uint8Array(SPR_W * SPR_H * 4);
@@ -167,5 +174,79 @@ export function makeSprites(colors) {
     for (let t = -4; t <= 4; t += 0.5) { const bend = (t * t) * 0.06; dot(cx + dx * (8 - bend) + px * t, cy + dy * (8 - bend) + py * t, t > 3 ? [1, 1, 1] : hx('#c9ced4'), 0.9, 0); }
     dot(cx + dx * 7.6 + px * 4.4, cy + dy * 7.6 + py * 4.4, [1, 1, 0.9], 0.9, 0.7);
   }
+  drawRig(put);
   return d;
+}
+
+// ---------- the Rig's machines: plain shapes with a height for every pixel, so the room lamps light them ----------
+function drawRig(put) {
+  const P = (x, y, c, h = 0.5, e = 0) => put(x, y, typeof c === 'string' ? hx(c) : c, ENC(h, e));
+  // a plate: dark outline, a lit top-left edge and a shaded bottom-right one
+  const plate = (x, y, w, h, col, ht = 0.6) => { const c = hx(col); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const edge = !i || !j || i === w - 1 || j === h - 1; if (edge) P(x + i, y + j, shade(c, 0.32), 0.08); else if (i === 1 || j === 1) P(x + i, y + j, shade(c, 1.3), ht + 0.2); else if (i === w - 2 || j === h - 2) P(x + i, y + j, shade(c, 0.68), ht - 0.15); else P(x + i, y + j, shade(c, 0.94 + hash(x + i, y + j, 40) * 0.12), ht); } };
+  // an upright cylinder, shaded round
+  const tank = (x, y, w, h, col) => { const c = hx(col); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const t = (i + 0.5) / w, r = Math.sqrt(Math.max(0, 1 - (t * 2 - 1) * (t * 2 - 1))), edge = !i || i === w - 1 || !j || j === h - 1; P(x + i, y + j, edge ? shade(c, 0.3) : shade(c, 0.55 + r * 0.55 + (t < 0.35 && t > 0.2 ? 0.25 : 0)), edge ? 0.08 : 0.25 + r * 0.7); } };
+  const box = (x, y, w, h, col, ht = 0.4, e = 0) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) P(x + i, y + j, col, ht, e); };
+  const disc = (cx, cy, r, col, ht, e = 0) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const q = Math.hypot(i, j); if (q <= r + 0.3) P(cx + i, cy + j, q > r - 0.8 ? shade(hx(col), 0.4) : col, q > r - 0.8 ? 0.1 : ht, q > r - 0.8 ? 0 : e); } };
+  const stripes = (x, y, w, h) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) P(x + i, y + j, ((i + j) >> 2) & 1 ? '#e8a422' : '#1d1b19', 0.55); };
+  const bolt = (x, y) => { P(x, y, '#aeb4bd', 0.95); P(x + 1, y + 1, '#2a2d33', 0.2); };
+  const [rx, ry] = RG.reactor;
+  { // reactor: a fat pressure vessel on a striped base, a dark window the game lights up, pipes off the top
+    box(rx + 8, ry, 6, 8, '#6d727a', 0.5); box(rx + 30, ry, 6, 10, '#6d727a', 0.5); box(rx + 8, ry, 28, 3, '#7b818b', 0.6);
+    tank(rx + 4, ry + 8, 36, 40, '#5a606b'); plate(rx + 2, ry + 6, 40, 5, '#737a85', 0.75); plate(rx + 2, ry + 43, 40, 5, '#737a85', 0.75);
+    disc(rx + 22, ry + 26, 10, '#3a3f47', 0.7); disc(rx + 22, ry + 26, 7, '#1a1410', 0.15);
+    for (const [bx, by] of [[13, 17], [30, 17], [13, 35], [30, 35]]) bolt(rx + bx, ry + by);
+    plate(rx, ry + 48, 44, 8, '#3e424a', 0.5); stripes(rx + 2, ry + 50, 40, 4);
+  }
+  const [tx, ty] = RG.tanks;
+  { // coolant: two glass tubes in a frame; the game draws the liquid
+    plate(tx, ty, 36, 6, '#5a606b', 0.7); plate(tx, ty + 50, 36, 6, '#5a606b', 0.7);
+    for (const o of [3, 20]) { for (let j = 6; j < 50; j++) { P(tx + o, ty + j, '#20252b', 0.1); P(tx + o + 12, ty + j, '#20252b', 0.1); for (let i = 1; i < 12; i++) P(tx + o + i, ty + j, i === 2 ? '#31424d' : '#141c22', i === 2 ? 0.5 : 0.25); } }
+    box(tx + 16, ty + 6, 4, 44, '#4a4f58', 0.6); for (let j = 10; j < 50; j += 8) bolt(tx + 17, ty + j);
+  }
+  const [cx, cy] = RG.console;
+  { // bridge console: a desk with a slanted panel
+    plate(cx + 2, cy + 8, 30, 14, '#4a4f58', 0.6); plate(cx, cy + 6, 34, 4, '#6d727a', 0.8);
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 26 - j; i++) P(cx + 4 + i + j, cy + j, !j || !i || i === 25 - j ? '#20252b' : '#0e1512', !j || !i ? 0.1 : 0.3);
+    for (const k of [0, 1, 2, 3]) { P(cx + 6 + k * 6, cy + 13, ['#ff5a4a', '#ffcf6a', '#9dff5a', '#8fdcff'][k], 0.9, 0.6); P(cx + 7 + k * 6, cy + 13, '#20252b', 0.3); }
+    box(cx + 6, cy + 17, 22, 2, '#2a2d33', 0.2);
+  }
+  const [lx, ly] = RG.lever;
+  { plate(lx + 1, ly + 12, 16, 10, '#4a4f58', 0.6); stripes(lx + 3, ly + 17, 12, 3); box(lx + 4, ly + 13, 10, 2, '#16110e', 0.1); }
+  const [sx, sy] = RG.screen;
+  { plate(sx, sy, 30, 20, '#3e424a', 0.7); box(sx + 3, sy + 3, 24, 14, '#07120c', 0.2); box(sx + 13, sy + 20, 4, 2, '#3e424a', 0.5); }
+  const [hx0, hy0] = RG.chute;
+  { // ore chute: a funnel with a striped lip
+    for (let j = 0; j < 18; j++) { const ins = Math.floor(j * 0.6); for (let i = ins; i < 40 - ins; i++) { const edge = i === ins || i === 39 - ins || j === 17; P(hx0 + i, hy0 + 4 + j, edge ? '#20252b' : shade(hx('#5a606b'), 0.7 + (i / 40) * 0.5), edge ? 0.1 : 0.35 + j * 0.02); } }
+    stripes(hx0, hy0, 40, 4); box(hx0 + 14, hy0 + 20, 12, 6, '#3e424a', 0.5); box(hx0 + 16, hy0 + 8, 8, 8, '#0c0a09', 0.05);
+  }
+  const [ax, ay] = RG.air;
+  { tank(ax + 1, ay + 4, 12, 34, '#c9ced4'); tank(ax + 16, ay + 4, 12, 34, '#c9ced4'); box(ax + 5, ay, 4, 4, '#6d727a', 0.6); box(ax + 20, ay, 4, 4, '#6d727a', 0.6); box(ax + 5, ay + 1, 19, 2, '#8a9099', 0.7); for (const o of [1, 16]) { box(ax + o + 1, ay + 14, 10, 3, '#3fb4e8', 0.8); } plate(ax, ay + 37, 30, 3, '#4a4f58', 0.6); }
+  const [bx, by] = RG.breaker;
+  { plate(bx, by, 14, 20, '#5a606b', 0.7); box(bx + 3, by + 3, 8, 8, '#16110e', 0.15); stripes(bx + 2, by + 14, 10, 3); }
+  const [mx, my] = RG.motor;
+  { // drill motor: a gearbox with a big toothed wheel and a shaft down through the floor
+    plate(mx + 4, my + 6, 56, 28, '#4a4f58', 0.6); plate(mx, my + 30, 64, 10, '#3e424a', 0.55); stripes(mx + 2, my + 33, 60, 4);
+    disc(mx + 32, my + 18, 12, '#737a85', 0.85); disc(mx + 32, my + 18, 4, '#20252b', 0.2);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; box(mx + 31 + Math.round(Math.cos(a) * 12), my + 17 + Math.round(Math.sin(a) * 12), 3, 3, '#8a9099', 0.95); }
+    for (const [qx, qy] of [[8, 10], [54, 10], [8, 28], [54, 28]]) bolt(mx + qx, my + qy);
+    tank(mx + 10, my, 8, 8, '#6d727a'); tank(mx + 46, my, 8, 8, '#6d727a');
+  }
+  // the drill head: a row of teeth, three frames so it turns
+  for (let f = 0; f < 3; f++) {
+    const [dx, dy] = drillFrame(f);
+    box(dx, dy, 16, 6, '#3e424a', 0.5); for (let i = 0; i < 16; i++) { P(dx + i, dy, '#20252b', 0.1); P(dx + i, dy + 5, '#20252b', 0.1); }
+    for (let j = 6; j < 24; j++) { const half = Math.max(0, 8 - (j - 6) * 0.42); for (let i = 0; i < 16; i++) { const q = Math.abs(i - 7.5); if (q > half) continue; const band = ((j + i * (i < 8 ? 1 : -1) + f * 2) % 6 + 6) % 6; P(dx + i, dy + j, q > half - 1 ? '#16110e' : band < 2 ? '#e3e7ec' : band < 4 ? '#8a9099' : '#4a4f58', q > half - 1 ? 0.05 : band < 2 ? 0.95 : 0.55); } }
+  }
+  const [qx, qy] = RG.ladder;
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 16; i++) { const rail = i === 2 || i === 3 || i === 12 || i === 13, rung = j === 3 || j === 4; if (rail) P(qx + i, qy + j, i === 2 || i === 12 ? '#8a9099' : '#4a4f58', 0.8); else if (rung && i > 3 && i < 12) P(qx + i, qy + j, j === 3 ? '#737a85' : '#3e424a', 0.6); }
+  const [px, py] = RG.lamp;
+  { box(px, py, 12, 2, '#4a4f58', 0.6); box(px + 1, py + 2, 10, 3, '#fff2c4', 0.5, 1); for (let i = 0; i < 12; i++) P(px + i, py + 5, i > 1 && i < 10 ? '#ffe9a8' : '#4a4f58', 0.3, i > 1 && i < 10 ? 0.6 : 0); }
+  const [ex, ey] = RG.breach;
+  for (let j = 0; j < 16; j++) for (let i = 0; i < 12; i++) { const q = Math.hypot((i - 5.5) / 5.5, (j - 7.5) / 7.5) + (hash(i, j, 44) - 0.5) * 0.5; if (q < 0.55) P(ex + i, ey + j, '#050304', 0.02); else if (q < 0.85) P(ex + i, ey + j, hash(i, j, 45) < 0.3 ? '#ffb040' : '#2a2d33', 0.9, hash(i, j, 45) < 0.3 ? 0.8 : 0); }
+  const [ix, iy] = RG.ping;
+  for (let j = 0; j < 12; j++) for (let i = 0; i < 9; i++) { const q = Math.abs(i - 4); if ((j < 7 && q <= 1) || (j >= 6 && q <= 11 - j)) P(ix + i, iy + j, '#ffd23f', 0.5, 1); }
+  const [vx, vy] = RG.valve;
+  { box(vx + 5, vy, 4, 16, '#6d727a', 0.5); disc(vx + 7, vy + 7, 6, '#c0392b', 0.85); disc(vx + 7, vy + 7, 2, '#20252b', 0.3); box(vx + 1, vy + 6, 12, 2, '#e05a48', 0.95); box(vx + 6, vy + 1, 2, 12, '#e05a48', 0.95); }
+  const [kx, ky] = RG.beacon;
+  { box(kx + 2, ky + 4, 2, 6, '#6d727a', 0.6); box(kx + 1, ky, 4, 4, '#ff5040', 0.5, 0.2); }
 }

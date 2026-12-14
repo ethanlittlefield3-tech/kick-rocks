@@ -37,6 +37,7 @@ export const LIQUID = Uint8Array.from(MAT, m => m.liquid ? 1 : 0);
 export const RIGID = Uint8Array.from(MAT, m => m.solid && !m.fall ? 1 : 0);
 export const BODY = Uint8Array.from(MAT, m => m.solid && !m.door ? 1 : 0); // what stops a miner
 const HP = Uint8Array.from(MAT, m => (m.hard || 0) * 4);
+export const RIG_W = 52, RIG_H = 78, RIG_BIT = 6; // the Rig's hull in grains (rig.js draws it; the cave is made to fit)
 export const FULL = 16; // what waterPx answers for a grain of water (bodies compare against parts of it)
 
 // ---------- deterministic noise ----------
@@ -62,9 +63,10 @@ export function createWorld(seed) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT),
-    boulders: [], spawn: { x: 0, y: 0 }, heart: { x: 0, y: 0 }, beacon: { x: 0, y: 0 }, lamps: [], depth0: 0, tick: 0,
+    boulders: [], heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
+  w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
   recount(w);
   // let loose sand slide and the pools find their level before anyone arrives (the same on every machine)
   w.awake.fill(6); for (let k = 0, still = 0; k < 4000 && still < 8; k++) still = step(w) ? 0 : still + 1;
@@ -130,7 +132,7 @@ function generate(w) {
       if (m === M.ROCK || m === M.DIRT) {
         const deep = Math.min(1, d / 120);
         if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.79 - deep * 0.06 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
-        else if (d < 40 && vnoise(u * 0.12, v * 0.12, s + 5) > 0.82) m = M.ICE;
+        else if (vnoise(u * 0.12, v * 0.12, s + 5) > (d < 40 ? 0.82 : 0.865)) m = M.ICE; // ice all the way down, more of it near the top
       }
       const cave = fbm(u * 0.05, v * 0.075, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035, thr = 0.63 - Math.min(d, 90) * 0.0011;
       if (d > 5 && cave > thr) m = M.AIR;
@@ -155,7 +157,7 @@ function generate(w) {
   }
   // the heartbeat chamber, near the bottom
   {
-    const hx = 30 + Math.floor(R() * (TW - 60)), hy = TH - 16; // in tiles
+    const hx = craterX, hy = TH - 16; // in tiles: straight down from the crater, where the Rig is headed
     w.heart = { x: hx, y: hy };
     for (let y = (hy - 10) * CPT; y <= (hy + 10) * CPT; y++) for (let x = (hx - 12) * CPT; x <= (hx + 12) * CPT; x++) {
       if (!inside(x, y) || x < 8 || x >= CW - 8 || y >= CH - 8) continue;
@@ -186,25 +188,14 @@ function generate(w) {
       for (const j of [i - 1, i + 1, i + CW, i - CW]) if (!seen.has(j)) { seen.add(j); q.push(j); }
     }
   }
-  // the wreck of the Lucky Strike, half buried at the bottom of the crater
+  // where the Rig starts: sunk into the bottom of the crater, its roof level with the ground, open sky above it
   {
-    const tile = (tx, ty, m, b) => { for (let j = 0; j < CPT; j++) for (let k = 0; k < CPT; k++) { const x = tx * CPT + k, y = ty * CPT + j; if (!inside(x, y)) continue; const i = y * CW + x; if (m >= 0) mat[i] = m; if (b >= 0) back[i] = b; } };
-    const cx = craterX, sy = Math.round(surf[cx * CPT]), x0 = cx - 10, x1 = cx + 9, y0 = sy - 6, y1 = sy;
-    for (let y = y0 - 8; y <= y1 + 2; y++) for (let x = x0 - 1; x <= x1 + 1; x++) {
-      if (y > y1) { for (let j = 0; j < CPT; j++) for (let k = 0; k < CPT; k++) { const i = (y * CPT + j) * CW + x * CPT + k; if (!SOLID[mat[i]]) mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; } continue; }
-      if (y < y0) { tile(x, y, M.AIR, -1); continue; }
-      const edge = y === y0 || y === y1 || x === x0 || x === x1;
-      const torn = (y === y0 && x > cx + 2 && x < cx + 7) || (x === x1 && y > y0 + 1 && y < y1) || (y === y0 && x === x0);
-      tile(x, y, edge && !torn ? M.METAL : M.AIR, M.METAL);
-    }
-    // a dented nose and a fin, for the silhouette
-    for (let y = y0 + 2; y < y1; y++) tile(x0 - 1, y, M.METAL, M.METAL);
-    for (let k = 0; k < 4; k++) tile(x0 + 2 + k, y0 - 1 - k, M.METAL, 0);
-    w.spawn = { x: (cx - 3) * TILE, y: y1 * TILE };
-    w.beacon = { x: (x0 + 2.5) * TILE, y: (y0 - 4) * TILE };
-    w.lamps = [{ x: (cx - 6) * TILE, y: (y0 + 1.5) * TILE }, { x: (cx + 3) * TILE, y: (y0 + 1.5) * TILE }];
-    // a ramp of rubble out of the torn side
-    for (let k = 0; k < 28; k++) for (let j = 0; j < 14 - k * 0.5; j++) { const x = (x1 + 1) * CPT + k, y = y1 * CPT - 1 - j; if (inside(x, y) && mat[y * CW + x] === M.AIR) mat[y * CW + x] = M.DIRT; }
+    const cx = Math.round((craterX * CPT - RIG_W / 2) / CPT) * CPT, cy = Math.round(surf[craterX * CPT] * CPT);
+    for (let y = cy - 44; y < cy; y++) for (let x = cx - 10; x < cx + RIG_W + 10; x++) { if (!inside(x, y)) continue; const lip = Math.max(0, cx - x, x - (cx + RIG_W - 1)); if (y < cy - lip * 2) { mat[y * CW + x] = M.AIR; back[y * CW + x] = 0; } }
+    for (let y = cy; y < cy + 12; y++) for (let x = cx - 10; x < cx + RIG_W + 10; x++) if (x < cx || x >= cx + RIG_W) { const i = y * CW + x; if (!SOLID[mat[i]] || mat[i] === M.SAND) mat[i] = M.DIRT; if (!back[i]) back[i] = M.DIRT; }
+    // it stops with the drill just through the roof of the heart's chamber
+    const stopCy = Math.floor((w.heart.y - 6.7) * CPT) + 2 - RIG_H - RIG_BIT;
+    w.rigStart = { cx, cy, stopCy };
   }
   // boulders sit on cave floors
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
