@@ -1,5 +1,5 @@
-// ---------- the tool belt: seven mining tools besides the pickaxe, and what the host makes of each ----------
-// A miner carries the pickaxe and two tools from the locker in the airlock. Every one of them digs, fights and
+// ---------- the tool belt: seven mining tools besides the burner, and what the host makes of each ----------
+// A miner carries the burner (the hand laser: its id is still 'pick') and two tools from the locker in the airlock. Every one of them digs, fights and
 // builds a little differently, and the world does most of the hurting: a tool never hurts a crewmate, a blast,
 // a cave-in or a flood hurts whoever is standing there.
 // The miner's own machine decides when a tool fires (heat, battery, what's left on the belt) and sends
@@ -9,7 +9,7 @@ import * as RIG from './rig.js';
 
 // in the order of the art's TOOL_IDS; a miner's state carries the index of the tool in their hands
 export const TOOLS = {
-  pick: { name: 'Pickaxe', blurb: 'Always on you. Wide bites, and it holds a wall.' },
+  pick: { name: 'Burner', blurb: 'Always on you. A hand laser: hold it and the rock in front of you burns away.' },
   jack: { name: 'Jackhammer', blurb: 'Chews a narrow hole fast and stuns what it hits. Runs hot.' },
   charge: { name: 'Charges', blurb: 'Three sticks. Throw one and get clear: it takes bedrock, and you.', ammo: 3, unit: '' },
   lance: { name: 'Drill lance', blurb: 'Bores a long thin hole, through whatever is standing in it.' },
@@ -20,7 +20,7 @@ export const TOOLS = {
 };
 export const DEFAULT_BELT = ['jack', 'charge'];
 export const fullAmmo = () => ({ charge: TOOLS.charge.ammo, foam: TOOLS.foam.ammo });
-export const REACH = 30;          // how far a pick or a jackhammer reaches from the chest
+export const REACH = 30;          // how far a jackhammer reaches from the chest
 export const CUT_REACH = 48, LANCE_START = 34, LANCE_LEN = 64, HOOK_RANGE = 190, BLAST_R = 40;
 const r1 = v => Math.round(v * 10) / 10;
 
@@ -91,8 +91,9 @@ export function createTools(c) {
   T.stepCharge = (E, dt) => {
     const w = c.w; E.fuse -= dt;
     if (!E.stuck) {
-      E.vy = Math.min(E.vy + 600 * dt, 600); const nx = E.x + E.vx * dt, ny = E.y + E.vy * dt;
-      if (solidPx(w, nx, ny)) { E.stuck = 1; E.vx = E.vy = 0; } else { E.x = nx; E.y = ny; }
+      // (in steps of 3 px at most, like the foam: a frame's flight is longer than a thin wall is thick, and a charge went through one in five)
+      E.vy = Math.min(E.vy + 600 * dt, 600); const dx = E.vx * dt, dy = E.vy * dt, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 3));
+      for (let k = 0; k < n; k++) { const nx = E.x + dx / n, ny = E.y + dy / n; if (solidPx(w, nx, ny)) { E.stuck = 1; E.vx = E.vy = 0; break; } E.x = nx; E.y = ny; }
     } else if (![[0, 5], [0, -5], [5, 0], [-5, 0], [4, 4], [-4, 4], [4, -4], [-4, -4]].some(([dx, dy]) => solidPx(w, E.x + dx, E.y + dy))) E.stuck = 0; // what it was stuck to is gone
     if (E.fuse <= 0) { c.remove(E); T.boom(E.x, E.y, BLAST_R * c.mod(E.by).boom * (E.big ? 1.8 : 1), E.by); } // (big: the blaster's satchel)
   };

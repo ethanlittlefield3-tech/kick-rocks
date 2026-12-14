@@ -5,9 +5,9 @@
 import { crewById } from './crew.js';
 import { MINER } from './art.js';
 
-// dinner: what it does all through the next layer. dig: pick power, armor: suit damage, air: tank size, pack: pack size
+// dinner: what it does all through the next layer. dig: the burner's heat, armor: suit damage, air: tank size, pack: pack size
 export const MEALS = {
-  chili: { name: 'Hopper chili', does: 'Picks bite a quarter harder', dig: 1.25 },
+  chili: { name: 'Hopper chili', does: 'Burners burn a quarter hotter', dig: 1.25 },
   icecream: { name: 'Coolant ice cream', does: 'Suits take a quarter less damage', armor: 0.75 },
   stew: { name: 'Mystery stew', does: 'A suit tank lasts 40% longer', air: 1.4 },
   rations: { name: 'Double rations', does: 'Packs hold two more chunks', pack: 2 },

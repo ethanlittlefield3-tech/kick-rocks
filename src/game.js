@@ -4,13 +4,13 @@
 // cool, lit and in one piece, inside and out, and when it gets there they go down and kick the heart.
 //
 // Host-authoritative: each player moves their own miner and sends where it is. The host owns the grains of rock
-// (pick bites, cave-ins, falling rubble, flowing water), the loose things (boulders, ore, ice, shards, creatures),
+// (burning, bites, cave-ins, falling rubble, flowing water), the loose things (boulders, ore, ice, shards, creatures),
 // what's in everyone's pack, what the crew has built, and the Rig's numbers.
 import { CONFIG, TEST } from './kit/config.js';
 import { Interp } from './kit/net.js';
 import { showResults } from './kit/ui.js';
 import { sfx, loadSound } from './kit/audio.js';
-import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, pack, unpack, checksum, solidPx, bodyPx, waterPx, matPx, setCell, fillDisc, heal } from './kr/world.js';
+import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, matPx, setCell, fillDisc, heal } from './kr/world.js';
 import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon } from './kr/art.js';
 import { createBody, stepBody, isBlocked } from './kr/miner.js';
@@ -45,7 +45,7 @@ export const hints = input => input.device === 'touch' ? '' : input.device === '
   ? `<kbd class="gp gs">LS</kbd> move, up on a wall or ladder to climb · <kbd class="gp gs">RS</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`
   : `<kbd>A</kbd><kbd>D</kbd> move · <kbd>W</kbd><kbd>S</kbd> climb · <kbd>Mouse</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`;
 
-const HEART_KICKS = 5, REACH = 30, SYNC_N = 1200; // (1,200 grains is about 12 KB: the kit splits longer messages, but these stay whole)
+const HEART_KICKS = 5, REACH = 30, BURN_DT = 0.08, SYNC_N = 1200; // (1,200 grains is about 12 KB: the kit splits longer messages, but these stay whole)
 const PACK = 8;        // chunks a miner can carry
 const HOSE = 420;      // px of air line
 const TANK = 80;       // seconds of air in a suit, off the line
@@ -86,13 +86,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   };
   G.goto = (x, y) => { G.me = createBody(x, y); G.me.face = 1; G.line = null; sendLine(); };
   G.setCell = (x, y, m) => setCell(G.w, y * CW + x, m); G.fillDisc = (x, y, r, m) => fillDisc(G.w, x, y, r, m);
-  G.bite = (x, y, a = 0, power = 1) => hostDig(net.myId, { x, y, a, p: power, test: 1 });
+  G.bite = (x, y, a = 0, power = 1) => hostDig(net.myId, { x, y, a, p: power });
   G.station = id => RIG.stationPx(G.rig, id);
   G.home = () => { const s = bridgeSpot(3); G.goto(s.x, s.y); };
   G.rigSet = o => { Object.assign(G.rig, o); sendRig(); };
   G.todo = () => RIG.todo(G.rig).map(x => x.id);
   G.campGo = () => campGo(); G.resume = (S, setback) => resume(S, setback); G.readSave = readSave; Object.defineProperty(G, 'camp', { get: () => camp });
-  // the belt: which two tools, which is in my hands (0 the pickaxe), and firing one without the buttons
+  // the belt: which two tools, which is in my hands (0 the burner), and firing one without the buttons
   G.setBelt = (a, b) => { G.belt = [a, b]; G.held = 0; G.hook = null; paintBelt(); };
   G.hold = n => { G.held = n; G.hook = null; paintBelt(); };
   G.fire = (k, a = 0, x, y) => { const B = G.me; net.send({ t: 'tool', k, x: x ?? r1(B.x), y: y ?? r1(B.y - 13), a }); };
@@ -155,7 +155,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // the locker in the airlock: pick two tools; opening it restocks what you carry
   function paintLocker() {
     if (!lockerEl.firstChild) {
-      lockerEl.innerHTML = '<div class="kr-locker-in"><div class="kr-hub-h">TOOL LOCKER <small>pick two · the pickaxe stays on you · charges, foam and battery restocked</small></div><div class="kr-tools"></div><div class="kr-locker-f"><button class="kr-who"></button><button class="kr-close" data-default>Done</button></div></div>';
+      lockerEl.innerHTML = '<div class="kr-locker-in"><div class="kr-hub-h">TOOL LOCKER <small>pick two · the burner stays on you · charges, foam and battery restocked</small></div><div class="kr-tools"></div><div class="kr-locker-f"><button class="kr-who"></button><button class="kr-close" data-default>Done</button></div></div>';
       lockerEl.querySelector('.kr-who').onclick = () => openCast(true);
       const grid = lockerEl.querySelector('.kr-tools');
       for (const id of TOOL_IDS) { if (id === 'pick') continue; const b = document.createElement('button'); b.className = 'kr-tool'; b.dataset.id = id; b.appendChild(icon(id)); const t = document.createElement('div'); t.innerHTML = `<b>${TOOLS[id].name}</b><em></em><span>${esc(TOOLS[id].blurb)}</span>`; b.appendChild(t); b.onclick = () => pickTool(id); grid.appendChild(b); }
@@ -474,9 +474,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   G.bark = (id, k) => bark(id, k, true); G.radio = (k, who) => radio(k, who); G.openCast = on => openCast(on); G.pickCrew = c => pickCrew(c);
 
   // ---------- sounds ----------
-  const SND = { mine: 5, punch: 2, soft: 2, glass: 2, metal: 1, metalH: 1, step: 4, bell: 1, pop: 1, poop: 2, boom: 1, slime: 1, field: 1 };
+  const SND = { mine: 5, punch: 2, soft: 2, glass: 2, metal: 1, metalH: 1, step: 4, bell: 1, pop: 1, poop: 2, boom: 1, slime: 1, field: 1, burn: 2 };
   if (!TEST) {
-    const F = { mine: k => `impactMining_00${k}`, punch: k => `impactPunch_heavy_00${k}`, soft: k => `impactSoft_heavy_00${k}`, glass: k => `impactGlass_light_00${k}`, metal: () => 'impactMetal_light_000', metalH: () => 'impactMetal_heavy_000', step: k => `footstep_concrete_00${k}`, bell: () => 'impactBell_heavy_000', pop: () => 'impactGeneric_light_000', poop: k => ['computerNoise_000', 'computerNoise_002'][k], boom: () => 'lowFrequency_explosion_000', slime: () => 'slime_000', field: () => 'forceField_000' };
+    const F = { mine: k => `impactMining_00${k}`, punch: k => `impactPunch_heavy_00${k}`, soft: k => `impactSoft_heavy_00${k}`, glass: k => `impactGlass_light_00${k}`, metal: () => 'impactMetal_light_000', metalH: () => 'impactMetal_heavy_000', step: k => `footstep_concrete_00${k}`, bell: () => 'impactBell_heavy_000', pop: () => 'impactGeneric_light_000', poop: k => ['computerNoise_000', 'computerNoise_002'][k], boom: () => 'lowFrequency_explosion_000', slime: () => 'slime_000', field: () => 'forceField_000', burn: k => `burner_00${k}` };
     for (const [k, n] of Object.entries(SND)) for (let i = 0; i < n; i++) loadSound(k + i, `assets/sounds/${F[k](i)}.ogg`).catch(() => { });
   }
   const play = (k, gain = 1, rate = 1) => sfx(k + Math.floor(Math.random() * (SND[k] || 1)), gain, rate * (0.92 + Math.random() * 0.16));
@@ -508,7 +508,15 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const KIND = { boulder: { r: 7, spr: SP.boulder }, ore: { r: 4, spr: SP.ore, slot: 0 }, shard: { r: 4, spr: SP.shard, slot: 2 }, ice: { r: 4, spr: SP.ice, slot: 1 }, eater: { r: CRITTER.eater.r, frames: CR.eater }, mite: { r: CRITTER.mite.r, frames: CR.mite }, crawler: { r: CRITTER.crawler.r, frames: CR.crawler, bare: CR.crawlerBare }, walker: { r: CRITTER.walker.r, frames: CR.walker }, spore: { r: CLOUD.r }, charge: { r: 4, spr: SP.charge[0] }, foam: { r: 3, spr: SP.foam } };
   function spawnEnt(k, x, y, vx = 0, vy = 0) { const E = { id: G.entId++, k, x, y, vx, vy, r: KIND[k].r, age: 0 }; if (CRITTER[k]) initCritter(E, G.rig); G.ents.set(E.id, E); return E; }
   function stepEnt(E, dt) {
-    const w = G.w, r = E.r; E.age += dt;
+    // in steps of 3 px at most. A frame's flight can be longer than a deck or a hull is thick (two grains), and a thing that only looked at
+    // where the frame would end went clean through it: a chunk dropped aboard fell through the deck now and then, a boulder at full tilt
+    // most times, and a crawler could leap in through the hull
+    E.age += dt; const n = Math.max(1, Math.ceil((Math.max(Math.abs(E.vx), Math.abs(E.vy)) + 700 * dt) * dt / 3));
+    for (let k = 0; k < n; k++) moveEnt(E, dt / n);
+    if (solidPx(G.w, E.x, E.y) && matPx(G.w, E.x, E.y) !== M.METAL) E.y -= CELL; // buried by rubble: work up to the top
+  }
+  function moveEnt(E, dt) {
+    const w = G.w, r = E.r;
     const wet = waterPx(w, E.x, E.y) > 6;
     E.vy = Math.min(E.vy + (wet ? 220 : 700) * dt, wet ? 90 : 600); if (wet) E.vx *= 1 - 2 * dt;
     const nx = E.x + E.vx * dt, side = Math.sign(E.vx) || 1;
@@ -523,7 +531,6 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       E.vy = E.vy > 90 ? -E.vy * 0.28 : 0; E.vx *= 1 - (E.k === 'boulder' ? 1.2 : 5) * dt;
     } else if (E.vy < 0 && solidPx(w, E.x, ny - r)) E.vy = 0; else E.y = ny;
     if (Math.abs(E.vx) < 2) E.vx = 0;
-    if (solidPx(w, E.x, E.y) && matPx(w, E.x, E.y) !== M.METAL) E.y -= CELL; // buried by rubble: work up to the top
   }
   // ---------- creatures (host) ----------
   const critCtx = {
@@ -541,7 +548,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     },
   };
   const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
-  // the hull stops a pick or a boot, except where something has chewed a hole in it
+  // the hull stops a burner or a boot, except where something has chewed a hole in it
   const hullBlocks = (ax, ay, bx, by) => {
     const R = G.rig, n = Math.ceil(Math.hypot(bx - ax, by - ay) / 3);
     for (let k = 1; k < n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n, m = matPx(G.w, x, y); if (m === M.BED) return true; if (m !== M.METAL) continue; if (!R.breaches.some(b => { const q = RIG.breachPx(R, b); return Math.abs(q.y - y) < 14 && Math.abs(q.x - x) < 22; })) return true; }
@@ -564,14 +571,14 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (E.k === 'eater') { for (let n = 0; n < 2; n++) spawnEnt('ore', E.x, E.y, (Math.random() - 0.5) * 120, -80 - Math.random() * 80); } else if (E.k === 'crawler') spawnEnt('shard', E.x, E.y, (Math.random() - 0.5) * 120, -90 - Math.random() * 60); else if (Math.random() < 0.35) spawnEnt('ice', E.x, E.y, (Math.random() - 0.5) * 80, -80);
     if (by != null) { const st = G.stats[by]; st && st.kills++; poop('kill', by); bark(by, 'kill'); moodBy(MOOD.kill * modOf(by).sour); firstKill(by, E.k); }
   }
-  // a pick swung along a line, or a boot: what it does to any creature in the way
+  // a burner's beam along a line, or a boot: what it does to any creature in the way
   function hitCritters(by, ax, ay, bx, by2, reach, dmg, vx, vy, stun, kind) {
     let n = 0;
     for (const E of G.ents.values()) {
       if (E.k === 'spore') { if (kind === 'cut' && segDist(E.x, E.y, ax, ay, bx, by2) < E.r * 0.85) burnCloud(E); continue; }
       if (!CRITTER[E.k] || segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach || hullBlocks(ax, ay, E.x, E.y)) continue; n++;
       if (E.shell > 0) { shellHit(E, by, kind, ax, ay); continue; }
-      const sk = modOf(by); E.hp -= dmg * (E.mark > G.t ? 1.33 : 1); if (sk.mark) E.mark = G.t + 8; if (E.hp <= 0) { killCritter(E, by, kind); continue; }
+      const sk = modOf(by); E.hp -= dmg * (E.mark > G.t ? 1.33 : 1); if (sk.mark) E.mark = G.t + 8; if (E.hp < 1e-6) { killCritter(E, by, kind); continue; } // (five hits of 0.4 leave 2e-16 of a crawler, which is no crawler)
       E.vx = vx * sk.knock; E.vy = vy * (0.5 + sk.knock * 0.5); if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = stun * sk.stun; }
       net.broadcast({ t: 'fx', k: 'hitc', x: r1(E.x), y: r1(E.y), c: E.k });
     }
@@ -658,8 +665,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   net.on('msg', (from, m) => {
     if (!G.running || !net.host) return;
     if (m.t === 'me') { const P = G.players.get(from); if (P && from !== net.myId) { P.interp.push(m); P.last = m; } return; }
-    if (m.t === 'dig') return hostDig(from, m);
-    if (m.t === 'swing') { const q = posOf(from); if (q && !G.over && isFinite(m.a)) { const ax = Math.cos(m.a), ay = Math.sin(m.a); hitCritters(from, q.x, q.y - 13, q.x + ax * (REACH + 6), q.y - 13 + ay * (REACH + 6), 7, 1, ax * 120, -90, 0.5, 'pick'); noise(q.x, q.y - 13, 60 * modOf(from).quiet); } return; } // a pick through the air
+    if (m.t === 'dig') return hostBurn(from, m);
     if (m.t === 'kick') return hostKick(from, m);
     if (m.t === 'use') return hostUse(from, m);
     if (m.t === 'tool') { if (!G.over) { tools.use(from, m); const q = posOf(from); if (q) noise(q.x, q.y - 13, (LOUD[m.k] || 80) * modOf(from).quiet); } return; }
@@ -797,17 +803,29 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function kickMotor(from) { if (G.tm.unjam && G.rig.jam > 1) G.rig.jam = 1; const k = RIG.kickMotor(G.rig); if (k === 2) { const st = G.stats[from]; st && st.fixes++; poop('unjam', from, true); bark(from, 'fix'); } return k > 0; }
 
   // ---------- host rules ----------
+  // one tick of a miner's burner. They send one about twelve times a second for as long as the button is held
+  function hostBurn(from, m) {
+    if (G.over || !isFinite(m.a)) return;
+    const s = posOf(from); if (!s) return;
+    // no faster than the tool burns, whatever is sent: a tick is earned every BURN_DT on the wall clock (messages come in bunches, so a few may wait)
+    const now = performance.now() / 1000, st = G.burns[from] || (G.burns[from] = { at: now, have: 2, n: 0 });
+    st.have = Math.min(4, st.have + (now - st.at) / BURN_DT); st.at = now; if (st.have < 1) return; st.have--; st.n++;
+    // from where the miner says they are, if that's near where the host has them: the plan hangs on their boots, and their own machine draws it
+    const near = isFinite(m.x) && isFinite(m.y) && Math.hypot(m.x - s.x, m.y - s.y) < 40, x = near ? m.x : s.x, y = (near ? m.y : s.y) - BURN_UP;
+    const ax = Math.cos(m.a), ay = Math.sin(m.a), r = burn(G.w, x, y, ax, ay, (mealOf(G.run.buff).dig || 1) * modOf(from).dig * rallyOf(from));
+    const hx = x + ax * 14, hy = y + ay * 14;
+    if (r.fell > 12) net.broadcast({ t: 'fx', k: 'bite', x: r1(hx), y: r1(hy), m: r.m, n: 0, f: r.fell, by: from, q: 1 });
+    // anything alive in the beam takes it four times a second, as it did a pick; and a crawler hears it
+    if (st.n % 3 === 0) { hitCritters(from, x, y - 1, x + ax * (REACH + 6), y - 1 + ay * (REACH + 6), 7, 1, ax * 120, -90, 0.5, 'pick'); noise(x, y, (r.hit ? 110 : 50) * modOf(from).quiet); }
+    if (r.n || r.fell) afterBite(from, r, hx, hy, ax, ay);
+    return r;
+  }
+  // a round bite out of the grains that leaves rubble, as the jackhammer takes: only the tests ask for one by itself (KR.bite)
   function hostDig(from, m) {
     if (G.over || !isFinite(m.x) || !isFinite(m.y) || !isFinite(m.a)) return;
-    const s = from === net.myId ? G.me : (G.players.get(from) || {}).last; if (!s) return;
-    const back = Math.hypot(m.x - s.x, m.y - (s.y - 13)); if (back > REACH + 30 && !(m.test && from === net.myId)) return; // only what the pick can reach
-    const ax = Math.cos(m.a), ay = Math.sin(m.a);
-    // the bite is long across the swing (a miner's height when digging sideways) and reaches back to the miner
-    const r = bite(G.w, m.x, m.y, ax, ay, 7, 9 + 6 * Math.abs(ax), m.test ? m.p : (mealOf(G.run.buff).dig || 1) * modOf(from).dig * rallyOf(from), m.test ? 0 : Math.min(back, REACH));
+    const ax = Math.cos(m.a), ay = Math.sin(m.a), r = bite(G.w, m.x, m.y, ax, ay, 7, 9 + 6 * Math.abs(ax), m.p, 0);
     net.broadcast({ t: 'fx', k: 'bite', x: m.x, y: m.y, m: r.m, n: r.n, b: r.bounce ? 1 : 0, f: r.fell, by: from });
-    // the swing itself: anything alive between the miner and the end of the pick's reach takes it
-    if (!m.test) { hitCritters(from, s.x, s.y - 13, s.x + ax * (REACH + 6), s.y - 13 + ay * (REACH + 6), 7, 1, ax * 120, -90, 0.5, 'pick'); noise(s.x, s.y - 13, (r.n || r.bounce ? 130 : 60) * modOf(from).quiet); }
-    if (m.test) { const st = G.stats[from]; if (st) st.dug += r.n + r.fell; drops(r); } else afterBite(from, r, m.x, m.y, ax, ay);
+    const st = G.stats[from]; if (st) st.dug += r.n + r.fell; drops(r);
     return r;
   }
   function hostKick(from, m) {
@@ -885,7 +903,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.k === 'bite') {
       const mine = m.by === net.myId, T = MAT[m.m] || MAT[M.ROCK];
       if (m.b) { if (!mine) playAt('metal', m.x, m.y, 0.6); return; }
-      if (!mine) playAt(HIT_SND[T.snd] || 'mine', m.x, m.y, m.n ? 0.8 : 0.6, m.n ? 0.85 : 1);
+      if (!mine && !m.q) playAt(HIT_SND[T.snd] || 'mine', m.x, m.y, m.n ? 0.8 : 0.6, m.n ? 0.85 : 1); // (q: the burner's cave-in. The burning is heard where the beam is drawn)
       if (m.n) debris(m.x, m.y, m.m, Math.min(16, 3 + (m.n >> 1)));
       // the living layer bleeds where it is cut, and it stays on the walls; the Bloom's growth lets go a breath of spores
       if (m.n && m.m === M.FLESH) { const b = G.gore ? [[0.62, 0.02, 0.05], [0.82, 0.06, 0.08], [0.42, 0.01, 0.03]] : [[0.55, 0.36, 0.38]]; for (let k = 0, n = Math.min(G.gore ? 26 : 6, 5 + m.n); k < n; k++) part(m.x, m.y, (Math.random() - 0.5) * 210, -Math.random() * 200, b[k % b.length], { s: Math.random() < 0.3 ? 2 : 1, stick: true, t: 14 + Math.random() * 10 }); if (!mine) playAt('slime', m.x, m.y, 0.4, 1.2); }
@@ -1022,7 +1040,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last);
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots();
-    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 };
+    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 };
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
     if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); } }
     view.syncCells(w); syncRoster(); if (net.host) castAll(); G.barkAt = {}; G.barkT = -9; for (const b of G.barks) b.el.remove(); G.barks.length = 0;
@@ -1143,7 +1161,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
 
   // ---------- each frame ----------
-  const myState = () => { const B = G.me; return [net.myId, r1(B.x), r1(B.y), B.face, Math.round(G.aim * 100), G.anim | 0, (G.lamp ? 1 : 0) | (G.line ? 2 : 0), G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0, G.dead ? 1 : 0, Math.round(G.suit * 100), Math.round(G.tank * 100), TIDX[heldId()], G.hook ? Math.round(G.hook.x) : 0, G.hook ? Math.round(G.hook.y) : 0]; };
+  const myState = () => { const B = G.me; return [net.myId, r1(B.x), r1(B.y), B.face, Math.round(G.aim * 100), G.anim | 0, (G.lamp ? 1 : 0) | (G.line ? 2 : 0) | (B.h < 24 ? 4 : 0), G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0, G.dead ? 1 : 0, Math.round(G.suit * 100), Math.round(G.tank * 100), TIDX[heldId()], G.hook ? Math.round(G.hook.x) : 0, G.hook ? Math.round(G.hook.y) : 0]; };
   const padAxes = () => { try { const gp = (navigator.getGamepads ? navigator.getGamepads() : [])[input.padIndex]; return gp ? gp.axes : null; } catch (e) { return null; } };
   function aimNow() {
     const B = G.me, cx = B.x, cy = B.y - 16;
@@ -1152,7 +1170,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (Math.hypot(input.move.x, input.move.y) > 0.35) return Math.atan2(-input.move.y, input.move.x);
     return B.face > 0 ? 0 : Math.PI;
   }
-  // where my pickaxe would land: the first rock along the aim, within reach (the airlock curtains don't count)
+  // what I am aiming at: the first rock along the aim, within reach (the airlock curtains don't count)
   function target() {
     const B = G.me, cx = B.x, cy = B.y - 13, dx = Math.cos(G.aim), dy = Math.sin(G.aim);
     for (let d = 3; d <= REACH; d += 1.5) { const x = cx + dx * d, y = cy + dy * d; if (bodyPx(G.w, x, y)) return { x: x + dx * 2, y: y + dy * 2, m: matPx(G.w, x, y) }; }
@@ -1220,11 +1238,11 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (G.callC && !sat) { if (input.pressed('aye')) castCall(0); else if (input.pressed('nay')) castCall(1); }
       if (G.castWant && !G.intro && !G.over && G.t > 1.5 && logEl.hidden && !G.bookOpen) { G.castWant = false; openCast(true); }
       let jump = input.pressed('jump') && G.t > G.menuT; if (G.hook && hookPre(dt, jump)) jump = false;
-      const ev = stepBody(w, B, { mx: sat ? 0 : input.move.x, my: sat ? 0 : input.move.y, jump, jumpHeld: !sat && input.down('jump'), spd: G.my.speed * ((G.rallyT || 0) > G.t ? 1.25 : 1), jmp: Math.sqrt(G.my.jump) }, dt);
+      const ev = stepBody(w, B, { mx: sat ? 0 : input.move.x, my: sat ? 0 : input.move.y, jump, jumpHeld: !sat && input.down('jump'), busy: G.burnOn, flat: G.burnOn && G.burnFlat, spd: G.my.speed * ((G.rallyT || 0) > G.t ? 1.25 : 1), jmp: Math.sqrt(G.my.jump) }, dt);
       if (G.hook) hookPost();
       lineStep(dt);
-      // pinned under rubble: the first load hurts, then the suit gives a little at a time until someone digs
-      if (ev.buried) { if (!G.pinned) { G.pinned = true; if (ev.buried >= 14) hurt(0.25 * G.my.pin, 'sand'); } G.suit -= dt * 0.09 * G.my.pin; if (G.suit <= 0 && !G.dead) die('sand'); } else G.pinned = false;
+      // pinned under rubble: the first load hurts, then the suit gives a little at a time until it is dug or burnt away (the burner burns what lies on its own miner, whatever the aim)
+      if (ev.buried) { if (!G.pinned) { G.pinned = true; if (ev.buried >= 14) hurt(0.25 * G.my.pin, 'sand'); feed(`<b>Pinned.</b> Hold ${input.glyph('dig')} with the burner in your hands and it burns you out.`); } G.suit -= dt * 0.09 * G.my.pin; if (G.suit <= 0 && !G.dead) die('sand'); } else G.pinned = false;
       if (ev.land > TILE * 7 && !B.swim) { G.suit -= (ev.land / TILE - 6) * 0.14 * G.my.fall; G.shake = 0.7; play('punch', 0.7, 0.7); input.rumble(1, 0.6, 180); if (G.suit <= 0) die('fall'); }
       else if (ev.land > TILE * 2) play('step', 0.5, 0.8);
       // air: the Rig's, aboard or down the line; otherwise what's in the suit (and a flooded helmet empties it fast)
@@ -1358,7 +1376,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (let k = G.flash.length - 1; k >= 0; k--) { const F = G.flash[k]; F.t -= dt; if (F.t <= 0) { G.flash.splice(k, 1); continue; } view.light(F.x, F.y, 16, [1, 0.8, 0.5], F.t * 9); }
     const miners = [];
     for (const P of G.players.values()) {
-      const me = P.id === net.myId, s = me ? (G.dead ? null : { x: B.x, y: B.y, f: B.face, a: G.aim, n: G.anim, l: (G.lamp ? 1 : 0) | (G.line ? 2 : 0), s: G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0 }) : P.s && !P.s.d ? P.s : null;
+      const me = P.id === net.myId, s = me ? (G.dead ? null : { x: B.x, y: B.y, f: B.face, a: G.aim, n: G.anim, l: (G.lamp ? 1 : 0) | (G.line ? 2 : 0) | (B.h < 24 ? 4 : 0), s: G.swing > 0 ? Math.ceil(G.swing / 0.07) : 0 }) : P.s && !P.s.d ? P.s : null;
       if (!s) { if (P.tag) P.tag.hidden = true; continue; }
       miners.push([P, s]);
       const lampX = s.x + s.f * 7, lampY = s.y - 26;
@@ -1414,20 +1432,16 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     for (const [P, s] of miners) { const L = P.id === net.myId ? G.line : (s.l & 2) ? P.line : null; if (L) drawLine(L, s.x - s.f * 4, s.y - 17, P.id === net.myId && G.taut > 0); }
     for (const [P, s] of miners) {
-      const fr = s.n | 0, flip = s.f < 0, x = s.x - 9, y = s.y - 30 + (P.id === net.myId ? B.lift : 0);
-      view.sprite(x, y, [fr * MINER.cw + 3, P.row * MINER.ch + 2, 18, 30], flip);
-      const me = P.id === net.myId, tool = me ? TIDX[heldId()] : (s.w | 0), hx = s.x + s.f * 6, hy = y + 17;
-      if (!tool) {
-        // the pickaxe: resting on the shoulder, or swung from up high down to where you aim
-        let ang; if (s.s) { const p = Math.min(1, s.s / 4); ang = s.a - s.f * 1.7 * p; } else ang = -Math.PI / 2 + s.f * 0.75;
-        const f = ((Math.round((ang / (Math.PI * 2)) * 16) % 16) + 16) % 16; view.sprite(hx - 10, hy - 10, pickFrame(f));
-      } else {
-        // any other tool points where you aim; working, it kicks (the lance lunges, the jackhammer rattles)
-        const kick = s.s ? (tool === 3 ? 5 : tool === 1 ? (Math.floor(G.t * 30) & 1) * 2 : 1) : 0, f = ((Math.round((s.a / (Math.PI * 2)) * 16) % 16) + 16) % 16;
-        const tx = s.x + Math.cos(s.a) * (6 + kick), ty = s.y - 13 + Math.sin(s.a) * (6 + kick) + (me ? B.lift : 0);
-        view.sprite(tx - 14, ty - 14, toolFrame(tool, f));
-        if (tool === 4 && s.s) drawBeam(s.x, s.y - 13, s.a);
-      }
+      const me = P.id === net.myId, duck = s.l & 4 ? 8 : 0; // ducked under something: eight px shorter
+      const fr = s.n | 0, flip = s.f < 0, x = s.x - 9, y = s.y - 30 + duck + (me ? B.lift : 0), u = fr * MINER.cw + 3, v = P.row * MINER.ch + 2;
+      if (!duck) view.sprite(x, y, [u, v, 18, 30], flip);
+      else { view.sprite(x, y, [u, v, 18, 15], flip); view.sprite(x, y + 15, [u, v + 17, 18, 3], flip); view.sprite(x, y + 18, [u, v + 26, 18, 4], flip); } // helmet and chest, the belt, the boots: knees out of sight
+      const tool = me ? TIDX[heldId()] : (s.w | 0), chest = 13 - duck / 2;
+      // the tool points where you aim; working, it kicks (the lance lunges, the jackhammer rattles, the burner shivers)
+      const kick = s.s ? (tool === 3 ? 5 : tool === 1 ? (Math.floor(G.t * 30) & 1) * 2 : tool ? 1 : (Math.floor(G.t * 24) & 1)) : 0, f = ((Math.round((s.a / (Math.PI * 2)) * 16) % 16) + 16) % 16;
+      const far = (tool ? 6 : 4) + kick, tx = s.x + Math.cos(s.a) * far, ty = s.y - chest + Math.sin(s.a) * far + (me ? B.lift : 0);
+      if (!tool) { view.sprite(tx - 10, ty - 10, pickFrame(f)); if (s.s) drawBurn(P, s, me); }
+      else { view.sprite(tx - 14, ty - 14, toolFrame(tool, f)); if (tool === 4 && s.s) drawBeam(s.x, s.y - 13, s.a); }
       // the grapple's rope: hooked into the rock, or the flash of a throw
       const hk = me ? G.hook || G.rope : s.gx ? { x: s.gx, y: s.gy } : null; if (hk) drawRope(s.x + s.f * 2, s.y - 14, hk.x, hk.y);
       if (P.tag) { const p = view.toScreen(s.x, y - 3); P.tag.hidden = false; P.tag.style.left = p.x + 'px'; P.tag.style.top = p.y + 'px'; }
@@ -1494,7 +1508,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const B = G.me, id = heldId(), cx = B.x, cy = B.y - 13, dx = Math.cos(G.aim), dy = Math.sin(G.aim), a = Math.round(G.aim * 100) / 100;
     const down = input.down('dig') && !G.over && !G.lockerOpen && G.t > G.menuT, pressed = down && input.pressed('dig');
     const send = (k, x = cx, y = cy) => net.send({ t: 'tool', k, x: r1(x), y: r1(y), a });
-    G.swing = Math.max(0, G.swing - dt); G.toolT = Math.max(0, G.toolT - dt); G.beam = 0;
+    G.swing = Math.max(0, G.swing - dt); G.toolT = Math.max(0, G.toolT - dt); G.beam = 0; G.burnOn = false; if (id !== 'pick' || !down || G.bmode >= 0) G.burnFlat = false;
     // the jackhammer cools and the cutter charges whatever is in my hands (the battery fills fast aboard)
     if (!(id === 'jack' && down && !G.hot)) G.heat = Math.max(0, G.heat - dt * 0.3); if (G.hot && G.heat < 0.3) G.hot = false;
     G.batt = Math.min(1, G.batt + dt * (aboard ? 0.25 : 0.01));
@@ -1513,15 +1527,20 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       return;
     }
     switch (id) {
-      case 'pick': // hold to keep swinging
-        if (!down || G.swing > 0) break;
-        G.swing = 0.26; { const T = target(); if (T) {
-          const m = T.m, hard = MAT[m].hard;
-          net.send({ t: 'dig', x: r1(T.x), y: r1(T.y), a }); play(hard ? HIT_SND[MAT[m].snd] || 'mine' : 'metal', 0.75);
-          if (hard) { debris(T.x, T.y, m, 3, 3); if (m === M.ROCK || m === M.ORE || m === M.CRYST) sparks(T.x, T.y, 4); } else sparks(T.x, T.y, 7, [0.9, 0.9, 1]);
-          G.shake = Math.max(G.shake, 0.12); input.rumble(0.25, 0.35, 60);
-        } else { net.send({ t: 'swing', a }); play('soft', 0.2, 1.9); } } // nothing but air in reach: it can still hit something alive
+      case 'pick': { // the burner: for as long as the button is held, what is in front of me burns away
+        if (!down) break;
+        G.burnOn = true; G.swing = 0.1;
+        if (G.toolT > 0) break;
+        G.toolT = BURN_DT; net.send({ t: 'dig', a, x: r1(B.x), y: r1(B.y) });
+        // what it is on, by my own copy of the grains: the sound of it, and whether a level tunnel is being cut (then the boots wait for the face)
+        let n = 0, hard = 0; scanBurn(G.w, B.x, B.y - BURN_UP, dx, dy, (i, m) => { if (MAT[m].hard) n++; else hard++; });
+        G.burnFlat = n > 0 && burnKind(dx, dy) === 0;
+        if ((G.humT || 0) < G.t) {
+          G.humT = G.t + 0.3; play('burn', n ? 0.5 : 0.22, n ? 1 : 1.5);
+          if (n) { play('soft', 0.16, 2.3); input.rumble(0.15, 0.25, 160); } else if (hard) { play('metal', 0.3, 1.9); sparks(cx + dx * 12, cy + dy * 12, 5, [0.9, 0.9, 1]); }
+        }
         break;
+      }
       case 'jack': // ten bites a second until it overheats
         if (!down || G.toolT > 0) break;
         if (G.hot) { if (pressed) sfx('buzz', 0.3); break; }
@@ -1596,6 +1615,36 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     B.peakY = B.y;
   }
   function drawRope(x0, y0, x1, y1) { const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.floor(len / 3)); for (let i = 0; i <= n; i++) { const u = i / n; view.rect(x0 + (x1 - x0) * u - 1, y0 + (y1 - y0) * u - 1, 2, 2, (i & 3) === 3 ? [0.4, 0.38, 0.34] : [0.88, 0.86, 0.76]); } view.sprite(x1 - 3, y1 - 3, SP.hook); }
+  // the burner at work, on any machine, from that machine's own grains: the rock glows where it is burning, a hot line
+  // or two from the nozzle to it, embers and smoke; in thin air, a short flame
+  const burnPts = [];
+  function drawBurn(P, s, me) {
+    const ax = Math.cos(s.a), ay = Math.sin(s.a), cy = s.y - BURN_UP, nx = s.x + ax * 12, ny = s.y - 13 + ay * 12, T = burnPts; T.length = 0;
+    let hard = 0; scanBurn(G.w, s.x, cy, ax, ay, (i, m, far, gx, gy) => { if (MAT[m].hard) T.push(gx * CELL, gy * CELL, m); else hard++; });
+    const n = T.length / 3, fl = Math.floor(G.t * 30);
+    for (let k = 0; k < n; k++) {
+      const gx = T[k * 3], gy = T[k * 3 + 1], m = T[k * 3 + 2], h = hash(gx / CELL, gy / CELL, fl);
+      if (h < 0.55) view.rect(gx + (h < 0.2 ? 1 : 0), gy + (h < 0.2 ? 1 : 0), h < 0.2 ? 2 : CELL, h < 0.2 ? 2 : CELL, h < 0.2 ? [1, 1, 0.85] : h < 0.38 ? [1, 0.72, 0.25] : [0.95, 0.38, 0.1], true);
+      if (h > 0.985) part(gx + 2, gy + 2, (Math.random() - 0.5) * 70 - ax * 40, -20 - Math.random() * 70, [1, 0.7, 0.25], { t: 0.25 + Math.random() * 0.4, gl: true, g: 120 });                                                     // an ember
+      else if (h > 0.97) part(gx + 2, gy + 2, (Math.random() - 0.5) * 16, -8 - Math.random() * 18, m === M.FLESH ? [0.4, 0.22, 0.22] : [0.34, 0.32, 0.36], { t: 0.7 + Math.random() * 0.8, g: -22, s: 2 });                          // smoke
+      else if (h > 0.962 && m === M.FLESH && G.gore) part(gx + 2, gy + 2, (Math.random() - 0.5) * 120 - ax * 60, -Math.random() * 120, [0.62, 0.02, 0.05], { s: Math.random() < 0.3 ? 2 : 1, stick: true, t: 10 + Math.random() * 8 }); // the living layer spits
+      else if (h > 0.962 && m === M.FUNGUS) part(gx + 2, gy + 2, (Math.random() - 0.5) * 30, -10 - Math.random() * 30, [0.6, 1, 0.75], { t: 1 + Math.random(), g: -12, gl: true });
+    }
+    const line = (x1, y1, c) => { const d = Math.hypot(x1 - nx, y1 - ny), q = Math.max(1, Math.floor(d / 2)); for (let j = 0; j <= q; j++) view.rect(nx + (x1 - nx) * j / q - 1, ny + (y1 - ny) * j / q - 1, 2, 2, c, true); };
+    if (n) {
+      // two lines that jump about the face, to rock that is further out than the nozzle
+      for (let j = 0; j < 2; j++) { const k = Math.floor(hash(fl, j, n) * n), gx = T[k * 3] + 2, gy = T[k * 3 + 1] + 2; if ((gx - s.x) * ax + (gy - cy) * ay > 11) line(gx, gy, j ? [1, 0.6, 0.2] : [1, 0.95, 0.7]); }
+      const k = Math.floor(hash(fl, 7, n) * n); view.light(T[k * 3] + 2, T[k * 3 + 1] + 2, 5, [1, 0.55, 0.2], 0.9 + (fl & 1) * 0.2);
+    } else {
+      let end = REACH; for (let d = 12; d <= REACH; d += 2) if (solidPx(G.w, s.x + ax * d, s.y - 13 + ay * d)) { end = d; break; }
+      for (let d = 12; d < end; d += 2) view.rect(s.x + ax * d - 1, s.y - 13 + ay * d - 1, 2, 2, d < 20 ? [1, 0.95, 0.7] : d < 26 ? [1, 0.6, 0.2] : [0.8, 0.3, 0.1], true);
+      view.light(nx, ny, 3, [1, 0.55, 0.2], 0.7);
+      if (hard && (fl & 1)) sparks(s.x + ax * end, s.y - 13 + ay * end, 1, [0.9, 0.9, 1]);
+    }
+    view.rect(nx - 1, ny - 1, 2, 2, [1, 1, 0.9], true);
+    // someone else's burner, heard from here
+    if (!me && (P.humT || 0) < G.t) { P.humT = G.t + 0.3; playAt('burn', s.x, s.y, n ? 0.45 : 0.2, n ? 1 : 1.5); }
+  }
   // the plasma cutter's beam: from the nozzle to the first solid thing, with a hot spot where it lands
   function drawBeam(cx, cy, a) {
     const dx = Math.cos(a), dy = Math.sin(a); let end = CUT_REACH; for (let d = 4; d <= CUT_REACH; d += 2) if (solidPx(G.w, cx + dx * d, cy + dy * d)) { end = d; break; }
@@ -1645,7 +1694,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     run(px, py, ex, ey);
   }
   G.onSettings = S => { G.shakeOn = S.shake; G.volume = S.volume; if (music) music.volume = 0.22 * S.volume; };
-  G.onQuality = () => { };
+  G.onQuality = () => view.resize(); // (a quality level is a pixel ratio: the canvas has a new size in pixels)
   G.resize = () => view.resize();
   return G;
 }

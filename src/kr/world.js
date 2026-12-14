@@ -1,6 +1,6 @@
 // ---------- the world: fine grains of rock, 4 px each, made from the seed, then carved, crumbled and flooded ----------
 // Every machine builds the same world from the seed (integer hashes and plain arithmetic only, so every browser
-// gets the same numbers). After that only the host changes it: pick bites, cave-ins, falling rubble, flowing water.
+// gets the same numbers). After that only the host changes it: burning, bites, cave-ins, falling rubble, flowing water.
 // The host sends the grains that changed; a late joiner gets every grain changed since the world was made.
 //
 // Two grids share the space: grains (CELL = 4 px, CW x CH) hold the rock, and tiles (TILE = 16 px, TW x TH) are
@@ -11,7 +11,7 @@ export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
 export const W = TW, H = TH; // the world in tiles, for things that think in tiles
 export const WPX = CW * CELL, HPX = CH * CELL;
 export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19 };
-// hard: how much a grain takes before it breaks (0: the pickaxe can't). snd: the sound a hit makes.
+// hard: how much a grain takes before it breaks (0: nothing a miner carries can). snd: the sound a hit makes.
 // rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
 export const MAT = [
@@ -29,9 +29,9 @@ export const MAT = [
   { n: 'gravel', solid: 1, hard: 1, snd: 'rock', fall: 1 },
   { n: 'water', liquid: 1 },
   { n: 'door', solid: 1, hard: 0, snd: 'metal', door: 1 },
-  { n: 'foam', solid: 1, hard: 1, snd: 'soft' }, // sprayed from the foam gun: sets where it lands, holds a roof, picks off easily
+  { n: 'foam', solid: 1, hard: 1, snd: 'soft' }, // sprayed from the foam gun: sets where it lands, holds a roof, burns off easily
   { n: 'brace', solid: 1, hard: 9, snd: 'metal' }, // a steel beam the crew built: holds whatever rock touches it
-  { n: 'scrap', solid: 1, hard: 6, snd: 'metal', drop: 'ore', per: 12, rub: 11, rubP: 0.05 }, // the wreck of the Lucky Strike: plating a pick can break up, and the reactor will burn
+  { n: 'scrap', solid: 1, hard: 6, snd: 'metal', drop: 'ore', per: 12, rub: 11, rubP: 0.05 }, // the wreck of the Lucky Strike: plating a burner can cut up, and the reactor will burn
   { n: 'fungus', solid: 1, hard: 1, snd: 'soft', rub: 10, rubP: 0.1, heal: 1 }, // the Bloom's glowing growth: mats on the walls and mushrooms the size of trees
   { n: 'flesh', solid: 1, hard: 2, snd: 'flesh', rub: 11, rubP: 0.04, heal: 1 }, // what the planet is under its shell: soft, wet, and it bleeds
   { n: 'bone', solid: 1, hard: 8, snd: 'rock' }, // ribs the size of mountains
@@ -59,7 +59,7 @@ export function vnoise(x, y, s) {
 const fbm = (x, y, s) => vnoise(x, y, s) * 0.65 + vnoise(x * 2.1, y * 2.1, s + 17) * 0.35;
 
 // ---------- the wreck of the Lucky Strike, on the surface beside the crater ----------
-// One grain a character. # plating (scrap: a pick breaks it up, and the reactor burns it), . the inside, c something
+// One grain a character. # plating (scrap: a burner cuts it up, and the reactor burns it), . the inside, c something
 // left in the hold, x the flight recorder. The middle is torn open, so the crew can walk in off the ground.
 const WRECK = [
   '         ###                                                ',
@@ -442,8 +442,8 @@ export function step(w) {
 }
 
 // ---------- digging ----------
-// A pickaxe swing (host only): an ellipse of damage, long across the swing and short along it.
-// (px, py) is where the pick lands, (ax, ay) the way it was swung, back how far behind that the miner stands.
+// A bite (host only; the jackhammer, the lance, a flung boulder): an ellipse of damage, long across the blow and short along it.
+// (px, py) is where the blow lands, (ax, ay) the way it was struck, back how far behind that the miner stands.
 // Grains that take enough break; some of the broken rock flies off as chips that land as loose rubble.
 // Returns what happened, for the sounds and the drops.
 export function bite(w, px, py, ax, ay, along, across, power, back = 0, rnd = Math.random) {
@@ -451,7 +451,7 @@ export function bite(w, px, py, ax, ay, along, across, power, back = 0, rnd = Ma
   const r = Math.max(along, across) + back, x0 = Math.max(1, Math.floor((px - r) / CELL)), x1 = Math.min(CW - 2, Math.floor((px + r) / CELL)), y0 = Math.max(1, Math.floor((py - r) / CELL)), y1 = Math.min(CH - 2, Math.floor((py + r) / CELL));
   const count = new Uint16Array(NMAT); let hard0 = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    // the shape: half an ellipse ahead of the pick, and a straight run back toward the miner, so no corners get left behind
+    // the shape: half an ellipse ahead of the blow, and a straight run back toward the miner, so no corners get left behind
     const dx = (x + 0.5) * CELL - px, dy = (y + 0.5) * CELL - py, v = (-dx * ay + dy * ax) / across; let u = dx * ax + dy * ay;
     u = u >= 0 ? u / along : u >= -back ? 0 : (u + back) / along; const q = u * u + v * v;
     if (q > 1) continue;
@@ -551,6 +551,68 @@ export function cutDisc(w, px, py, r, frac) {
     if (d >= hp) { const T = MAT[m]; dugOut(w, i, m); setCell(w, i, M.AIR); out.n++; if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } } }
     else { w.dmg[i] = d; const st = Math.min(3, Math.ceil((d / hp) * 3)); if (st !== w.stg[i]) { w.stg[i] = st; mark(w, i); } }
   }
+  if (out.n) out.fell = caveIn(w, x0, y0, x1, y1, out.drops);
+  return out;
+}
+
+// ---------- the burner ----------
+// The hand laser every miner carries. It burns a tunnel a miner can walk down while holding the button, whichever
+// way it is aimed, and that takes a plan in whole grains rather than a beam's width:
+//   level (aimed within 25 degrees of level): eight rows up from the boots (the miner and room for the helmet),
+//     dead level. A miner walking into a face that is half burnt would climb onto what is left of it and the tunnel
+//     would creep upward, so while a level burn has something to burn the boots do not step up (`flat` in miner.js).
+//   a ramp (25 to 70 degrees): stairs of one grain a column, up or down, with the headroom an upright miner needs.
+//   a shaft (within 20 degrees of straight up or down): as wide as a miner and a grain each side.
+// The plan hangs on the column the miner's front edge is in and the row the boots are in, so it does not shift as
+// the miner shuffles forward. Only a grain the beam can see takes the heat (a side open to the air, and clear air
+// between it and the laser), so rock burns from its face inward and nothing burns through a wall. What lies on top
+// of the miner burns too, seen or not: that is how a buried miner gets out.
+// Nothing is left lying: what burns is gone (ore, crystal and ice still come away in chunks).
+export const BURN_REACH = 30, BURN_UP = 12, BURN_N = 7; // px from the middle of the miner; the laser's height above the boots; columns ahead
+const burnSeen = (w, px, py, x, y) => {
+  const dx = (x + 0.5) * CELL - px, dy = (y + 0.5) * CELL - py, d = Math.hypot(dx, dy), n = Math.floor((d - 3) / 3);
+  for (let k = 1; k <= n; k++) { const q = k * 3 / d; if (SOLID[matPx(w, px + dx * q, py + dy * q)]) return false; }
+  return true;
+};
+export const burnKind = (ax, ay) => Math.abs(ay) < 0.42 ? 0 : Math.abs(ay) > 0.94 ? 2 : 1; // level, ramp, shaft
+// every grain the burner at (px, py) (the middle of the miner), aimed along (ax, ay), is working on:
+// each(i, material, how far off 0..1, x, y). Any machine may ask (it is how the beams are drawn); only the host burns.
+export function scanBurn(w, px, py, ax, ay, each) {
+  const mat = w.mat, sx = ax < 0 ? -1 : 1, up = ay < 0, kind = burnKind(ax, ay), feet = py + BURN_UP;
+  const r = Math.floor((feet - 0.5) / CELL), c = Math.floor((px + sx * 4.99) / CELL); // the row the boots are in, the column the front edge is in
+  const bx0 = Math.floor((px - 5) / CELL), bx1 = Math.floor((px + 4.99) / CELL);       // the columns the miner stands in
+  const at = (x, y, far, sure) => {
+    if (x < 1 || y < 1 || x > CW - 2 || y > CH - 2) return; const i = y * CW + x, m = mat[i]; if (!SOLID[m]) return;
+    if (!sure) { if (SOLID[mat[i - 1]] && SOLID[mat[i + 1]] && SOLID[mat[i - CW]] && SOLID[mat[i + CW]]) return; if (!burnSeen(w, px, py, x, y)) return; }
+    each(i, m, far, x, y);
+  };
+  for (let x = bx0; x <= bx1; x++) for (let y = r - 5; y <= r; y++) at(x, y, 0, true); // on top of the miner
+  if (kind === 0) {
+    for (let x = bx0; x <= bx1; x++) for (let y = r - 7; y <= r - 6; y++) at(x, y, 0.2);
+    for (let n = 1; n <= BURN_N; n++) for (let y = r - 7; y <= r; y++) { if (n === BURN_N && (y === r - 7 || y === r)) continue; at(c + sx * n, y, n / BURN_N); }
+  } else if (kind === 1) {
+    if (up) for (let x = bx0; x <= bx1; x++) for (let y = r - 8; y <= r - 6; y++) at(x, y, 0.2); // room over the head to step up into
+    else { for (let x = bx0; x <= bx1; x++) at(x, r + 1, -0.3, true); at(c + sx, r + 1, -0.3, true); } // going down, the step the miner stands on and the next one, or the floor never keeps up with the walking
+    for (let n = 1; n <= BURN_N; n++) { const lo = up ? r - n : r + n, hi = up ? r - n - 8 : r - 7; for (let y = hi; y <= lo; y++) at(c + sx * n, y, n / BURN_N); }
+  } else {
+    const x0 = Math.floor((px - 9) / CELL), x1 = Math.floor((px + 8.99) / CELL);
+    for (let x = x0; x <= x1; x++) for (let n = 1; n <= BURN_N; n++) at(x, up ? r - 5 - n : r + n, n / BURN_N);
+  }
+}
+// one tick of the burner (host only), about twelve a second. Returns what happened, like a bite.
+export function burn(w, px, py, ax, ay, power, rnd = Math.random) {
+  const out = { n: 0, hit: 0, m: 0, drops: [], fell: 0, hard: 0 }, gone = [], count = new Uint16Array(NMAT);
+  let x0 = CW, x1 = 0, y0 = CH, y1 = 0;
+  scanBurn(w, px, py, ax, ay, (i, m, far, x, y) => {
+    const hp = HP[m]; if (!hp) { out.hard++; if (!out.m) out.m = m; return; }
+    out.hit++; count[m]++;
+    const d = w.dmg[i] + Math.max(1, Math.round(power * 4 * (1 - 0.45 * far) * (0.8 + rnd() * 0.4)));
+    if (d >= hp) { gone.push(i); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    else { w.dmg[i] = d; const st = Math.min(3, Math.ceil((d / hp) * 3)); if (st !== w.stg[i]) { w.stg[i] = st; mark(w, i); } }
+  });
+  // (burnt after the look, so that one grain going does not bare the next within the same tick)
+  for (const i of gone) { const m = w.mat[i], T = MAT[m]; dugOut(w, i, m); setCell(w, i, M.AIR); out.n++; if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (i % CW + 0.5) * CELL, y: (((i / CW) | 0) + 0.5) * CELL }); } } }
+  let best = 0; for (let m = 1; m < NMAT; m++) if (count[m] > best) { best = count[m]; out.m = m; }
   if (out.n) out.fell = caveIn(w, x0, y0, x1, y1, out.drops);
   return out;
 }

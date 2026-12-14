@@ -198,7 +198,16 @@ export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 38
 export const TOOL_IDS = ['pick', 'jack', 'charge', 'lance', 'cutter', 'grapple', 'foam', 'launcher'];
 export const toolFrame = (k, f) => [(f & 15) * 28, 520 + (k - 1) * 28, 28, 28];
 const TOOL_SHAPE = {
-  pick(u, v) { const a = Math.abs(v); if (u > 7 - v * v * 0.07 && u <= 9.6 - v * v * 0.07 && a <= 5.6) return [a > 4.4 ? '#ffffff' : '#c9ced4', 0.9]; if (u >= -5 && u <= 8 && a <= 0.9) return ['#7a5232', 0.55]; return null; },
+  // the burner (its id is still 'pick': it took the pickaxe's place): a stubby hand laser with a fuel cell on its back and a hot throat
+  pick(u, v) {
+    const a = Math.abs(v);
+    if (u >= -4.6 && u <= -2 && v > 2.4 && v <= 6) return ['#2a2d33', 0.4];                                           // the grip
+    if (u >= -3.4 && u <= 0.6 && v < -2.4 && v >= -4.6) return [v < -3.6 ? '#ffe9a0' : '#f2a33a', 0.6, 0.7];           // the cell, lit
+    if (u >= -5.6 && u <= 2.6 && a <= 2.4) return [u > 0.4 && u < 1.6 ? '#e8a422' : a > 1.5 ? '#3e424a' : '#5a606b', 0.7]; // the body, with a hazard band
+    if (u > 2.6 && u <= 6.4 && a <= 1.6) return [(Math.floor(u * 1.3) & 1) ? '#8a9099' : '#4a4f58', 0.8];              // cooling fins
+    if (u > 6.4 && u <= 8.4 && a <= 2.1 - (u - 6.4) * 0.45) return [a < 0.8 ? '#fff4c0' : '#ff8a2a', 0.5, 1];          // the throat
+    return null;
+  },
   jack(u, v) {
     const a = Math.abs(v);
     if (u >= -8 && u <= -5.6 && a <= 5) return ['#3a2e27', 0.5];
@@ -253,11 +262,11 @@ const TOOL_SHAPE = {
     return null;
   },
 };
-// one tool into a 28 x 28 cell at an angle. Pointing left it is mirrored, so its top stays up
-function drawTool(id, ang, dot) {
-  const sh = TOOL_SHAPE[id], c = Math.cos(ang), s = Math.sin(ang), mir = c < -0.01 ? -1 : 1;
-  const at = (x, y) => { const dx = x - 13.5, dy = y - 13.5; return sh(dx * c + dy * s, (-dx * s + dy * c) * mir); };
-  for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) {
+// one tool into a square cell (28 px; the burner's is 20) at an angle. Pointing left it is mirrored, so its top stays up
+function drawTool(id, ang, dot, size = 28) {
+  const sh = TOOL_SHAPE[id], c = Math.cos(ang), s = Math.sin(ang), mir = c < -0.01 ? -1 : 1, mid = (size - 1) / 2;
+  const at = (x, y) => { const dx = x - mid, dy = y - mid; return sh(dx * c + dy * s, (-dx * s + dy * c) * mir); };
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const q = at(x, y);
     if (q) dot(x, y, hx(q[0]), ENC(q[1], q[2] || 0));
     else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) dot(x, y, hx('#16110e'), ENC(0.08));
@@ -297,14 +306,8 @@ export function makeSprites(colors) {
   for (let k = 0; k < 4; k++) for (const [x, y] of [[k, 0], [0, k], [15 - k, 0], [15, k], [k, 15], [0, 15 - k], [15 - k, 15], [15, 15 - k]]) put(SP.aim[0] + x, SP.aim[1] + y, [1, 0.95, 0.8], ENC(0, 0.55));
   // a rock chip
   for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if (Math.hypot(x - 2.5, y - 2.5) < 2.7) put(SP.chunk[0] + x, SP.chunk[1] + y, [0.6, 0.55, 0.6], ENC(0.8 - Math.hypot(x - 2.5, y - 2.5) * 0.2));
-  // the pickaxe at 16 angles, pivot in the middle of its 20 x 20 cell
-  for (let f = 0; f < 16; f++) {
-    const [ox, oy] = pickFrame(f), a = (f / 16) * Math.PI * 2, cx = 10, cy = 10, dx = Math.cos(a), dy = Math.sin(a), px = -dy, py = dx;
-    const dot = (x, y, c, h, e) => put(ox + Math.round(x), oy + Math.round(y), c, ENC(h, e));
-    for (let t = -1; t <= 8; t += 0.5) dot(cx + dx * t, cy + dy * t, hx('#7a5232'), 0.55);
-    for (let t = -4; t <= 4; t += 0.5) { const bend = (t * t) * 0.06; dot(cx + dx * (8 - bend) + px * t, cy + dy * (8 - bend) + py * t, t > 3 ? [1, 1, 1] : hx('#c9ced4'), 0.9, 0); }
-    dot(cx + dx * 7.6 + px * 4.4, cy + dy * 7.6 + py * 4.4, [1, 1, 0.9], 0.9, 0.7);
-  }
+  // the burner at 16 angles, the grip in the middle of its 20 x 20 cell
+  for (let f = 0; f < 16; f++) { const [ox, oy] = pickFrame(f); drawTool('pick', (f / 16) * Math.PI * 2, (x, y, c, al) => put(ox + x, oy + y, c, al), 20); }
   // the tools at 16 angles
   TOOL_IDS.forEach((id, k) => { if (k) for (let f = 0; f < 16; f++) { const [ox, oy] = toolFrame(k, f); drawTool(id, (f / 16) * Math.PI * 2, (x, y, c, al) => put(ox + x, oy + y, c, al)); } });
   // a charge: three sticks, a strap, and a lamp that blinks faster as the fuse runs down

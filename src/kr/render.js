@@ -191,9 +191,11 @@ export function createView(renderer, colors) {
   sprMesh.frustumCulled = false; const sprScene = new THREE.Scene(); sprScene.add(sprMesh);
   let n = 0;
   // draw: x, y top-left in world px; uv [x, y, w, h] in the sprite atlas; flip; tint [r,g,b]
-  V.sprite = (x, y, uv, flip = false, tint = null) => { if (n >= MAXSPR) return; const k = n++ * 4; aRect.array.set([Math.round(x), Math.round(y), uv[2], uv[3]], k); aUv.array.set(uv, k); aTint.array.set(tint ? [tint[0], tint[1], tint[2], flip ? 2 : 0] : [1, 1, 1, flip ? 2 : 0], k); };
+  // (written straight into the arrays: a few hundred of these a frame, and three throwaway arrays each added up to work for the garbage collector)
+  const R = aRect.array, U = aUv.array, T = aTint.array;
+  V.sprite = (x, y, uv, flip = false, tint = null) => { if (n >= MAXSPR) return; const k = n++ * 4; R[k] = Math.round(x); R[k + 1] = Math.round(y); R[k + 2] = uv[2]; R[k + 3] = uv[3]; U[k] = uv[0]; U[k + 1] = uv[1]; U[k + 2] = uv[2]; U[k + 3] = uv[3]; if (tint) { T[k] = tint[0]; T[k + 1] = tint[1]; T[k + 2] = tint[2]; } else T[k] = T[k + 1] = T[k + 2] = 1; T[k + 3] = flip ? 2 : 0; };
   // a solid block of colour (particles); glow: it lights itself
-  V.rect = (x, y, w, h, c, glow = false) => { if (n >= MAXSPR) return; const k = n++ * 4; aRect.array.set([Math.round(x), Math.round(y), w, h], k); aUv.array.set([0, 0, w, h], k); aTint.array.set([c[0], c[1], c[2], glow ? 3 : 1], k); };
+  V.rect = (x, y, w, h, c, glow = false) => { if (n >= MAXSPR) return; const k = n++ * 4; R[k] = Math.round(x); R[k + 1] = Math.round(y); R[k + 2] = w; R[k + 3] = h; U[k] = 0; U[k + 1] = 0; U[k + 2] = w; U[k + 3] = h; T[k] = c[0]; T[k + 1] = c[1]; T[k + 2] = c[2]; T[k + 3] = glow ? 3 : 1; };
 
   // ---- grains to the GPU: only the rows that changed are sent ----
   let dirty0 = 0, dirty1 = CH - 1, first = true;
@@ -279,7 +281,7 @@ export function createView(renderer, colors) {
   // ---- size: the picture is ~270 px tall, scaled up by a whole number when the screen allows ----
   V.resize = () => {
     const bw = renderer.domElement.width, bh = renderer.domElement.height; let s = bh / 270; if (s >= 2) s = Math.round(s);
-    V.scale = s; V.vw = Math.ceil(bw / s); V.vh = Math.ceil(bh / s);
+    V.scale = s; V.vw = Math.ceil(bw / s); V.vh = Math.ceil(bh / s); V.bw = bw; V.bh = bh;
     rtA.setSize(V.vw, V.vh); rtB.setSize(V.vw, V.vh);
     blit.u.uOff.value.set((V.vw * s - bw) / 2, (V.vh * s - bh) / 2);
   };
@@ -289,7 +291,8 @@ export function createView(renderer, colors) {
   V.toScreen = (x, y) => { const r = renderer.domElement.getBoundingClientRect(), k = renderer.domElement.width / r.width; return { x: r.left + ((x - V.cam.x) * V.scale - blit.u.uOff.value.x) / k, y: r.top + ((y - V.cam.y) * V.scale - blit.u.uOff.value.y) / k }; };
 
   V.render = (w, t, pulse) => {
-    if (V.vw !== rtA.width || V.vh !== rtA.height) V.resize();
+    // (the canvas changes its size in pixels without the window changing: the quality level sets the pixel ratio, and Auto moves it mid-dig)
+    if (V.vw !== rtA.width || V.vh !== rtA.height || renderer.domElement.width !== V.bw || renderer.domElement.height !== V.bh) V.resize();
     uploadCells();
     castLights(w);
     const cam = [Math.round(V.cam.x), Math.round(V.cam.y)];

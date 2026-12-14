@@ -80,7 +80,7 @@ export const TUNE = {
   lower: 14,                  // px a second through open air
   burn: [1 / 1100, 1 / 330, 1 / 185], // fuel a second: idling, slow, full
   orePerFuel: 0.05,           // one ore chunk stoked
-  grindPer: { ore: 4, ice: 2, shard: 2 }, // the drill wastes most of what it grinds: a pick gets this many times more out of a vein
+  grindPer: { ore: 4, ice: 2, shard: 2 }, // the drill wastes most of what it grinds: a burner gets this many times more out of a vein
   heatDrill: [0, 0.011, 0.027], heatIdle: 0.0022, coolPassive: 0.006, coolLoop: 0.015, coolUse: 0.0032,
   flushHeat: 0.34, flushCool: 0.12, icePerCool: 0.07,
   airMake: 0.03, airPerMiner: 0.003, airPerBreach: 0.006,

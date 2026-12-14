@@ -30,10 +30,10 @@ export const TREES = {
   ],
   mo: [
     { name: 'Bore', skills: [
-      S('m-b1', 'Sharp picks', 'Your pick bites a quarter harder.', { m: { dig: 1.25 } }),
+      S('m-b1', 'Hot lens', 'Your burner burns a quarter hotter.', { m: { dig: 1.25 } }),
       S('m-b2', 'Cool hands', 'The jackhammer runs 30% cooler.', { m: { heat: 0.7 } }),
       S('m-b3', 'Long lance', 'The drill lance bores 40% deeper.', { m: { lance: 1.4 } }),
-      S('m-b4', 'Overdrive', 'The jackhammer bites 40% harder, the pick a fifth harder again.', { m: { jack: 1.4, dig: 1.2 } }),
+      S('m-b4', 'Overdrive', 'The jackhammer bites 40% harder, the burner burns a fifth hotter again.', { m: { jack: 1.4, dig: 1.2 } }),
     ] },
     { name: 'Rig', skills: [
       S('m-r1', 'Knows her moods', 'A jammed motor clears with one kick, whoever kicks it.', { ta: { unjam: 1 } }),
@@ -131,7 +131,7 @@ export const TREES = {
   ada: [
     { name: 'Listen', skills: [
       S('a-l1', 'Rock ears', 'You see what is alive within a stone\'s throw, through rock and dark.', { a: { sense: 230 } }),
-      S('a-l2', 'Weak points', 'Your pick bites a fifth harder, your lance bores a fifth deeper.', { m: { dig: 1.2, lance: 1.2 } }),
+      S('a-l2', 'Weak points', 'Your burner burns a fifth hotter, your lance bores a fifth deeper.', { m: { dig: 1.2, lance: 1.2 } }),
       S('a-l3', 'Far ears', 'You hear twice as far through the rock.', { m: { senseR: 2 } }),
       S('a-l4', 'Hush', 'SKILL: everything alive near you forgets what it was doing and settles.', { act: 'hush' }),
     ] },

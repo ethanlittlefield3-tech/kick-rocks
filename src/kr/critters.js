@@ -10,11 +10,16 @@ import * as RIG from './rig.js';
 export const CRITTER = { eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 } };
 export const CLOUD = { r: 54, life: 16 }; // what a spore walker leaves behind
 const keep = m => m === M.METAL || m === M.DOOR || m === M.HEART || m === M.WATER; // what an eater can't get its teeth through
-// is there rock close enough to grip
 // is it standing on something: the same two corners the fall (stepEnt) lands on, and the middle. Asking only about
 // the middle froze anything that came to rest on the edge of a step, with its middle over the drop
 const onFloor = (w, E, r) => solidPx(w, E.x, E.y + r + 2) || solidPx(w, E.x - r + 1, E.y + r + 2) || solidPx(w, E.x + r - 1, E.y + r + 2);
-function grip(w, x, y, rad) { if (solidPx(w, x, y + rad)) return true; for (let a = 0; a < 7; a++) if (solidPx(w, x + Math.cos(a * 0.9 - 0.2) * rad, y + Math.sin(a * 0.9 - 0.2) * rad)) return true; return false; }
+// is there rock close enough to grip: under it, on a ring `pad` out from it, or under either corner it can come to
+// rest on. Without the corners, a crawler or an eater that landed on one grain of a curved wall had nothing to grip
+// and nowhere to fall, and lay there for good
+function grip(w, x, y, r, pad) {
+  const rad = r + pad; if (solidPx(w, x, y + rad) || solidPx(w, x - r + 1, y + r + 2) || solidPx(w, x + r - 1, y + r + 2)) return true;
+  for (let a = 0; a < 7; a++) if (solidPx(w, x + Math.cos(a * 0.9 - 0.2) * rad, y + Math.sin(a * 0.9 - 0.2) * rad)) return true; return false;
+}
 
 export function initCritter(E, R) {
   const p = RIG.rigPx(R); E.hp = CRITTER[E.k].hp; E.st = 0; E.t = 0; E.bt = 0; E.f = 0;
@@ -87,13 +92,13 @@ function stepEater(E, dt, ctx) {
     return;
   }
   // burrowing: straight at the hull through whatever is in the way. With nothing to grip it drops
-  if (!grip(w, E.x, E.y, r + 4)) { ctx.fall(E, dt); return; }
+  if (!grip(w, E.x, E.y, r, 4)) { ctx.fall(E, dt); return; }
   E.vx = E.vy = 0;
   const sp = 17 * dt, sx = Math.sign(dx) || 1;
   // straight for it if there's rock to hold on the way; else along the floor; else down the wall
   for (const [ux, uy] of [d > 1 ? [dx / d, dy / d] : [0, 0], [sx, 0], [sx * 0.7, 0.7], [0, 1]]) {
     const nx = E.x + ux * Math.min(d, sp), ny = E.y + uy * Math.min(d, sp);
-    if (grip(w, nx, ny, r + 4)) { E.x = nx; E.y = ny; break; }
+    if (grip(w, nx, ny, r, 4)) { E.x = nx; E.y = ny; break; }
   }
   fillDisc(w, E.x, E.y, r + 1, M.AIR, keep);
   if ((E.cave = (E.cave || 0) + dt) > 0.7) { E.cave = 0; const cx = Math.floor(E.x / CELL), cy = Math.floor(E.y / CELL); caveIn(w, cx - 3, cy - 3, cx + 3, cy + 3, null); }
@@ -149,15 +154,15 @@ function stepCrawler(E, dt, ctx) {
   E.alert -= dt; E.lt -= dt;
   // awake, it cuts whoever is up against it, and then it knows where they are
   if (E.st !== 0 && E.bt <= 0) for (const [id, bx, by] of ctx.bodies) if (id != null && Math.abs(bx - E.x) < 14 && Math.abs(by - 13 - E.y) < 19) { E.bt = 1.3; ctx.hurt(id, E.shell > 0 ? 0.17 : 0.1, 'glass'); E.hx = bx; E.hy = by - 13; E.alert = 5; break; }
-  if (E.st === 0) { if (!grip(w, E.x, E.y, r + 3)) ctx.fall(E, dt); else E.vx = E.vy = 0; return; }
-  if (E.st === 2) { ctx.fall(E, dt); if (E.t <= 0 && grip(w, E.x, E.y, r + 3)) { E.st = E.alert > 0 ? 1 : 3; E.t = 2.5; E.vx = E.vy = 0; } return; }
+  if (E.st === 0) { if (!grip(w, E.x, E.y, r, 3)) ctx.fall(E, dt); else E.vx = E.vy = 0; return; }
+  if (E.st === 2) { ctx.fall(E, dt); if (E.t <= 0 && grip(w, E.x, E.y, r, 3)) { E.st = E.alert > 0 ? 1 : 3; E.t = 2.5; E.vx = E.vy = 0; } return; }
   if (E.st === 3) { // listening: stock still. Nothing more to hear, and it settles back to sleep where it is
-    if (!grip(w, E.x, E.y, r + 3)) ctx.fall(E, dt); else E.vx = E.vy = 0;
+    if (!grip(w, E.x, E.y, r, 3)) ctx.fall(E, dt); else E.vx = E.vy = 0;
     if (E.t <= 0) E.st = E.alert > 0 ? 1 : 0;
     return;
   }
   // after the sound: over floors, walls and roofs, anywhere there's rock to hold
-  if (!grip(w, E.x, E.y, r + 3)) { ctx.fall(E, dt); return; }
+  if (!grip(w, E.x, E.y, r, 3)) { ctx.fall(E, dt); return; }
   E.vx = E.vy = 0;
   const dx = E.hx - E.x, dy = E.hy - E.y, d = Math.hypot(dx, dy);
   if (d < 9 || E.alert <= 0 || (d < 40 && E.bestT > 0.8)) { E.st = 3; E.t = 3; return; } // there, or as near as it can get: stop and listen
@@ -169,7 +174,7 @@ function stepCrawler(E, dt, ctx) {
   const a0 = E.follow > 0 ? E.ha : Math.atan2(dy, dx), step = Math.min(d, 62 * dt);
   for (const off of FAN) {
     const a = a0 + off * E.turn, nx = E.x + Math.cos(a) * step, ny = E.y + Math.sin(a) * step;
-    if (!room(w, nx, ny, r - 2) || !grip(w, nx, ny, r + 3)) continue;
+    if (!room(w, nx, ny, r - 2) || !grip(w, nx, ny, r, 3)) continue;
     E.x = nx; E.y = ny; E.ha = a; if (Math.abs(Math.cos(a)) > 0.3) E.f = Math.cos(a) < 0 ? 1 : 0; return;
   }
   // boxed in (rubble came down on it): shove up and out

@@ -9,6 +9,10 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 
 ## Phase 5: skills and fights (this build, in progress)
 
+- **The burner.** The pickaxe is gone: every miner carries a hand laser. Hold dig and what is in front of you burns away, a grain at a time and with nothing left lying, so you walk as you burn. Aimed level it cuts a level tunnel with room for the helmet; aimed up or down and ahead it cuts stairs (and you walk back up them without a jump); aimed straight up or down, a shaft. Harder rock burns slower; hull and bedrock do not burn. Buried, it burns you out. It works on creatures as the pick did (a crawler's shell shrugs it off, a walker pops), and it is heard. Rubble still comes from cave-ins, blasts and the jackhammer.
+- **Getting about without getting stuck.** The boots walk up a step of three grains, the head ducks under a low roof (a gap of four grains is enough, at a crawl), a jump that all but makes a ledge makes it, a pebble by the boots no longer catches a miner in mid-air. On a ladder a miner comes to the middle of it, so a hatch no longer stops one who grabbed it off-centre (it did, from five grab spots in twelve), and holding down on the rim of a hatch shuffles them over the ladder. Rubble: a miner climbs out of what is shallow (ducking under the roof if need be); buried deeper they are pinned as before, but the burner burns away whatever lies on its own miner, so nobody waits to be dug out.
+- **A host out of sight.** A browser gives a tab that is hidden or behind another window almost no animation frames and holds its timers to one a second, and the dig ran at a tenth of its speed in one-second jumps for the whole room. The host now steps the game by the time that really passed whenever its picture falls behind, asked to by a worker's timer and by every message a miner sends. On a sharp screen the picture is refitted when the quality level changes (it went off-centre). F3 shows frames a second and the worst frame of the last five seconds.
+- **Thin decks hold.** Loose things used to look only at where a frame's flight would end, so anything fast went clean through a deck or the hull, which are two grains thick: a chunk dropped aboard now and then, a boulder at full tilt most times, a thrown charge one time in five, and a leaping crawler could come in through the hull. They all move in steps of 3 pixels now. A glass crawler or a rock-eater that landed on a single grain of a curved wall used to lie there for good (it had nothing to grip and nowhere to fall): it gets up.
 - **Skills.** Each of the seven has three branches of four skills (84 in all), and a branch is learned from the top. A skill costs one point. Every character starts a descent with one point, gets two more at every camp night and one for their moment of their own; it all goes when the descent does, so a crew builds differently every time. A skill belongs to the character, not to whoever plays them: trade places and you get theirs. Open the screen from the pause menu or at the camp table.
 
   | | Branches | Special move |
@@ -21,13 +25,13 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   | Boom, blaster | Charges, Fire, Demolition | The big one: a satchel with nearly twice the blast |
   | Ada, geologist | Listen, Stone, Heart | Hush: everything alive nearby forgets what it was doing |
 
-- **What skills change.** A miner's own numbers (how hard a pick bites, how far a lance bores, heat, battery, speed, jump, falls, air, armour, blasts, kicks, the pack, the lamp, how far they are heard, who the creatures go for, what building costs, how long they stay dead), and a few of the whole crew's for as long as somebody plays that character (the drill's heat and speed, jams, the breaker, coolant, fuel, a hull that mends itself, the planet's mood, how many creatures it sends). The foreman's hand can count twice in every vote; the medic can leave a dying crewmate standing once a layer; the geologist's hub shows the planet's mood as a number.
+- **What skills change.** A miner's own numbers (how hot the burner burns, how far a lance bores, heat, battery, speed, jump, falls, air, armour, blasts, kicks, the pack, the lamp, how far they are heard, who the creatures go for, what building costs, how long they stay dead), and a few of the whole crew's for as long as somebody plays that character (the drill's heat and speed, jams, the breaker, coolant, fuel, a hull that mends itself, the planet's mood, how many creatures it sends). The foreman's hand can count twice in every vote; the medic can leave a dying crewmate standing once a layer; the geologist's hub shows the planet's mood as a number.
 - **Special moves.** The one skill in each tree marked SKILL puts a move on the skill button (G, the left trigger, or on a phone a button named for the move). It shows on the belt with how soon it is ready again.
 - Still to come in this phase: tools that get better with use, team combos, relics, and more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate).
 
 ## Phase 3 and 4: the first chapter and the story
 
-- The tool belt. Every miner carries the pickaxe and two tools picked at the locker in the airlock; the swap button changes what is in your hands. A tool never hurts a crewmate; a blast, a cave-in or a flood hurts whoever is standing there.
+- The tool belt. Every miner carries the burner and two tools picked at the locker in the airlock; the swap button changes what is in your hands. A tool never hurts a crewmate; a blast, a cave-in or a flood hurts whoever is standing there.
   - Jackhammer: ten narrow bites a second, stuns and knocks back what it hits, overheats.
   - Charges: three sticks. A thrown one sticks where it lands and goes off after a short fuse: a round hole (bedrock too, near the middle), cracked rock around it, anything loose thrown, anything close dead. One sets off the next. A blast against the hull costs hull.
   - Drill lance: a slow thrust that bores a long thin hole far past a pick's reach, through whatever is in it.
@@ -41,7 +45,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   - Lamp (1 crystal): sticks to rock and lights the cave. Frost mites go for it before they go for you.
   - Air pod (2 ore + 1 ice): about a minute of air for anyone standing by it, away from the Rig's lines.
   - What the crew built goes when its rock goes, when a blast reaches it or when the Rig comes down on it.
-- Glass crawlers, the third creature family. They sleep in the caves beside the crystal, blind, under a shell of grown glass. They hunt by sound: a pick, a tool, a blast, a cave-in, a kick or boots at a run all carry (a jackhammer much further than a pick). One that hears something goes to where the sound was, jumps the last stretch, cuts whoever it finds and, with nothing more to hear, settles back to sleep. Standing still or walking slowly is safe. The shell turns picks, the lance, the cutter and launched chunks; a jackhammer cracks it off (so does the edge of a blast, and the middle of a blast just kills it), and then it dies like anything else and drops a crystal.
+- Glass crawlers, the third creature family. They sleep in the caves beside the crystal, blind, under a shell of grown glass. They hunt by sound: a burner, a tool, a blast, a cave-in, a kick or boots at a run all carry (a jackhammer much further than a burner). One that hears something goes to where the sound was, jumps the last stretch, cuts whoever it finds and, with nothing more to hear, settles back to sleep. Standing still or walking slowly is safe. The shell turns the burner, the lance, the cutter and launched chunks; a jackhammer cracks it off (so does the edge of a blast, and the middle of a blast just kills it), and then it dies like anything else and drops a crystal.
 - Long messages. The network library refuses a message of 16 KB or more, which dropped anyone who joined a dig that was well under way. The kit now sends long messages in pieces (fixed in `src/kit/net.js`, and sent back to nunchuck-kit).
 - The grapple could not lift a standing miner on a slow machine (under about 22 frames a second the boots were put back on the floor every frame). Fixed, and the rope now pulls as far as there is room for.
 - Layers. A descent is a stack of layers, each a cave of its own made from the planet's seed and the layer's number (two for now: the Crust, then the one with the heart in it). The first has the sky and the crater; the ones under it are sealed rock that the Rig breaks into from above. Only the last one holds the heart.
@@ -49,7 +53,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - Camp night. Between two layers the crew sits in the galley. POOP reads the layer back to them (who died, who hauled, who built, who got left outside), everyone votes on dinner (it changes the next layer a little: harder picks, tougher suits, bigger tanks or bigger packs), anyone can say something from a short list, and when the crew is ready the host drills on.
 - Saving. Every camp night saves the descent in the host's browser: the planet's seed, the layer that comes next, what the Rig is carrying, dinner, and each miner's running tally by name. The host can keep it as a file too, and load that file on another machine. The front page and the room offer "Continue" when there is a save. Cracking the heart ends the descent and its save.
 - Losing the Rig below the first layer puts the crew back at the last camp night with half the hopper, less fuel and a dent in the hull, instead of ending the descent.
-- The crash site. The wreck of the Lucky Strike lies on the surface beside the crater, broken in two, with a couple of fires still going. Its plating is scrap: a pick breaks it up and it comes away as ore for the reactor, so stripping the ship is the crew's first fuel. There are a few chunks of ore and ice left in the hold, and the flight recorder in the nose plays back the last minute of the flight.
+- The crash site. The wreck of the Lucky Strike lies on the surface beside the crater, broken in two, with a couple of fires still going. Its plating is scrap: a burner cuts it up and it comes away as ore for the reactor, so stripping the ship is the crew's first fuel. There are a few chunks of ore and ice left in the hold, and the flight recorder in the nose plays back the last minute of the flight.
 - The opening. A new descent starts with a look at the wreck and three lines, then the camera comes home to the bridge. Any button cuts it short, and someone who joins a dig under way does not get it.
 - **Four layers, each its own place.** A descent is now the Crust, then the Bloom and the Glass in the order the planet's seed picks, then the Heart's layer. Each has its own rock, its own paint (the ground atlas is repainted for the layer), its own glow, its own water and its own dark.
   - **The Bloom**: black loam and slate, caverns big enough for mushrooms the size of trees. A cap is a platform; chop the stem and the whole thing comes down. Fungus lines the walls and lights them teal.
@@ -78,15 +82,15 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - Packs and the chute: ore, ice and shards a miner touches go in their pack (8 chunks). Empty it down the airlock chute: ore to the hopper, ice to the coolant. The drill grinds up what is in its own way, but wastes most of it, so somebody has to go out and mine.
 - Air: aboard, the suit breathes the Rig's air. Step out of a door and an air line clips on: a hose that wraps around the rock, pulls back at full stretch and can be unclipped. Off the line the suit has about 80 seconds.
 - The hub: a strip at the top left with depth, the five vitals, the hopper and the top of POOP's to-do list; Tab (or the wall screen on the bridge) opens the full hub with a blueprint (rooms green, amber or red), the whole list and where everyone is. Arrows in the world point at what the list wants.
-- The first creatures. Rock-eaters come for the noise of the drill: they burrow through anything, latch onto the hull and chew a hole in it (kill it with a pick through the hole or from outside, kick it off, then hold Use to patch). Frost mites sleep in the ice and swarm whoever has a lamp on (go dark, or boot them).
+- The first creatures. Rock-eaters come for the noise of the drill: they burrow through anything, latch onto the hull and chew a hole in it (kill it with the burner through the hole or from outside, kick it off, then hold Use to patch). Frost mites sleep in the ice and swarm whoever has a lamp on (go dark, or boot them).
 - The heart can only be cracked once the Rig has drilled down to it. Then five kicks: "Kick rocks, bubba."
 
 ## Phase 1: the dig
 
 - One cave, made from the match seed: regolith, rock, bedrock, sand, ore, crystal, ice, water pools, boulders, a winding shaft with gaps, and the heartbeat chamber near the bottom.
-- The ground is fine grains of rock, 4 pixels each. A pick takes a round bite, chips land as loose rubble that falls and piles up, rock cut loose caves in, sand slides, water flows and finds its level. The host runs those rules and sends the grains that change.
+- The ground is fine grains of rock, 4 pixels each. The burner burns it away a grain at a time; a jackhammer takes round bites and its chips land as loose rubble that falls and piles up; rock cut loose caves in, sand slides, water flows and finds its level. The host runs those rules and sends the grains that change.
 - Hi-bit pixel lighting: every pixel has a height, the light pass turns it into a normal, lights it from a per-tile light map with shadows (helmet lamp cones that follow your aim, crystals, ore, the heart, the Rig's lamps, the sky), then cuts it into bands with a dither.
-- One miner each: run, jump, climb walls with the picks (hold toward the wall and up), ladders, wall-jump, swim, fall damage, the pickaxe (hold to dig what you aim at), the kick (boulders, ore, your friends, a jammed motor, the heart) and the lamp.
+- One miner each: run, jump, climb walls with the suit's claws (hold toward the wall and up), ladders, wall-jump, swim, fall damage, the burner (hold to burn a tunnel the way you aim), the kick (boulders, ore, your friends, a jammed motor, the heart) and the lamp.
 - The suit: falls, rubble, boulders, running out of air and the drill break it; you come back on the bridge, and being aboard patches you up. Pixel gore and POOP's foul mouth, with a "mild" switch in the pause menu.
 
 ## Controls
@@ -96,7 +100,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 | Move / climb | A D, W S on a ladder, hold W on a wall | Left stick | Left thumb |
 | Aim | Mouse | Right stick (else the left stick, else facing) | The stick direction |
 | Dig, or use the tool in your hands | Left click (hold), or J | RT | DIG |
-| Swap tool (pickaxe, belt 1, belt 2) | R | RB | TOOL |
+| Swap tool (burner, belt 1, belt 2) | R | RB | TOOL |
 | Build (ladder, brace, lamp, air pod, put away) | B | LB | BUILD |
 | Use (stations, the tool locker) | E (hold at the reactor and at a hull breach) | B | USE |
 | Kick | Right click, or Q | X | KICK |
@@ -112,7 +116,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 210 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 219 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -137,7 +141,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, and what the director sends in each layer |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |
 | `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |
-| `src/kr/world.js` | The world of grains: materials, the seeded cave, pick bites, cave-ins, falling rubble and water, sending grains |
+| `src/kr/world.js` | The world of grains: materials, the seeded cave, the burner, bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |
 | `src/kr/miner.js` | A miner's body against the grains: run, jump, climb, ladders, swim, getting buried |
