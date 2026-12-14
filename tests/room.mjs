@@ -125,8 +125,8 @@ try {
 
   // ---- lamp ----
   await f1.keyboard.press('KeyF');
-  ok('F turns the lamp off, and the host sees it', await kr(f1, () => !KR.lamp) && await waitFor(host, id => KR.players.get(id).last.l === 0, f1id, 8000));
-  await f1.keyboard.press('KeyF');
+  ok('F turns the lamp off, and the host sees it', await waitFor(f1, () => !KR.lamp, null, 8000) && await waitFor(host, id => KR.players.get(id).last.l === 0, f1id, 8000));
+  await f1.keyboard.press('KeyF'); await waitFor(f1, () => KR.lamp, null, 8000);
 
   // ---- the suit: a big hit kills, everyone sees the mess, the miner comes back ----
   const f2 = friends[1], f2id = await kr(f2, () => KIT.net.myId);
