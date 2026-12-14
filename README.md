@@ -57,6 +57,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   | Ember Heart | Your burner cuts a third faster |
   | Deep Pouch | Carry six more chunks |
 
+- **The heart's final fight** (three phases, then the kick). When the Rig breaks through into the heart's chamber, the heart fights back. *Its defences*: nerve knots (three, up to five for a big crew) grow on the chamber's walls and hold a sheath of bone round the heart, and while any of them lives, waves of antibodies pour out of the walls and come for the crew whatever the planet's mood. Anything that hurts a creature hurts a knot, fire most. *The heart*: with the knots dead the bone falls away. Burn it, cut it, blast it or kick it; it beats faster the less of it is left, and every third beat it swells red and heaves a shockwave through the chamber that takes a bite out of every suit near it and throws everyone back. A roll goes through it. *The kick*: hurt enough, it stops. The crew votes on what the kick is for, and has 30 seconds to land five kicks; miss the window and it starts beating again with a third of itself back. The planet's mood decides the choice: an angry planet only offers *Crack it*; otherwise the vote is *Crack it* or *Wake it*, and a kind planet offers *Wake it* or *Stay and keep it*. The last line is always "Kick rocks, bubba"; the results say what it meant.
 - **Fights.** Your suit is your health. Every miner can **dodge roll** (Shift, L3, ROLL): tucked down for a third of a second, a good way along the floor, and a blow (a creature's bite, a spike, a boulder, a blast) misses a miner mid-roll. A cloud of spores, a fall or a lack of air does not. A hard blow that lands may also **crack the visor** (crazed glass over the view, and the helmet lamp reaches less; twice is worse) or **nick the air line** (off the hose, the tank empties 1.8 times as fast, and the suit hisses and puffs). The suit bar and the air bar say so, and the crew can see both. Three seconds aboard the Rig patches both, and so does Doc out in the caves, holding use beside the crewmate for a second and a half. Doc's field patch mends them too, and so does coming back after dying.
 - **Tool mastery.** A tool gets better the more a character uses it, for the rest of the descent: three ranks a tool, a named upgrade at each. Only a use that does something counts (rock worked on, something alive hit, a charge thrown, a chunk fired, a hook that caught), so hammering the air teaches nothing. Like skills, mastery belongs to the character, rides down with the Rig, is in the save, and is gone when the descent is. The rank shows in the corner of the tool on the belt, with a thin line for how far the next one is, and the locker lists what each tool has learned and what comes next.
 
@@ -141,7 +142,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 - Air: aboard, the suit breathes the Rig's air. Step out of a door and an air line clips on: a hose that wraps around the rock, pulls back at full stretch and can be unclipped. Off the line the suit has about 80 seconds.
 - The hub: a strip at the top left with depth, the five vitals, the hopper and the top of POOP's to-do list; Tab (or the wall screen on the bridge) opens the full hub with a blueprint (rooms green, amber or red), the whole list and where everyone is. Arrows in the world point at what the list wants.
 - The first creatures. Rock-eaters come for the noise of the drill: they burrow through anything, latch onto the hull and chew a hole in it (kill it with the burner through the hole or from outside, kick it off, then hold Use to patch). Frost mites sleep in the ice and swarm whoever has a lamp on (go dark, or boot them).
-- The heart can only be cracked once the Rig has drilled down to it. Then five kicks: "Kick rocks, bubba."
+- The heart can only be fought once the Rig has drilled down to it (the final fight is under Phase 5 above).
 
 ## Phase 1: the dig
 
@@ -175,7 +176,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 315 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 325 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).

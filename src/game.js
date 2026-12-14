@@ -15,6 +15,7 @@ import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon, relicIcon } from './kr/art.js';
 import { RELICS, RELIC_IDS, relicOf, cleanRelics, SPARE_SUIT } from './kr/relics.js';
 import { createBody, stepBody, isBlocked, ROLL_T } from './kr/miner.js';
+import { FIN, ENDINGS, endingsFor, finCall, KNOT_AT, wallSpots, sheathCells } from './kr/finale.js';
 import * as RIG from './kr/rig.js';
 import { line as poopLine, clean, DEATHS } from './kr/poop.js';
 import { createHub } from './kr/hub.js';
@@ -46,18 +47,19 @@ export const ACTIONS = {
   hub: { keys: ['Tab', 'KeyH'], pad: 'VIEW', touch: 'HUB' },
   pause: { keys: ['Escape'], pad: 'MENU' },
 };
+// the buttons, in one line at the bottom (moving, climbing and aiming are in POOP's briefing: the line has to fit beside the suit's bars)
 export const hints = input => input.device === 'touch' ? '' : input.device === 'pad'
-  ? `<kbd class="gp gs">LS</kbd> move, up on a wall or ladder to climb · <kbd class="gp gs">RS</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('roll')} roll · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`
-  : `<kbd>A</kbd><kbd>D</kbd> move · <kbd>W</kbd><kbd>S</kbd> climb · <kbd>Mouse</kbd> aim · ${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('roll')} roll · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`;
+  ? `${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('roll')} roll · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`
+  : `${input.glyph('dig')} dig · ${input.glyph('swap')} tool · ${input.glyph('build')} build · ${input.glyph('use')} use · ${input.glyph('kick')} kick · ${input.glyph('roll')} roll · ${input.glyph('jump')} jump · ${input.glyph('lamp')} lamp · ${input.glyph('hub')} hub`;
 
-const HEART_KICKS = 5, REACH = 30, BURN_DT = 0.08, SYNC_N = 1200; // (1,200 grains is about 12 KB: the kit splits longer messages, but these stay whole)
+const REACH = 30, BURN_DT = 0.08, SYNC_N = 1200; // (1,200 grains is about 12 KB: the kit splits longer messages, but these stay whole)
 const PACK = 8;        // chunks a miner can carry
 const HOSE = 420;      // px of air line
 const TANK = 80;       // seconds of air in a suit, off the line
 // fights: a blow is a creature's, a spike's, a boulder's or a blast. A miner mid-roll is missed by one, and one that lands
 // may crack the visor (the lamp throws less, the glass is crazed) or nick the air line (the tank empties LEAK times as fast off the line):
 // a chance of WOUND_P for each whole suit the blow takes, at most 0.6. Patched aboard the Rig in PATCH_T seconds, or by Doc holding use for MEND_T
-const BLOWS = new Set(['eaten', 'mites', 'glass', 'queen', 'spike', 'boulder', 'blast', 'anti']);
+const BLOWS = new Set(['eaten', 'mites', 'glass', 'queen', 'spike', 'boulder', 'blast', 'anti', 'heave']);
 const WOUND_P = 2.2, LEAK = 1.8, PATCH_T = 3, MEND_T = 1.5, ROLL_CD = 0.75;
 const r1 = v => Math.round(v * 10) / 10;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -294,6 +296,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function endCall() {
     const c = G.call; if (!c) return; G.call = null; const C = callById(c.id), n = [0, 1].map(i => Object.entries(c.v).filter(([id, v]) => v === i && net.players.has(id)).reduce((a, [id]) => a + 1 + modOf(id).vote, 0)), pick = tally(n, c.v[c.fore], C.idle), o = C.opts[pick], R = G.rig;
     for (const [k, d] of Object.entries(o.rig || {})) R[k] = k === 'ore' ? Math.max(0, Math.round(R[k] + d)) : Math.max(k === 'hull' ? 0.05 : 0, Math.min(1, R[k] + d));
+    if (o.end && G.fin) { G.fin.end = o.end; sendFin(); }
     sendRig(); if (o.mood) moodBy(o.mood); if (o.raid) { G.dir.t = 0; G.calmT = 0; } if (o.calm) G.calmT = Math.max(G.calmT || 0, o.calm);
     net.broadcast({ t: 'called', id: c.id, pick, n }); diary(n[0] + n[1] ? `Vote, ${C.title.toLowerCase()}: ${o.name} (${n[pick]} to ${n[1 - pick]})` : `${C.title}: nobody put a hand up, so it was "${o.name}"`);
   }
@@ -674,7 +677,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   KIND.spike = { r: 4, spr: SP.spike };
   KIND.relic = { r: 4, spr: SP.relic[0] }; // a relic on its plinth (relics.js), or where someone left it for another // glass falling from the Glass's last hall (stepSpike)
   const onTop = []; // antibodies hanging on a miner, drawn after the miners
-  const STILL = { brood: 1, bulb: 1 }; // rooted: nothing moves them, and only broodHit hurts them
+  KIND.knot = { r: 8, frames: CR.knot }; KIND.heart = { r: 36 }; // the heart's final fight: a nerve knot on the chamber wall, and the heart itself as a thing to hit
+  const STILL = { brood: 1, bulb: 1, knot: 1, heart: 1 }; // rooted: nothing moves them, and only broodHit hurts them
   function spawnEnt(k, x, y, vx = 0, vy = 0) { const E = { id: G.entId++, k, x, y, vx, vy, r: KIND[k].r, age: 0 }; if (CRITTER[k]) initCritter(E, G.rig); G.ents.set(E.id, E); return E; }
   function stepEnt(E, dt) {
     // in steps of 3 px at most. A frame's flight can be longer than a deck or a hull is thick (two grains), and a thing that only looked at
@@ -757,7 +761,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     let n = 0;
     for (const E of G.ents.values()) {
       if (E.k === 'spore') { if (kind === 'cut' && segDist(E.x, E.y, ax, ay, bx, by2) < E.r * 0.85) burnCloud(E); continue; }
-      if (STILL[E.k]) { if (segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach) continue; n++; broodHit(E, by, dmg * (modOf(by)['d_' + kind] || 1), kind); continue; }
+      if (STILL[E.k]) { if (segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach) continue; n++; stillHit(E, by, dmg * (modOf(by)['d_' + kind] || 1), kind); continue; }
       if (E.k === 'queen') { if (Math.min(segDist(E.x - 27, E.y, ax, ay, bx, by2), segDist(E.x - 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 27, E.y, ax, ay, bx, by2)) > E.r + reach || hullBlocks(ax, ay, E.x + Math.max(-27, Math.min(27, ax - E.x)), E.y)) continue; n++; } // (80 px of her: anywhere along it)
       else if (!CRITTER[E.k] || segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach || hullBlocks(ax, ay, E.x, E.y)) continue; else n++;
       if (E.k === 'queen') { const sk = modOf(by); queenHit(E, by, dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1), kind); if (sk.mark) E.mark = G.t + 8; continue; }
@@ -1099,6 +1103,81 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const bossEl = div('kr-boss'); bossEl.hidden = true; bossEl.innerHTML = '<b>THE QUEEN</b><i><u></u></i><small></small>';
   function gotBoss(m) { G.boss = m.id ? m : null; paintBoss(); }
   // the Glass's last hall has a bar of its own while the drill is on the plug: how far through, and what is stopping it (everyone works it out from the Rig's numbers)
+  // ---------- the heart's final fight (finale.js): its defences, the heart, then the kick. The host's ----------
+  const heartAt = () => ({ x: (G.w.heart.x + 0.5) * TILE, y: (G.w.heart.y + 0.5) * TILE });
+  function sendFin() { const F = G.fin; net.broadcast({ t: 'fin', f: F ? { ph: F.ph, n: F.knots.length, of: F.of, hp: Math.max(0, Math.round(F.hp)), max: F.max, k: F.kicks, need: FIN.kicks, s: Math.ceil(F.stallT), e: F.end || '', can: F.can } : null }); }
+  // the bone round the heart: grown while the knots hold it, gone when they are dead (only where there is air, or that bone)
+  function sheath(on) { const h = heartAt(), w = G.w; sheathCells(h.x, h.y, (x, y) => { const m = w.mat[y * CW + x]; if (on ? m === M.AIR : m === M.BONE) setCell(w, y * CW + x, on ? M.BONE : M.AIR); }); }
+  function startFin() {
+    const n = net.players.size, h = heartAt(), F = G.fin = { ph: 1, knots: [], of: 0, hp: 0, max: FIN.hp(n), waveT: 5, beatT: 1, beats: 0, warnT: 0, stallT: 0, kicks: 0, end: '', can: endingsFor(G.run.mood) };
+    for (const q of wallSpots(G.w, h.x, h.y, KNOT_AT).slice(0, FIN.knots(n))) { const E = spawnEnt('knot', q.x, q.y); E.hp = FIN.knotHp(n); E.st = 0; F.knots.push(E.id); }
+    F.of = F.knots.length; sheath(true); if (G.call) endCall(); poop('fin1', null, true); diary('The crew reached the heart, and it fought back'); sendFin();
+    if (!F.of) finHeart(); // (nowhere for a knot to grow: straight to the heart)
+  }
+  function finWave(n) {
+    const h = heartAt(), m = G.run.mood; let alive = 0; for (const E of G.ents.values()) if (E.k === 'anti') alive++;
+    const room = FIN.waveMost(net.players.size) - alive; if (room <= 0) return;
+    const at = wallSpots(G.w, h.x, h.y, [200, 340, 120, 60, 180, 0], 10); for (let k = 0, want = Math.min(room, n); k < want && at.length; k++) { const q = at[Math.floor(Math.random() * at.length)], E = spawnEnt('anti', q.x + (Math.random() - 0.5) * 8, q.y + (Math.random() - 0.5) * 8); E.mad = 99; }
+    net.broadcast({ t: 'fx', k: 'hwarn', x: r1(h.x), y: r1(h.y), s: 0 });
+  }
+  function finHeart() { const F = G.fin, h = heartAt(); F.ph = 2; F.hp = F.max; F.beatT = 1; F.beats = 0; sheath(false); const E = spawnEnt('heart', h.x, h.y); E.st = 0; F.heart = E.id; poop('fin2', null, true); diary('The heart came out from behind its bone'); sendFin(); }
+  function finStall() {
+    const F = G.fin; F.ph = 3; F.stallT = FIN.stall; F.kicks = 0; F.can = endingsFor(G.run.mood); if (F.can.length < 2) F.end = F.can[0];
+    for (const E of [...G.ents.values()]) if (E.k === 'anti') killCritter(E, null, 'stall'); // (it has stopped: so have they)
+    if (G.call && !callById(G.call.id).fin) endCall(); const c = finCall(G.run.mood); if (c && !G.call && !F.end) startCall(c);
+    poop('fin3', null, true); diary('The heart stopped'); net.broadcast({ t: 'beat', big: 1 }); sendFin();
+  }
+  // anything that hurts a creature, on a rooted thing: the Broodmother's, or the heart's own
+  function stillHit(E, by, dmg, kind) {
+    if (E.k === 'brood' || E.k === 'bulb') return broodHit(E, by, dmg, kind);
+    const F = G.fin; if (!F || !net.host || G.over) return; const fire = kind === 'pick' || kind === 'cut' || kind === 'boom';
+    if (E.k === 'knot') {
+      E.hp -= dmg * (fire ? FIN.fire : 1); E.hot = G.t + 0.15; if (G.t > (E.ct || 0)) { E.ct = G.t + 0.3; net.broadcast({ t: 'fx', k: 'hitc', x: r1(E.x), y: r1(E.y), c: 'knot' }); }
+      if (E.hp > 1e-6) return;
+      G.ents.delete(E.id); F.knots = F.knots.filter(i => i !== E.id); net.broadcast({ t: 'fx', k: 'splat', x: r1(E.x), y: r1(E.y), c: 'knot' }); net.broadcast({ t: 'beat', big: 1 });
+      if (by != null) { const st = G.stats[by]; st && st.kills++; }
+      if (F.knots.length) { poop('knot', by, true); sendFin(); } else finHeart();
+      return;
+    }
+    if (E.k === 'heart') { if (F.ph !== 2) return; F.hp -= dmg * (fire ? 1.2 : 1); E.hot = G.t + 0.15; if (G.t > (E.ct || 0)) { E.ct = G.t + 0.25; net.broadcast({ t: 'fx', k: 'heart', x: r1(E.x), y: r1(E.y), soft: 1 }); } if (F.hp <= 0) finStall(); else if (G.t > (F.sentT || 0)) { F.sentT = G.t + 0.5; sendFin(); } }
+  }
+  function finKick(from, kx, ky) {
+    const F = G.fin; if (!F) return;
+    if (F.ph === 1) { poop('sheath', from); net.broadcast({ t: 'fx', k: 'heart', x: kx, y: ky, soft: 1 }); return; }
+    if (F.ph === 2) { const E = G.ents.get(F.heart); if (E) stillHit(E, from, FIN.kickDmg * modOf(from).kick, 'kick'); return; }
+    if (F.ph !== 3) return;
+    F.kicks++; G.team.hits++; net.broadcast({ t: 'team', team: G.team }); net.broadcast({ t: 'beat', big: 1 }); net.broadcast({ t: 'fx', k: 'heart', x: kx, y: ky });
+    if (F.kicks < FIN.kicks) { poop('kick', from, true); sendFin(); return; }
+    if (G.call && callById(G.call.id).fin) endCall(); // (the last kick settles the vote, however the hands are)
+    F.ph = 4; F.end = F.end || F.can[0]; sendFin(); diary(`${nameOf(from)} landed the last kick: ${ENDINGS[F.end].name.toLowerCase()}`);
+    G.over = true; net.broadcast({ t: 'end', by: from, rows: rowsNow(), e: F.end });
+  }
+  function hostFin(dt) {
+    const R = G.rig; if (!net.host || G.over || !G.running || !G.w.last) return;
+    if (!G.fin) { if (R.done && !G.simOff && !G.finOff) startFin(); return; }
+    const F = G.fin, m = G.run.mood, h = heartAt();
+    if (F.ph === 1 || F.ph === 2) { if ((F.waveT -= dt) <= 0) { F.waveT = FIN.wave(m) * (F.ph === 2 ? 1.5 : 1); finWave(ANTI.group(m) + 1); } }
+    if (F.ph === 2) {
+      if (F.warnT > 0 && (F.warnT -= dt) <= 0) { // the heave
+        net.broadcast({ t: 'fx', k: 'heave', x: r1(h.x), y: r1(h.y) });
+        for (const P of G.players.values()) { const q = posOf(P.id); if (!q || RIG.insideRig(G.rig, q.x, q.y - 13)) continue; const dx = q.x - h.x, dy = q.y - 13 - h.y, d = Math.hypot(dx, dy); if (d > FIN.heaveR) continue; net.sendTo(P.id, { t: 'hurt', a: FIN.heave(m), why: 'heave' }); net.sendTo(P.id, { t: 'shoved', vx: (dx / (d || 1)) * FIN.shove, vy: -160 }); }
+      }
+      if ((F.beatT -= dt) <= 0) { F.beats++; F.beatT = FIN.beat(m, F.hp / F.max); net.broadcast({ t: 'beat', big: 0 }); if (F.beats % FIN.heaveEvery === 0) { F.warnT = FIN.warn; net.broadcast({ t: 'fx', k: 'hwarn', x: r1(h.x), y: r1(h.y), s: 1 }); } }
+    }
+    if (F.ph === 3 && (F.stallT -= dt) <= 0) { F.ph = 2; F.hp = F.max * FIN.restart; F.beatT = 0.6; poop('finRestart', null, true); sendFin(); }
+    if ((F.sendT = (F.sendT || 0) + dt) > 1) { F.sendT = 0; sendFin(); }
+  }
+  G.finState = () => G.fin && { ...G.fin }; G.finSet = o => { Object.assign(G.fin, o); sendFin(); }; G.finHit = (i, dmg, kind, by = null) => { const F = G.fin, id = i < 0 ? F.heart : F.knots[i], E = G.ents.get(id); if (E) stillHit(E, by, dmg, kind); }; // (test hooks)
+  // the bar over the heart: what is left of its defences, of it, or of the time to kick it
+  function paintFin() {
+    const f = G.finC, on = !!f && f.ph >= 1 && f.ph <= 3 && !G.over && G.running && !!G.w.last;
+    if (!on) { if (bossEl.classList.contains('fin')) { bossEl.hidden = true; bossEl.classList.remove('fin'); } return; }
+    const [title, pct, txt] = f.ph === 1 ? ['ITS DEFENCES', f.of ? f.n / f.of : 0, `Burn out the nerve knots on the walls: ${f.n} left`] : f.ph === 2 ? ['THE HEART', f.hp / f.max, 'Hurt it. When it swells, roll through the heave'] : ['IT STOPPED', f.s / FIN.stall, `KICK IT: ${f.k} of ${f.need}${f.e ? ` · ${ENDINGS[f.e].name}` : ''} · ${f.s} s`];
+    bossEl.hidden = false; bossEl.className = 'kr-boss glass fin'; bossEl.querySelector('b').textContent = title;
+    bossEl.querySelector('u').style.width = Math.round(Math.max(0, Math.min(1, pct)) * 100) + '%'; const sm = bossEl.querySelector('small'); if (sm.textContent !== txt) sm.textContent = txt;
+    const h = heartAt(), p = view.toScreen(h.x, h.y - 70), low = callEl.hidden ? 96 : callEl.getBoundingClientRect().bottom + 40; // (under the crew vote, when there is one)
+    bossEl.style.left = Math.max(170, Math.min(innerWidth - 170, p.x)) + 'px'; bossEl.style.top = Math.max(low, Math.min(Math.max(low, innerHeight * 0.45), p.y)) + 'px';
+  }
   function paintHall() {
     const R = G.rig, N = G.w && G.w.cath, on = !!N && !R.done && R.plug > 0 && R.cy >= R.stopCy && !G.boss && !G.over && G.running;
     if (!on) { if (bossEl.classList.contains('glass')) { bossEl.hidden = true; bossEl.classList.remove('glass'); } return; }
@@ -1198,7 +1277,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     packOf: id => packOf(id), setPack: (id, p) => setPack(id, p), poop: (k, id, must) => poop(k, id, must), sendRig: () => sendRig(),
     wreck: (x, y, r) => { if (BUILD.wreck(G.things, x, y, r)) sendThings(); },
     combo: (k, a, b, x, y) => combo(k, a, b, x, y), duck: (E, by) => duckMul(E, by), now: () => G.t,
-    broodHit: (E, by, dmg, kind) => broodHit(E, by, dmg, kind), still: E => !!STILL[E.k],
+    broodHit: (E, by, dmg, kind) => stillHit(E, by, dmg, kind), still: E => !!STILL[E.k],
     queenHit: (E, by, dmg, kind) => queenHit(E, by, dmg, kind), queenFoam: E => { if (G.t > (E.foamAt || 0) && E.st !== 3) { E.foam = 1.2; E.foamAt = G.t + 6; E.vx = 0; } }, // (foam holds her a second, and not again for six)
     crack: (E, by) => crack(E, by), clink: (E, by) => { const q = posOf(by); shellHit(E, by, 'shot', q ? q.x : E.x, q ? q.y - 13 : E.y); }, noise: (x, y, r) => noise(x, y, r),
   });
@@ -1287,6 +1366,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       case 'team': G.team = m.team; if (m.stats) G.stats = m.stats; return;
       case 'hurt': if (hurt(m.a, m.why) && isFinite(m.kx) && G.me && !G.dead) { G.me.vx = m.kx; G.me.vy = Math.min(G.me.vy, -170); G.me.ground = false; } return;
       case 'boss': gotBoss(m); return;
+      case 'fin': G.finC = m.f; return;
       case 'latched': if (m.n > (G.latched | 0) && !G.shookTold) { G.shookTold = true; feed(`<b>Antibodies on you.</b> Roll (${input.glyph('roll')}) or kick (${input.glyph('kick')}) to throw them off, or get a crewmate to burn them off you.`); } if (m.n > (G.latched | 0)) play('slime', 0.4, 1.6); G.latched = m.n | 0; return;
       case 'mended': if (G.me && !G.dead) { mended(nameOf(m.by)); G.suit = Math.min(1, G.suit + 0.1); } return;
       case 'shoved': if (G.me && !G.dead) { G.me.vx += m.vx; G.me.vy = Math.min(G.me.vy, m.vy); G.me.ground = false; } return;
@@ -1434,9 +1514,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const hx = (G.w.heart.x + 0.5) * TILE, hy = (G.w.heart.y + 0.5) * TILE;
     if (Math.abs(kx - hx) < TILE * 2.9 && Math.abs(ky - hy) < TILE * 2.9) {
       if (!R.done) { poop('notyet', from); net.broadcast({ t: 'fx', k: 'heart', x: kx, y: ky, soft: 1 }); return; }
-      G.team.hits++; net.broadcast({ t: 'team', team: G.team }); net.broadcast({ t: 'beat', big: 1 }); net.broadcast({ t: 'fx', k: 'heart', x: kx, y: ky });
-      if (G.team.hits >= HEART_KICKS) { G.over = true; net.broadcast({ t: 'end', by: from, rows: rowsNow() }); }
-      else poop('kick', from, true);
+      return finKick(from, kx, ky);
     }
   }
   function hostTick() {
@@ -1526,7 +1604,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.k === 'hook') { playAt('metal', m.x, m.y, 0.6, 1.4); sparks(m.x, m.y, 5, [0.9, 0.95, 1]); return; }
     if (m.k === 'pick') { sparkle(m.x, m.y, m.e); if (m.by === net.myId) play('pop', 0.7, m.e === 'shard' ? 1.5 : m.e === 'ice' ? 1.3 : 1.1); else playAt('pop', m.x, m.y, 0.5); return; }
     if (m.k === 'splat') {
-      const goo = m.c === 'eater' ? [[0.62, 0.8, 0.2], [0.45, 0.62, 0.12], [0.5, 0.25, 0.4]] : m.c === 'walker' ? [[0.2, 0.16, 0.12], [0.35, 0.3, 0.2], [1, 0.6, 0.2]] : m.c === 'crawler' ? [[0.85, 0.45, 0.6], [0.6, 0.25, 0.42], [0.65, 0.95, 1]] : m.c === 'anti' ? [[0.95, 0.86, 0.88], [0.8, 0.55, 0.62], [1, 0.95, 0.75]] : [[0.75, 0.92, 1], [0.5, 0.75, 0.9]];
+      const goo = m.c === 'eater' ? [[0.62, 0.8, 0.2], [0.45, 0.62, 0.12], [0.5, 0.25, 0.4]] : m.c === 'walker' ? [[0.2, 0.16, 0.12], [0.35, 0.3, 0.2], [1, 0.6, 0.2]] : m.c === 'crawler' ? [[0.85, 0.45, 0.6], [0.6, 0.25, 0.42], [0.65, 0.95, 1]] : m.c === 'anti' ? [[0.95, 0.86, 0.88], [0.8, 0.55, 0.62], [1, 0.95, 0.75]] : m.c === 'knot' ? [[0.85, 0.15, 0.25], [0.55, 0.08, 0.15], [1, 0.6, 0.4]] : [[0.75, 0.92, 1], [0.5, 0.75, 0.9]];
       for (let k = 0; k < (m.c === 'mite' ? (G.gore ? 16 : 6) : (G.gore ? 60 : 20)); k++) part(m.x, m.y, (Math.random() - 0.5) * 300, -Math.random() * 260, goo[k % goo.length], { s: Math.random() < 0.3 ? 2 : 1, stick: true, t: 14 + Math.random() * 8, gl: m.c !== 'eater' && k % 3 === 0 });
       playAt('slime', m.x, m.y, m.c === 'mite' ? 0.5 : 1, m.c === 'mite' ? 1.6 : 0.9); return;
     }
@@ -1537,6 +1615,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.k === 'hitc') { for (let k = 0; k < 8; k++) part(m.x, m.y, (Math.random() - 0.5) * 200, -Math.random() * 160, [0.62, 0.8, 0.2], { stick: true, t: 8 }); playAt('slime', m.x, m.y, 0.6, 1.3); playAt('punch', m.x, m.y, 0.5, 1.1); return; }
     if (m.k === 'chew') { const R = G.rig; playAt('metalH', m.x, m.y, 1, m.q ? 0.55 : 0.8); sparks(m.x - m.s * 6, m.y, m.q ? 30 : 16); if (m.q) playAt('boom', m.x, m.y, 0.5, 1.4); if (RIG.insideRig(R, G.me.x, G.me.y - 13)) { G.shake = Math.max(G.shake, 0.5); input.rumble(0.6, 0.6, 200); } return; }
     if (m.k === 'ground') { sparks(m.x, m.y, 8); debris(m.x, m.y, M.ROCK, 6); playAt('mine', m.x, m.y, 0.6, 0.7); return; }
+    if (m.k === 'hwarn') { G.hwarn = { t: G.t + (m.s ? FIN.warn : 0.5), x: m.x, y: m.y, s: m.s }; if (m.s) playAt('slime', m.x, m.y, 0.8, 0.5); return; } // (the heart swells before a heave; or the walls open for a wave)
+    if (m.k === 'heave') { ring(m.x, m.y, FIN.heaveR, [1, 0.25, 0.3], 60); playAt('boom', m.x, m.y, 0.7, 0.5); sfx('thud', 1, 0.45); G.shake = Math.max(G.shake, 1.1); input.rumble(1, 0.8, 300); return; }
     if (m.k === 'heart') { playAt('bell', m.x, m.y, m.soft ? 0.4 : 1, 0.55); playAt('slime', m.x, m.y, m.soft ? 0.4 : 0.9); for (let k = 0; k < (m.soft ? 6 : 30); k++) part(m.x, m.y, (Math.random() - 0.5) * 300, -Math.random() * 260, [0.9, 0.1, 0.18], { gl: Math.random() < 0.3, stick: true, t: 8 }); return; }
     if (queenFx[m.k]) { const B = G.me, d = B ? Math.hypot(m.x - B.x, m.y - B.y) : 9999; queenFx[m.k](m, Math.max(0, 1 - d / 900)); return; } // (she is loud: heard from two screens away)
     if (m.k === 'use') {
@@ -1670,7 +1750,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.outNow = false;
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots();
-    G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.windUsed = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
+    G.fin = null; G.finC = null; G.hwarn = null; G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.windUsed = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
     if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); if (w.vault) { const r = relicOf(G.run.seed, layer); if (!Object.values(G.run.rl).includes(r)) spawnEnt('relic', w.vault.x, w.vault.y - 5).rl = r; } for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); spawnQueen(); spawnBrood(); } }
     view.syncCells(w); syncRoster(); if (net.host) castAll(); G.barkAt = {}; G.barkT = -9; for (const b of G.barks) b.el.remove(); G.barks.length = 0;
@@ -1784,7 +1864,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // the heart is cracked: that descent is over, and so is its save. A Rig lost below the first layer goes back to its last camp night
     if (net.host && !m.lost) { clearSave(); G.saved = null; }
     const sv = net.host && m.lost && G.run.layer > 0 ? (G.saved && G.saved.seed === G.run.seed && G.saved.layer === G.run.layer ? G.saved : readSave()) : null, back = sv && sv.seed === G.run.seed && sv.layer === G.run.layer ? sv : null;
-    const shown = showResults({ title: m.lost ? 'The Rig is scrap.' : 'Kick rocks, bubba.', subtitle: m.lost ? `The hull gave out ${depth} m down · ${R.hauled} ore through the hopper` : `The heart cracked · ${depth} m drilled · ${R.hauled} ore through the hopper`, rows: m.rows, input, canReplay: net.host, you: net.myId, mvpLabel: G.run.layers > 1 ? 'Miner of the descent' : 'Miner of the dig' });
+    const E = ENDINGS[m.e] || ENDINGS.crack;
+    const shown = showResults({ title: m.lost ? 'The Rig is scrap.' : 'Kick rocks, bubba.', subtitle: m.lost ? `The hull gave out ${depth} m down · ${R.hauled} ore through the hopper` : `${E.line} · ${depth} m drilled · ${R.hauled} ore through the hopper`, rows: m.rows, input, canReplay: net.host, you: net.myId, mvpLabel: G.run.layers > 1 ? 'Miner of the descent' : 'Miner of the dig' });
     if (back) { const b = document.querySelector('#nk-results [data-v="again"]'); if (b) b.textContent = 'Back to the last camp night'; }
     const pick = await shown;
     if (pick === 'again' && net.host) { if (back) resume(back, true); else net.broadcast({ t: 'start', seed: Math.floor(Math.random() * 1e9) }); }
@@ -1931,8 +2012,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if ((G.stepT = (G.stepT || 0) + dt) > 0.25) { for (const P of G.players.values()) { const q = posOf(P.id); if (!q) continue; const o = P.heard; P.heard = [q.x, q.y]; if (o && !(P.id === net.myId ? G.dead : q.d)) { const v = Math.hypot(q.x - o[0], q.y - o[1]) / G.stepT; if (v > 75 && v < 900) noise(q.x, q.y - 13, 56); } } G.stepT = 0; }
       if ((G.tidyT += dt) > 1) { G.tidyT = 0; if (BUILD.tidy(w, G.things) || G.thingsDirty) { G.thingsDirty = false; sendThings(); } }
       for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (E.k === 'spike') stepSpike(E, dt); else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
-      hostQueen(dt); hostShatter(dt);
-      if (!G.simOff && !G.over && !G.calm) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
+      hostQueen(dt); hostShatter(dt); hostFin(dt);
+      if (!G.simOff && !G.over && !G.calm && !G.fin) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
       if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
       G.w.now = G.t; if (!G.simOff && !G.over && (!TEST || G.healOn) && (G.healT = (G.healT || 0) + dt) >= 1) { G.healT = 0; healTick(); }
       // the planet's mood: it sours while the drill runs flat out, and comes round a little for every 20 s without a blast or a kill
@@ -2005,6 +2086,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       }
     }
     view.light((w.heart.x + 0.5) * TILE, (w.heart.y + 0.5) * TILE, 10, [1, 0.15, 0.2], 0.5 + pulse * 0.9);
+    if (G.hwarn && G.hwarn.t > G.t) { const q = G.hwarn, u = (q.t - G.t) / (q.s ? FIN.warn : 0.5); view.light(q.x, q.y, q.s ? 16 - 6 * u : 12, q.s ? [1, 0.2, 0.15] : [1, 0.75, 0.8], q.s ? 1.4 * (1 - u) + 0.3 * Math.sin(G.t * 40) : 0.6 * u); }
     { // the geologist hears what is alive through rock and dark; a sonar ping shows it to the whole crew for a few seconds
       const sr = G.my.sense * G.my.senseR, so = G.sonar && G.sonar.until > G.t ? G.sonar : null;
       if (sr || so) for (const E of G.ents.values()) { if (!CRITTER[E.k]) continue; if (so && Math.hypot(E.x - so.x, E.y - so.y) < so.r) view.light(E.x, E.y - 3, 2.6, [0.3, 1, 0.9], 0.6 + 0.4 * Math.sin(G.t * 10 + E.id)); else if (sr && !G.dead && Math.hypot(E.x - B.x, E.y - B.y) < sr) view.light(E.x, E.y - 3, 2.2, [0.75, 0.5, 1], 0.55); }
@@ -2053,12 +2135,14 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       }
     }
     if (G.ghost && G.bmode >= 0 && !G.dead) { const k = 0.75 + 0.25 * Math.sin(G.t * 12), good = G.ghost.ok && BUILD.canPay(G.pack, BUILD.costOf(BUILD.BUILDS[G.ghost.k], G.my.cost)); drawThing(G.ghost, good ? [0.45 * k, 1 * k, 0.55 * k] : [1 * k, 0.35 * k, 0.3 * k]); }
-    paintHall(); for (let k = G.glints.length - 1; k >= 0; k--) { const q = G.glints[k]; if (G.t > q.t) { G.glints.splice(k, 1); continue; } const u = 1 - (q.t - G.t) / RIG.SHAT.glint; view.light(q.x, q.y, 2 + u * 3, [0.7, 1, 1], 0.4 + 0.5 * u * (0.6 + 0.4 * Math.sin(G.t * 40))); if (Math.random() < 0.4) part(q.x + (Math.random() - 0.5) * 8, q.y, 0, 20 + Math.random() * 30, [0.8, 1, 1], { t: 0.5, g: 60, gl: true }); } // (glass about to fall: it shines, and grit trickles off it)
+    paintHall(); paintFin(); for (let k = G.glints.length - 1; k >= 0; k--) { const q = G.glints[k]; if (G.t > q.t) { G.glints.splice(k, 1); continue; } const u = 1 - (q.t - G.t) / RIG.SHAT.glint; view.light(q.x, q.y, 2 + u * 3, [0.7, 1, 1], 0.4 + 0.5 * u * (0.6 + 0.4 * Math.sin(G.t * 40))); if (Math.random() < 0.4) part(q.x + (Math.random() - 0.5) * 8, q.y, 0, 20 + Math.random() * 30, [0.8, 1, 1], { t: 0.5, g: 60, gl: true }); } // (glass about to fall: it shines, and grit trickles off it)
     for (const E of G.ents.values()) {
       const K = KIND[E.k];
       if (E.k === 'charge') { const fz = net.host ? Math.ceil(E.fuse * 10) : E.f | 0, lit = ((G.t * (fz < 9 ? 14 : 5)) % 1) < 0.5; view.sprite(E.x - 4, E.y - 6, SP.charge[lit ? 1 : 0]); if (lit && (E.bipT || 0) < G.t) { E.bipT = G.t + 0.15; playAt('pop', E.x, E.y, 0.25, fz < 9 ? 2.4 : 1.9); } continue; }
       if (E.k === 'spore') { drawCloud(E, net.host ? E.life : E.f | 0); continue; }
       if (E.k === 'relic') { drawRelic(E); continue; }
+      if (E.k === 'heart') continue; // (the heart's own grains draw it)
+      if (E.k === 'knot') { const f = net.host ? stillBits(E) : E.f | 0, clench = Math.sin(G.t * 6 + E.id) > 0.4; view.sprite(E.x - 9, E.y - 9, K.frames[clench ? 1 : 0], false, f & 4 ? [1.6, 1.3, 1.3] : null); view.light(E.x, E.y, 3, [1, 0.35, 0.3], 0.45 + (clench ? 0.25 : 0)); continue; }
       if (!K.frames) { view.sprite(E.x - K.spr[2] / 2, E.y - K.spr[3] / 2, K.spr); continue; }
       if (E.k === 'brood') { drawBrood(E, net.host ? stillBits(E) : E.f | 0); continue; }
       if (E.k === 'bulb') { drawBulb(E, net.host ? stillBits(E) : E.f | 0); continue; }

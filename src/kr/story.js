@@ -96,7 +96,16 @@ export const CALLS = [
     { name: 'Vent it through', does: 'Costs a third of the air tank. Nothing blows up.', rig: { air: -0.33 } },
     { name: 'Light it', does: 'A dent in the hull, 6 ore shaken loose into the hopper, and it will feel that.', rig: { hull: -0.12, ore: 6 }, mood: -0.1, raid: 1 }] },
 ];
-export const callById = id => CALLS.find(c => c.id === id) || null;
+// the two votes at the heart, once it has stopped (finale.js: which one a planet's mood offers). end: the ending the choice makes
+export const FIN_CALLS = [
+  { id: 'fin1', fin: 1, title: 'What the kick is for', text: 'It has stopped. Before anyone kicks it, decide what the kick is for.', idle: 0, opts: [
+    { name: 'Crack it', does: 'Shatter it and ride the blast home, rich. The planet goes dark.', end: 'crack' },
+    { name: 'Wake it', does: 'Kick it back to life. Nobody knows what it does then.', end: 'wake' }] },
+  { id: 'fin2', fin: 1, title: 'What the kick is for', text: 'It has stopped. It is not fighting you any more. Decide what the kick is for.', idle: 0, opts: [
+    { name: 'Wake it', does: 'Kick it back to life, and see what it does for the crew that did.', end: 'wake' },
+    { name: 'Stay and keep it', does: 'Nobody goes home. Somebody has to look after it.', end: 'keep' }] },
+];
+export const callById = id => CALLS.find(c => c.id === id) || FIN_CALLS.find(c => c.id === id) || null;
 export const callFor = (seed, layer) => CALLS[(Math.floor(h(seed, 950) * CALLS.length) + layer * 2) % CALLS.length];
 // how a vote falls: n hands for each choice, the foreman's own (or undefined), and the choice that stands with no hands up
 export const tally = (n, fore, idle = 0) => n[0] === n[1] ? (fore === 0 || fore === 1 ? fore : n[0] ? 0 : idle) : n[1] > n[0] ? 1 : 0;

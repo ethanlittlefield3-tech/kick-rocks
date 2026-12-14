@@ -3,6 +3,8 @@
 #cv { image-rendering: pixelated; cursor: crosshair; }
 #nk-hudkit .nk-compass, #nk-hudkit .nk-cross { display: none; }
 #nk-hud { top: auto; left: auto; right: max(12px, env(safe-area-inset-right)); transform: none; bottom: max(10px, env(safe-area-inset-bottom)); font-size: 12px; opacity: .85; }
+/* the controls line wraps rather than run under the suit and air bars on the left */
+#nk-hud { white-space: normal; max-width: calc(100vw - 270px * var(--hud-scale, 1) - 30px); text-align: right; line-height: 1.9; }
 body[data-device="touch"] #nk-hud { display: none; }
 .kr-tags { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
 .kr-tags div { position: absolute; transform: translate(-50%, -100%); font: 16px KPixel, monospace; white-space: nowrap; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }

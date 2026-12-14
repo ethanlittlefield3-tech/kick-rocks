@@ -1235,12 +1235,44 @@ try {
   ok('Kicking the heart does nothing until the drill has it pinned', await kr(host, () => KR.team.hits === 0 && !KR.over));
   await kr(host, () => KR.rigSet({ done: 1, thr: 0 }));
   ok('When the Rig is through, the list says to go and kick it', await waitFor(friends[0], () => KR.todo()[0] === 'heart', null, 10000));
+  // the heart's final fight (Ethan's pick): its defences, the heart, then the kick
+  const BONE = (await import('../src/kr/world.js')).M.BONE;
+  const boneAt = p => kr(p, B => { const h = KR.w.heart, hx = (h.x + 0.5) * 16, hy = (h.y + 0.5) * 16; let n = 0; for (let y = Math.floor((hy - 45) / 4); y <= (hy + 45) / 4; y++) for (let x = Math.floor((hx - 45) / 4); x <= (hx + 45) / 4; x++) { const d = Math.hypot((x + 0.5) * 4 - hx, (y + 0.5) * 4 - hy); if (d >= 38 && d <= 45 && KR.w.mat[y * 800 + x] === B) n++; } return n; }, BONE);
+  ok('Then the heart fights back: nerve knots grow on the chamber\'s walls and hold a sheath of bone round it, on every machine', await agree(() => !!KR.finC && KR.finC.ph === 1 && KR.finC.n >= 3 && [...KR.ents.values()].filter(E => E.k === 'knot').length === KR.finC.n, null, 15000) && await boneAt(friends[0]) > 20, `${await kr(host, () => JSON.stringify(KR.finC))}, ${await boneAt(friends[0])} grains of bone`);
+  await waitFor(host, () => KR.kickT === 0, null, 10000); await kr(host, () => { KR.me.face = 1; }); await host.keyboard.press('KeyQ'); await pause(host, 800);
+  ok('While the knots hold, a boot does nothing to it', await kr(host, () => KR.team.hits === 0 && KR.fin.ph === 1 && !KR.over));
+  await kr(host, () => { KR.fin.waveT = 0; });
+  ok('Antibodies pour out of the walls while any knot lives, and come for the crew whatever the planet\'s mood', await waitFor(host, () => [...KR.ents.values()].some(E => E.k === 'anti' && E.mad > 50), null, 10000));
+  await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'anti') KR.ents.delete(E.id); KR.fin.waveT = 999; });
+  const kn = await kr(host, () => KR.fin.knots.length), f1i = await kr(friends[0], () => KIT.net.myId);
+  await kr(host, id => KR.finHit(0, 999, 'pick', id), f1i);
+  ok('A knot burnt out is gone for everyone, and the bar counts what is left', await agree(n => KR.finC && KR.finC.n === n - 1 && [...KR.ents.values()].filter(E => E.k === 'knot').length === n - 1, kn, 10000));
+  await kr(host, () => { while (KR.fin.knots.length) KR.finHit(0, 999, 'cut'); KR.fin.waveT = 999; });
+  ok('With every knot dead the bone falls away and the heart can be hurt', await agree(() => KR.finC && KR.finC.ph === 2 && KR.finC.hp === KR.finC.max, null, 10000) && await (async () => { for (let k = 0; k < 40; k++) { if (await boneAt(friends[0]) === 0) return true; await pause(friends[0], 250); } return false; })());
+  // every third beat it swells and heaves: it hurts, and a roll goes through it (the roll made between the game's own steps, as the swell ends)
+  const heave = roll => kr(host, async roll => { const f = KR.frame; KR.suit = 1; KR.rolls = KR.rolls | 0; const h = KR.w.heart; KR.goto((h.x + 0.5) * 16 - 53, (h.y + 0.5) * 16 + 30); let ph = 0, out = null; const key = t => dispatchEvent(new KeyboardEvent(t, { code: 'ShiftLeft' }));
+    return new Promise(res => { const t0 = performance.now(); KR.frame = (dt, d) => { f(dt, d); const F = KR.fin;
+      if (ph === 0 && F.warnT > 0 && F.warnT < 0.3) { if (roll) key('keydown'); ph = 1; } else if (ph === 1) { if (roll) key('keyup'); ph = 2; }
+      if (ph === 2 && !(F.warnT > 0)) { out = { suit: +KR.suit.toFixed(2), dodges: KR.dodges | 0, rolled: KR.rolls }; ph = 3; }
+      if (ph === 3 || performance.now() - t0 > 15000) { KR.frame = f; res(out || { timeout: 1, warn: F.warnT, beats: F.beats }); } }; }); }, roll);
+  const hv = await heave(false);
+  ok('Every third beat the heart swells and heaves a shockwave through the chamber', hv.suit < 0.95, JSON.stringify(hv));
+  await pause(host, 400); const hv2 = await heave(true);
+  ok('A roll goes through the heave', hv2.suit === 1 && hv2.dodges > hv.dodges, JSON.stringify(hv2));
+  const hp0 = await kr(host, () => KR.fin.hp); await kr(host, () => { const h = KR.w.heart; KR.goto((h.x + 0.5) * 16 - 53, (h.y + 0.5) * 16 + 30); KR.me.face = 1; }); await waitFor(host, () => KR.kickT === 0 && KR.me.ground, null, 10000); await host.keyboard.press('KeyQ');
+  ok('Now a boot hurts it', await waitFor(host, n => KR.fin.hp < n, hp0, 8000), `${hp0} to ${await kr(host, () => KR.fin.hp)}`);
+  // hurt enough, it stops: the crew votes on what the kick is for (the mood decides which two), and kicks it
+  await kr(host, () => { KR.run.mood = 0; KR.finHit(-1, 9999, 'pick'); });
+  ok('Hurt enough, it stops, and the crew votes on what the kick is for', await agree(() => KR.finC && KR.finC.ph === 3 && !!KR.callC && KR.callC.id === 'fin1' && /What the kick is for/.test(document.querySelector('.kr-call').textContent), null, 10000));
+  for (const p of [host, ...friends.slice(0, 3)]) { await p.bringToFront(); await waitFor(p, () => KR.t > KR.menuT, null, 5000); await p.keyboard.press('Digit2'); }
+  await host.bringToFront(); await kr(host, () => { const h = KR.w.heart; KR.goto((h.x + 0.5) * 16 - 53, (h.y + 0.5) * 16 + 30); KR.me.face = 1; }); await waitFor(host, () => KR.me.ground, null, 5000);
   for (let k = 0; k < 5; k++) { await waitFor(host, () => KR.kickT === 0, null, 10000); await kr(host, () => { KR.me.face = 1; }); await host.keyboard.press('KeyQ'); await waitFor(host, n => KR.team.hits > n, k, 10000); }
-  ok('Five kicks to the heart end the dig', await waitFor(host, () => KR.team.hits === 5 && KR.over), `hits ${await kr(host, () => KR.team.hits)}`);
+  ok('Five kicks while it is stopped end the dig, the way the crew voted', await waitFor(host, () => KR.team.hits === 5 && KR.over && KR.fin.end === 'wake'), `hits ${await kr(host, () => KR.team.hits)}, ${await kr(host, () => JSON.stringify(KR.finState()))}`);
   await host.screenshot({ path: 'tests/out/heart.png' });
   ok('Everyone hears it: "Kick rocks, bubba."', (await Promise.all(all.map(p => waitFor(p, () => /Kick rocks, bubba/.test((document.querySelector('.kr-say') || {}).textContent || ''), null, 20000)))).every(Boolean));
   const res = await Promise.all(all.map(p => waitFor(p, () => document.querySelectorAll('#nk-results tbody tr').length === 7, null, 30000)));
   ok('Every miner sees the results with all 7', res.every(Boolean), res.map(Number).join(''));
+  ok('And the results say what the kick did: it woke the planet', (await Promise.all(all.map(p => kr(p, () => /It woke it/.test(document.getElementById('nk-results').textContent))))).every(Boolean));
   await host.screenshot({ path: 'tests/out/results.png' });
   const seed0 = await kr(host, () => KR.w.seed);
   await host.waitForTimeout(900 * SLOW); await host.click('#nk-results [data-v="again"]', CLICK);
