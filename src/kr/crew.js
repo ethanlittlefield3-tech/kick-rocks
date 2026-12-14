@@ -18,6 +18,7 @@ export const crewById = id => CREW.find(c => c.id === id) || CREW[0];
 // kill: killed something. hurt: took a knock. back: out of the medbay. mate: a crewmate went down. blast: a charge went off.
 // fix: mended something on the Rig. bloom / glass / living: the first look at that layer. spores: inside a cloud.
 // heart: the first look at the heart. log: a recording an earlier crew left, just played.
+// own: what the crew hears after that character's personal moment (story.js), one line for each of its two choices; '' is a choice kept quiet.
 export const BARKS = {
   dutch: {
     hi: ['Right. Nobody dies on my shift. That is an order.', 'Move it! This rock is not going to crack itself.'],
@@ -30,7 +31,7 @@ export const BARKS = {
     blast: ['A little warning next time!', 'Was that us? Tell me that was us.'],
     fix: ['Fixed. Like everything else round here, by me.', 'Who broke that? Do not answer.'],
     bloom: ['Nobody touch anything. Nobody lick anything.'], glass: ['Quiet. That means you. All of you.'], living: ['It is rock. Red, wet rock. Keep digging.'],
-    spores: ['Cannot see a damn thing! Who is laughing?!'], heart: ['There it is. That thing owes us a ship.'], log: ['Another crew. Same hole. Nobody tell the others what that means.', 'Dead men\'s diaries. We are not them. Keep digging.'],
+    spores: ['Cannot see a damn thing! Who is laughing?!'], heart: ['There it is. That thing owes us a ship.'], log: ['Another crew. Same hole. Nobody tell the others what that means.', 'Dead men\'s diaries. We are not them. Keep digging.'], own: ['Listen up. The helm never failed. Something took the stick off me. I lied to you.', ''],
   },
   mo: {
     hi: ['...', 'Easy, girl. We go again.'],
@@ -43,7 +44,7 @@ export const BARKS = {
     blast: ['Too loud. She does not like it.', 'Hm.'],
     fix: ['There, girl. Better?', 'She runs sweet now.'],
     bloom: ['Soft ground. She will run cool.'], glass: ['She sings down here. Hear it?'], living: ['She does not want to cut this. Neither do I.'],
-    spores: ['...'], heart: ['She has stopped humming.'], log: ['...they had a drill too.', 'Somebody loved that rig.'],
+    spores: ['...'], heart: ['She has stopped humming.'], log: ['...they had a drill too.', 'Somebody loved that rig.'], own: ['...she says slow down. She says it does not like the teeth.', 'Quiet, girl. Just dig.'],
   },
   pip: {
     hi: ['I checked the seals. Twice. Because none of you did.', 'Do not touch my welds.'],
@@ -56,7 +57,7 @@ export const BARKS = {
     blast: ['Check the hull. No. I will check the hull.', 'That shook something loose. It always does.'],
     fix: ['Good as new. Better. I do not trust new.', 'Fixed. Do not let Boom near it.'],
     bloom: ['Spores get in the filters. I just cleaned those filters.'], glass: ['Crystal resonates. One wrong note and we are paste.'], living: ['Rock does not have a pulse. I do not trust it.'],
-    spores: ['My filters! I just cleaned these!'], heart: ['That is no reactor. I know reactors.'], log: ['That recorder still runs? Who built that? I want one.', 'They wrote it all down and nobody came. Great. Good. Fine.'],
+    spores: ['My filters! I just cleaned these!'], heart: ['That is no reactor. I know reactors.'], log: ['That recorder still runs? Who built that? I want one.', 'They wrote it all down and nobody came. Great. Good. Fine.'], own: ['This one was my sister. Nobody say anything.', 'Give me a minute. I am closing this one up.'],
   },
   juno: {
     hi: ['Last one to the bottom buys the beer!', 'What is the worst that could happen? Again.'],
@@ -69,7 +70,7 @@ export const BARKS = {
     blast: ['Again! Again!', 'I felt that in my teeth!'],
     fix: ['Hit it till it worked. Engineering!', 'Fixed it. Do not tell Pip how.'],
     bloom: ['Giant mushrooms! I am climbing one.'], glass: ['Shh. ...Shh. Okay, I cannot, it is too quiet.'], living: ['So we are inside it. Cool. Cool cool cool.'],
-    spores: ['Who turned the lights off?!'], heart: ['Big. Red. Angry. I love it.'], log: ['Found another one! This planet is full of dead people\'s homework.', 'Ooh. Creepy. Play it again.'],
+    spores: ['Who turned the lights off?!'], heart: ['Big. Red. Angry. I love it.'], log: ['Found another one! This planet is full of dead people\'s homework.', 'Ooh. Creepy. Play it again.'], own: ['Hey. Look at my map. Tell me that is not veins. Tell me we are not inside something.', ''],
   },
   doc: {
     hi: ['Try to die near the medbay. Saves me a walk.', 'I packed seven body bags. Do not make me count.'],
@@ -82,7 +83,7 @@ export const BARKS = {
     blast: ['And that is why I keep a bone saw.', 'Everyone still have ten fingers? Roughly?'],
     fix: ['It will live.', 'Patched. Take two bolts and call me in the morning.'],
     bloom: ['Do not breathe it. Do not breathe near it.'], glass: ['Lovely. A whole layer of scalpels.'], living: ['That is tissue. Tissue heals. I watched it heal.'],
-    spores: ['Breathe shallow. Or do not breathe.'], heart: ['Four chambers. I would know that anywhere.'], log: ['Cause of death: this planet. Same as the last one.', 'I have read worse charts. Not many.'],
+    spores: ['Breathe shallow. Or do not breathe.'], heart: ['Four chambers. I would know that anywhere.'], log: ['Cause of death: this planet. Same as the last one.', 'I have read worse charts. Not many.'], own: ['The rock is healing behind us. Like skin. I would stake my licence on it, if I still had one.', 'Hold still, you big bastard. This will only hurt a lot.'],
   },
   boom: {
     hi: ['Who wants to see something loud?', 'I brought extra. I always bring extra.'],
@@ -95,7 +96,7 @@ export const BARKS = {
     blast: ['YES! Did you see that?!', 'BOOM! That is my name!', 'Fire in the fucking hole!'],
     fix: ['Fixed it. Bit boring.', 'There. Now can I break something?'],
     bloom: ['I bet these burn great.'], glass: ['One charge. The whole place rings. Please?'], living: ['I do not care what it is. It blows up like anything else.'],
-    spores: ['Light it! Somebody light it!'], heart: ['Biggest target I ever saw.'], log: ['Did they try blowing it up? They never say if they tried blowing it up.', 'Boring. Not one explosion in the whole thing.'],
+    spores: ['Light it! Somebody light it!'], heart: ['Biggest target I ever saw.'], log: ['Did they try blowing it up? They never say if they tried blowing it up.', 'Boring. Not one explosion in the whole thing.'], own: ['', 'Dutch. Take this off me before I use it. Do not ask where I kept it.'],
   },
   ada: {
     hi: ['The rock is listening. Be polite.', 'It knows we are here.'],
@@ -108,7 +109,7 @@ export const BARKS = {
     blast: ['It felt that. So did I.', 'Please stop shouting at it.'],
     fix: ['There. It was only tired.', 'Machines hurt too, a little.'],
     bloom: ['It is all one thing, you know. Everything growing here.'], glass: ['It is singing. Do not sing back.'], living: ['I told you. I told you it was alive.'],
-    spores: ['It does not want us to see this part.'], heart: ['Hello. I am sorry about the others.'], log: ['It is all the same story. Every one of them. Listen to it.', 'It kept their voices. It kept every one of them.'],
+    spores: ['It does not want us to see this part.'], heart: ['Hello. I am sorry about the others.'], log: ['It is all the same story. Every one of them. Listen to it.', 'It kept their voices. It kept every one of them.'], own: ['It knows we are here. It is not angry. Please stop hitting it for a minute.', ''],
   },
 };
 export const barkCount = (who, k) => ((BARKS[who] || {})[k] || []).length;

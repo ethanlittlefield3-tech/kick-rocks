@@ -16,8 +16,8 @@ export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, 
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
 export const MAT = [
   { n: 'air' },
-  { n: 'regolith', solid: 1, hard: 2, snd: 'soft', rub: 10, rubP: 0.16 },
-  { n: 'rock', solid: 1, hard: 4, snd: 'rock', rub: 11, rubP: 0.12 },
+  { n: 'regolith', solid: 1, hard: 2, snd: 'soft', rub: 10, rubP: 0.16, heal: 1 }, // heal: the planet grows it back where the crew dug it out
+  { n: 'rock', solid: 1, hard: 4, snd: 'rock', rub: 11, rubP: 0.12, heal: 1 },
   { n: 'bedrock', solid: 1, hard: 0, snd: 'metal' },
   { n: 'sand', solid: 1, hard: 1, snd: 'soft', fall: 1, rub: 4, rubP: 0.3 },
   { n: 'ore', solid: 1, hard: 5, snd: 'rock', drop: 'ore', per: 7, rub: 11, rubP: 0.08 },
@@ -32,13 +32,14 @@ export const MAT = [
   { n: 'foam', solid: 1, hard: 1, snd: 'soft' }, // sprayed from the foam gun: sets where it lands, holds a roof, picks off easily
   { n: 'brace', solid: 1, hard: 9, snd: 'metal' }, // a steel beam the crew built: holds whatever rock touches it
   { n: 'scrap', solid: 1, hard: 6, snd: 'metal', drop: 'ore', per: 12, rub: 11, rubP: 0.05 }, // the wreck of the Lucky Strike: plating a pick can break up, and the reactor will burn
-  { n: 'fungus', solid: 1, hard: 1, snd: 'soft', rub: 10, rubP: 0.1 }, // the Bloom's glowing growth: mats on the walls and mushrooms the size of trees
-  { n: 'flesh', solid: 1, hard: 2, snd: 'flesh', rub: 11, rubP: 0.04 }, // what the planet is under its shell: soft, wet, and it bleeds
+  { n: 'fungus', solid: 1, hard: 1, snd: 'soft', rub: 10, rubP: 0.1, heal: 1 }, // the Bloom's glowing growth: mats on the walls and mushrooms the size of trees
+  { n: 'flesh', solid: 1, hard: 2, snd: 'flesh', rub: 11, rubP: 0.04, heal: 1 }, // what the planet is under its shell: soft, wet, and it bleeds
   { n: 'bone', solid: 1, hard: 8, snd: 'rock' }, // ribs the size of mountains
 ];
 export const NMAT = MAT.length;
 export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
 export const FALLS = Uint8Array.from(MAT, m => m.fall ? 1 : 0);
+const HEALS = Uint8Array.from(MAT, m => m.heal ? 1 : 0), GRIPS = Uint8Array.from(MAT, m => m.solid && !m.fall && !m.door && !['hull', 'foam', 'brace', 'scrap'].includes(m.n) ? 1 : 0); // what grows back, and what it grows from
 export const LIQUID = Uint8Array.from(MAT, m => m.liquid ? 1 : 0);
 export const RIGID = Uint8Array.from(MAT, m => m.solid && !m.fall ? 1 : 0);
 export const BODY = Uint8Array.from(MAT, m => m.solid && !m.door ? 1 : 0); // what stops a miner
@@ -98,7 +99,7 @@ export function createWorld(seed, opt = {}) {
     changed: new Set(), // grains changed since the host last sent them
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
-    chips: [], acc: new Float32Array(NMAT),
+    chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
     boulders: [], loot: [], geodes: [], logs: [], site: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
@@ -459,7 +460,7 @@ export function bite(w, px, py, ax, ay, along, across, power, back = 0, rnd = Ma
     out.hit++; count[m]++;
     const d = w.dmg[i] + Math.max(1, Math.round(power * 4 * (1 - 0.55 * q) * (0.75 + rnd() * 0.5)));
     if (d >= hp) {
-      const T = MAT[m]; setCell(w, i, M.AIR); out.n++;
+      const T = MAT[m]; dugOut(w, i, m); setCell(w, i, M.AIR); out.n++;
       if (T.rub && rnd() < T.rubP) w.chips.push({ x: (x + 0.5) * CELL, y: (y + 0.5) * CELL, vx: -ax * (40 + rnd() * 90) + (rnd() - 0.5) * 80, vy: -ay * 60 - 60 - rnd() * 110, m: T.rub, t: 0 });
       if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } }
     } else { w.dmg[i] = d; const st = Math.min(3, Math.ceil((d / hp) * 3)); if (st !== w.stg[i]) { w.stg[i] = st; mark(w, i); } }
@@ -531,7 +532,7 @@ export function blast(w, px, py, r, rnd = Math.random) {
     if (SOLID[m]) out.n++;
     if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } }
     if (T.rub && rnd() < 0.07 && w.chips.length < 400) { const k = 120 + rnd() * 200, q = d || 1; w.chips.push({ x: (x + 0.5) * CELL, y: (y + 0.5) * CELL, vx: dx / q * k, vy: dy / q * k - 80, m: T.rub, t: 0 }); }
-    setCell(w, i, M.AIR);
+    dugOut(w, i, m); setCell(w, i, M.AIR);
   }
   out.fell = caveIn(w, x0, y0, x1, y1, out.drops);
   return out;
@@ -547,7 +548,7 @@ export function cutDisc(w, px, py, r, frac) {
     out.hit++; out.m = m;
     if (m === M.ICE) { setCell(w, i, M.WATER); out.melted++; out.n++; continue; }
     const d = w.dmg[i] + Math.max(1, Math.ceil(hp * frac));
-    if (d >= hp) { const T = MAT[m]; setCell(w, i, M.AIR); out.n++; if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } } }
+    if (d >= hp) { const T = MAT[m]; dugOut(w, i, m); setCell(w, i, M.AIR); out.n++; if (T.drop) { w.acc[m] += 1; if (w.acc[m] >= T.per) { w.acc[m] -= T.per; out.drops.push({ k: T.drop, x: (x + 0.5) * CELL, y: (y + 0.5) * CELL }); } } }
     else { w.dmg[i] = d; const st = Math.min(3, Math.ceil((d / hp) * 3)); if (st !== w.stg[i]) { w.stg[i] = st; mark(w, i); } }
   }
   if (out.n) out.fell = caveIn(w, x0, y0, x1, y1, out.drops);
@@ -572,3 +573,29 @@ export function unpack(w, a) {
 }
 // a short fingerprint of the grains: the tests check every machine has the same world
 export function checksum(w) { let h = 2166136261; for (let i = 0; i < NC; i++) h = Math.imul(h ^ w.mat[i], 16777619); return (h >>> 0).toString(16); }
+
+// ---------- the rock heals (host only) ----------
+// What the crew digs, bores, cuts or blasts out of plain rock (not ore, crystal or ice: what was mined stays mined) is
+// remembered, with when. Later the planet grows it back, a grain at a time and from the edges in, the way a scab closes:
+// a grain comes back only into air, with rock on at least two sides (now and then on one), once it was dug before
+// `before` (on the world's clock, `w.now`), and where `clear(x, y)` says nothing is in the way. Returns how many grains
+// closed, and where one was. Host only, so it may use Math.random.
+function dugOut(w, i, m) { if (!HEALS[m]) return; if (!w.was[i]) w.dug.push(i, w.now); w.was[i] = m; }
+export function heal(w, n, before, clear) {
+  const D = w.dug, out = { n: 0, x: 0, y: 0 }; if (!D.length || n <= 0) return out;
+  let at = w.healAt < D.length ? w.healAt : 0, gone = 0;
+  // (it looks through a sixth of the list at a time, 900 holes at least: a long dig's tunnels still get a look every few seconds)
+  for (let looked = 0, most = Math.max(900, D.length / 12); looked < most && looked * 2 < D.length && out.n < n; looked++, at = at + 2 < D.length ? at + 2 : 0) {
+    const i = D[at]; if (i < 0) { gone++; continue; }
+    const m = w.mat[i];
+    if (m !== M.AIR) { if (!FALLS[m] && !LIQUID[m]) { w.was[i] = 0; D[at] = -1; } continue; } // something that stays lies there now (foam, a brace, the Rig): forget the hole. Rubble or water may only be passing: look again later
+    if (D[at + 1] > before) continue;
+    const g = GRIPS[w.mat[i - 1]] + GRIPS[w.mat[i + 1]] + GRIPS[w.mat[i - CW]] + GRIPS[w.mat[i + CW]];
+    if (g < 2 && (!g || Math.random() > 0.1)) continue; // (a corner closes at once; a flat wall only buds now and then, or a straight tunnel open at both ends would never close)
+    const x = (i % CW + 0.5) * CELL, y = (((i / CW) | 0) + 0.5) * CELL; if (clear && !clear(x, y)) continue;
+    setCell(w, i, w.was[i]); w.was[i] = 0; D[at] = -1; out.n++; out.x = x; out.y = y;
+  }
+  w.healAt = at;
+  if (gone > 300) { let k = 0; for (let j = 0; j < D.length; j += 2) if (D[j] >= 0) { D[k++] = D[j]; D[k++] = D[j + 1]; } D.length = k; w.healAt = 0; } // tidy the list now and then
+  return out;
+}

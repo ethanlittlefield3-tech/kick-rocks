@@ -44,6 +44,11 @@ export const moodStep = m => m <= -0.6 ? 0 : m <= -0.25 ? 1 : m < 0.25 ? 2 : m <
 export const raidEvery = m => m < 0 ? 1 + m * 0.4 : 1 + m * 0.6;   // wrath: up to 40% sooner. mercy: up to 60% later
 export const beatEvery = m => 1.6 + (m < 0 ? m * 0.55 : m * 0.3);  // 1.05 s in a fury, 1.9 s at peace
 
+// how soon a hole the crew dug starts to close (seconds), and how fast (grains a second). A planet in a fury shuts the
+// tunnels behind the crew in under a minute; one that has grown curious leaves them open
+export const healAfter = m => [40, 90, 200, 400, Infinity][moodStep(m)];
+export const healRate = m => [36, 20, 10, 5, 0][moodStep(m)];
+
 // ---- what the crew votes on at the camp table. Each choice changes the layer below a little, and the planet remembers ----
 // rig: added to what the Rig carries down (and kept between 0 and 1). mood: what the planet makes of it. calm: seconds
 // of the next layer before the director sends anything. meaner: the director comes that much sooner all layer.
@@ -100,3 +105,32 @@ export const tally = (n, fore, idle = 0) => n[0] === n[1] ? (fore === 0 || fore 
 export const DIARY_MAX = 40;
 export const HOW = { fall: 'fell a long way', sand: 'was buried alive', boulder: 'was flattened by a boulder', drown: 'drowned', air: 'ran out of air', drill: 'went under the drill', eaten: 'was eaten', mites: 'was nibbled to death by mites', blast: 'was blown to bits', glass: 'was cut to ribbons', left: 'was left behind at the drop', spores: 'breathed in a mushroom' };
 export const cleanDiary = a => Array.isArray(a) ? a.filter(e => e && typeof e === 'object' && typeof e.x === 'string').slice(-DIARY_MAX).map(e => ({ l: lim(e.l, 0, 15) | 0, d: Math.round(lim(e.d, 0, 99999)), x: e.x.slice(0, 140) })) : [];
+
+// ---- personal moments: each of the seven has one thing of their own on a descent. When the conditions line up (the
+// game decides when, on that miner's own machine) the one who plays them, and nobody else, gets the choice. What the
+// rest of the crew hears about it, if anything, is that character's `own` line (crew.js) and a line in the diary.
+// mood: what the planet makes of it. rig: added to the Rig's numbers at once. The choice made is kept (`flags`), for the endings.
+export const MOMENTS = {
+  dutch: { title: 'What the recorder said', text: ['That was your voice on the flight recorder. "Something has the stick."', 'You told the crew it was a fault in the helm. It was not a fault. For eleven seconds something else flew your ship, and it flew her better than you do.'], opts: [
+    { name: 'Tell them', does: 'The crew hears it from you.', mood: 0.05, diary: 'Dutch told the crew the helm never failed: something took the stick' },
+    { name: 'Say nothing', does: 'Nobody needs to know. Not yet.' }] },
+  mo: { title: 'She is humming', text: ['You know every noise this drill makes. This is not one of them.', 'Three notes, over and over, under the grind. When you hum them back she changes pitch. She is answering.'], opts: [
+    { name: 'Hum back', does: 'The drill runs sweet and cool for a while.', mood: 0.1, rig: { heat: -0.25 }, diary: 'Mo hummed to the drill, and the drill hummed back' },
+    { name: 'Lean on her', does: 'It is a drill. Drills do not talk. 4 ore shaken into the hopper.', mood: -0.08, rig: { ore: 4 } }] },
+  pip: { title: 'The name on the tag', text: ['There is a suit in the niche, what is left of one, and a tag on the collar. RASKU, T.', 'Your sister shipped out on a survey tug when you were nine. They told your mother it was lost with all hands. They never said where.'], opts: [
+    { name: 'Take the tag', does: 'It goes in your pocket. It is all you are getting.', diary: 'Pip found her sister\'s tag in the rock' },
+    { name: 'Bury her', does: 'Rock over the niche, and a few words. The planet notices.', mood: 0.12, diary: 'Pip buried her sister where she found her' }] },
+  juno: { title: 'The map', text: ['You have been sketching the tunnels as you go, the way you always do. Laid side by side, the layers line up. They branch. They narrow. They all run down to one place.', 'You have drawn this before, in a first aid class. It is a diagram of veins.'], opts: [
+    { name: 'Show the crew', does: 'They should see this.', mood: 0.05, diary: 'Juno\'s maps of the tunnels came out as a drawing of veins' },
+    { name: 'Keep it', does: 'A map like this is worth money to somebody.' }] },
+  doc: { title: 'Scar tissue', text: ['You watched this wall get dug out an hour ago. It has closed. Not fallen in: closed, with a ridge down the middle, pink at the edges.', 'You have stitched enough people to know a scar when you see one.'], opts: [
+    { name: 'Tell the crew', does: 'They are digging through something alive. They should know.', mood: 0.05, diary: 'Doc says the rock heals the way skin does' },
+    { name: 'Take a sample', does: 'One cut, to see how deep it bleeds. It will feel it.', mood: -0.08, diary: 'Doc cut a piece out of the planet to see if it bleeds. It does' }] },
+  boom: { title: 'The big one', text: ['The others keep playing those recordings and going quiet. You have seen crews go soft before.', 'In your locker, under the spare socks, is the shaped charge you kept off the manifest. It would crack a moon.'], opts: [
+    { name: 'Wire it under the drill', does: 'For the heart, whatever they decide. Nobody needs to know.', mood: -0.15 },
+    { name: 'Hand it to the foreman', does: 'Let somebody else hold the big red button.', mood: 0.08, diary: 'Boom handed over a charge nobody knew he had' }] },
+  ada: { title: 'Alone in the dark', text: ['With the lamp off and nobody talking, you can hear it properly. It is not a drum, and it is not a threat.', 'It beats, and then it waits, the way you wait after you knock. Eleven beats and a stumble. It is asking something.'], opts: [
+    { name: 'Put your hand on the rock', does: 'Answer it.', mood: 0.2, diary: 'Ada sat in the dark with her hand on the rock, and the pulse slowed' },
+    { name: 'Lamp on. Back to work.', does: 'It is a rock. You are tired.' }] },
+};
+export const cleanFlags = o => { const f = {}; if (o && typeof o === 'object') for (const k of Object.keys(MOMENTS)) if (o[k] === 0 || o[k] === 1) f[k] = o[k]; return f; };
