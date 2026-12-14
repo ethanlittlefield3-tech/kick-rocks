@@ -69,10 +69,24 @@ export const LINES = {
   moodDown: ['Feel that? The pulse just picked up. It did not like that. Expect company.', 'The thumping is faster. You are pissing it off. Carry on, see what happens.', 'Pulse is up. Every bang and every dead bug, it feels. Just so you know.'],
   moodUp: ['The pulse is easing off. Whatever you are doing, it has stopped hating it.', 'It has gone quieter down there. Do not get used to it.', 'Pulse is slowing. I think it likes you better when you are not exploding things.'],
   log: ['{n} found a recording. Somebody was down here before us. It is in the log book now.', 'Another dead crew\'s diary, {n}? Lovely. Filed in the log book.', 'A recording. {n} keeps digging up the last lot. I am keeping count.'],
+  nest: ['{n}. Do you see the size of that thing? It is asleep. It is asleep exactly where I am going to land. Shit.', 'There is something very large asleep down there, {n}. Let it sleep. Or do not. I am a drill, not your mother.'],
+  queen: ['That is not a rock-eater. That is THE rock-eater. She is awake, and she is looking at my hull.', 'The Queen is up. Big, armoured, hungry, and I am what is for dinner. Do something.', 'She is awake. Every eater that ever chewed on me came out of that. Kill it.'],
+  queenCalm: ['She is awake. She is... not attacking. She is sat by my door with her mouth open. I think she wants feeding. Ore. Give her ore.', 'The Queen is up, and she is begging. Begging. Somebody hand her some ore before she remembers what she is.'],
+  queenMad: ['{n} hit her while she was begging. She was BEGGING, {n}. Well, she is not now.', 'Nice one, {n}. She was a pet. Now she is a problem.'],
+  plates: ['That is bouncing off, {n}. Her plates turn everything. Jackhammer them, blast her, or get her to charge a wall.', 'You are tickling her, {n}. Jackhammer on the plates, a charge, or make her run into something.'],
+  flip: ['She is on her back! Soft bits up! Everything you have got, NOW.', 'Belly up. Hit her. Hit her. Why are you reading this? Hit her.'],
+  slam: ['She hit the wall face first. Do that again.', 'Ha! Straight into it. She is not clever. Make her charge and get out of the way.'],
+  brood: ['She is screaming. And now there are babies. Wonderful. Mind my hull.', 'That noise means more eaters. Kick them off me while you are at it.'],
+  queenDead: ['The Queen is dead. {n} made soup of her. The lever is free: everybody aboard.', 'She is paste. Good work, {n}. I am almost proud. Lever is free.', '{n} killed the Queen. The planet felt that one. Get aboard before it does something about it.'],
+  queenKick: ['{n} kicked the Queen to death. Kicked. Her. To death. The lever is free.', 'Death by boot. {n}, that was beautiful. Lever is free.'],
+  queenFed: ['{n} fed her and she has let go of me. No blood, no bang. I did not know you lot could do that. Lever is free.', 'She ate, she left. {n}, you just talked a monster down with a snack. Lever is free.'],
+  queenMore: ['She took it. She wants more. Greedy cow. Keep it coming.', 'Down in one. She is still looking at you, {n}. More ore.'],
+  held: ['Lever is locked, {n}. She has hold of the hull. Kill her first.', 'We are not dropping anywhere with that thing chewing on me, {n}.'],
+  heldFeed: ['Not while she is sat on us, {n}. Feed her, or fight her.', 'She is sitting on the hull, {n}. She wants ore. Hint.'],
   back: ['Right. Pretend that never happened. Same layer, fewer supplies. Do better.', 'Back at the last camp. I patched what I could. We lost ore. Do not lose me again.'],
 };
 const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'heck'], [/shit/gi, 'crud'], [/bitch/gi, 'jerk'], [/bastards?/gi, 'pals'], [/dumbass/gi, 'genius'], [/ass\b/gi, 'butt'], [/damn /gi, ''], [/pissing/gi, 'a rest stop'], [/pissed/gi, 'cross']];
 export const clean = (text, full) => full ? text : MILD.reduce((s, [a, b]) => s.replace(a, b), text);
 export function line(k, n = '') { const l = LINES[k] || LINES.ore; return l[Math.floor(Math.random() * l.length)].replace(/\{n\}/g, n); }
 // what the death notice says for each way to go
-export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM' };
+export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM', queen: 'EATEN BY THE QUEEN' };

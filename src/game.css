@@ -210,3 +210,15 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 #nk-touch .tb[hidden] { display: none; }
 /* the special move: a wide pill of its own under HUB and BUILD, named for the move */
 #nk-touch .tb[data-act="skill"] { order: 2; grid-column: span 2; width: auto; height: 30px; border-radius: 15px; border-color: rgba(255, 196, 77, .7); color: #ffd98a; letter-spacing: .04em; }
+
+/* the Queen's bar: her health, or how much she has been fed */
+.kr-boss { position: fixed; left: 50%; top: 0; transform: translate(-50%, -100%); z-index: 5; width: min(300px, 40vw); pointer-events: none; text-align: center; font: 15px/1.1 KPixel, monospace; color: #f3d9e6; text-shadow: 0 1px 0 #000, 0 0 6px #000; }
+.kr-boss[hidden] { display: none; }
+.kr-boss b { font-weight: 400; letter-spacing: .22em; color: #ffcf6a; }
+.kr-boss i { display: block; height: 10px; margin: 3px 0 2px; background: rgba(12, 6, 10, .85); border: 2px solid #5a2a4a; border-radius: 2px; overflow: hidden; }
+.kr-boss u { display: block; height: 100%; width: 100%; background: linear-gradient(#e86a9a, #a83a6a); transition: width .18s linear; text-decoration: none; }
+.kr-boss.r1 u { background: linear-gradient(#f08a5a, #c24a2a); } .kr-boss.r2 u { background: linear-gradient(#ff5a4a, #b81a1a); } .kr-boss.r2 i { border-color: #b81a1a; }
+.kr-boss.down i { border-color: #ffe39a; box-shadow: 0 0 10px rgba(255, 220, 120, .6); } .kr-boss.down small { color: #ffe39a; }
+.kr-boss.calm u { background: linear-gradient(#ffe39a, #e0a040); } .kr-boss.calm i { border-color: #8a5a24; }
+.kr-boss small { display: block; font-size: 12px; color: #d9c6d0; }
+@media (max-height: 480px) { .kr-boss { font-size: 12px; width: min(260px, 34vw); } .kr-boss small { font-size: 10px; } .kr-boss i { height: 7px; } }

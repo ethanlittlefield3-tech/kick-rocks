@@ -100,7 +100,7 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], site: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], site: null, nest: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -357,12 +357,44 @@ function generate(w) {
       for (let j = -2; j < len; j++) { const wdt = Math.round(base * (1 - Math.max(0, j) / len)), Y = up ? y + j : y - j, X = x + Math.round(lean * Math.max(0, j)); if (Y < 9 || Y >= CH - 9) break; for (let q = -wdt; q <= wdt; q++) { const i = Y * CW + X + q; if (X + q > 8 && X + q < CW - 9 && mat[i] === M.AIR) mat[i] = M.CRYST; } }
     }
   }
+  if (!sealed && !w.last) nest(w, s);
   // boulders sit on cave floors
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
     const i = y * CW + x;
     if (mat[i] !== M.AIR || !back[i] || !SOLID[mat[i + CW]] || mat[i - CW * 4] !== M.AIR || mat[i - CW * 2] !== M.AIR || y / CPT - surf[x] < 8) continue;
     if (hash(x, y, s + 9) < 0.035) w.boulders.push({ x: (x + 0.5) * CELL, y: (y + 1) * CELL - 7 });
   }
+}
+
+// The Queen's nest: where the first layer ends, when there is another under it. A long low cavern across the Rig's path, its floor
+// level with the sills of the side doors once the Rig has come to rest, sealed in rock so that nothing floods it. She sleeps at
+// one end on what she has hoarded, and what is left of an earlier crew lies about. Sets w.nest (px: the middle, the floor's top,
+// both ends, where she sleeps). Made after everything else and with hash and vnoise only, so the cave above is the cave it was.
+export const NEST_SILL = 38; // grains from the hull's top to the floor outside its side doors
+function nest(w, s) {
+  const { mat, back } = w, rs = w.rigStart, fl = rs.stopCy + NEST_SILL, mid = rs.cx + RIG_W / 2, half = RIG_W / 2 + 62, side = hash(s, 5, 71) < 0.5 ? -1 : 1;
+  const x0 = Math.max(14, Math.floor(mid - half)), x1 = Math.min(CW - 15, Math.ceil(mid + half));
+  const roofAt = x => { const d = (x + 0.5 - mid) / half, a = Math.sqrt(Math.max(0, 1 - d * d)); return fl - Math.round(5 + a * (22 + vnoise(x * 0.09, 3.3, s + 81) * 10)); };
+  for (let x = x0 - 6; x <= x1 + 6; x++) {
+    const inX = x >= x0 && x <= x1, top = inX ? roofAt(x) : fl;
+    for (let y = fl - 44; y <= fl + 6; y++) {
+      const i = y * CW + x;
+      if (inX && y >= top && y < fl) { mat[i] = M.AIR; if (!back[i]) back[i] = M.ROCK; }
+      else if ((inX ? y >= top - 6 : y >= fl - 14) && (!SOLID[mat[i]] || FALLS[mat[i]])) { mat[i] = M.ROCK; if (!back[i]) back[i] = M.ROCK; } // the shell
+    }
+  }
+  const qc = side < 0 ? x0 + 15 : x1 - 15; // the column she sleeps in
+  // her hoard: ore in the floor around her bed, more of it the nearer
+  for (let x = qc - 20; x <= qc + 20; x++) for (let y = fl; y < fl + 4; y++) if (x > x0 && x < x1 && vnoise(x * 0.42, y * 0.42, s + 82) > 0.46 + Math.abs(x - qc) * 0.012) mat[y * CW + x] = M.ORE;
+  // bones and bits of an earlier crew's kit on the floor, away from the Rig's own column
+  for (let k = 0; k < 9; k++) {
+    const x = x0 + 8 + Math.floor(hash(k, 6, s + 83) * (x1 - x0 - 16)); if (x > rs.cx - 4 && x < rs.cx + RIG_W + 4) continue;
+    const m = hash(k, 7, s + 83) < 0.7 ? M.BONE : M.SCRAP, n = 2 + Math.floor(hash(k, 8, s + 83) * 3);
+    for (let j = 0; j < n; j++) mat[(fl - 1) * CW + x + j] = m; if (m === M.BONE && n > 2) mat[(fl - 2) * CW + x + 1] = m;
+  }
+  // boulders to kick at her, three a side
+  for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) w.boulders.push({ x: (mid + sd * (RIG_W / 2 + 12 + k * 13 + hash(k, sd + 2, s + 84) * 5)) * CELL, y: fl * CELL - 7 });
+  w.nest = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, side, qx: (qc + 0.5) * CELL, qy: fl * CELL - 14 };
 }
 
 // The ship came down beside the crater, nose first, and broke its back. It lies on the side of the crater with more

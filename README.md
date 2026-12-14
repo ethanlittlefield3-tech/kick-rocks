@@ -27,7 +27,13 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 
 - **What skills change.** A miner's own numbers (how hot the burner burns, how far a lance bores, heat, battery, speed, jump, falls, air, armour, blasts, kicks, the pack, the lamp, how far they are heard, who the creatures go for, what building costs, how long they stay dead), and a few of the whole crew's for as long as somebody plays that character (the drill's heat and speed, jams, the breaker, coolant, fuel, a hull that mends itself, the planet's mood, how many creatures it sends). The foreman's hand can count twice in every vote; the medic can leave a dying crewmate standing once a layer; the geologist's hub shows the planet's mood as a number.
 - **Special moves.** The one skill in each tree marked SKILL puts a move on the skill button (G, the left trigger, or on a phone a button named for the move). It shows on the belt with how soon it is ready again.
-- Still to come in this phase: tools that get better with use, team combos, relics, and more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate).
+- **The Queen**, the first layer's guardian. The first layer now ends in her nest: a long cavern, sealed in rock, right across the Rig's path, with its floor level with the sills of the side doors once the Rig has come to rest. She is a rock-eater 80 pixels long and she sleeps at one end of it on her hoard, with what is left of an earlier crew lying about and three boulders a side. She wakes when the hull settles on her floor (or when somebody walks into her, or hits her), goes to the hull and chews it, a bite every few seconds, and **the drop lever is locked until she is dealt with**. The hub's list says so, and she has a bar over her head.
+  - **Her plates turn everything** that is not heavy: the burner, the lance, the cutter, a boot, a launched chunk. A jackhammer kept on her plates (ten hits) tips her onto her back. So does a blast, a kicked boulder, the roof coming down on her, Mo's quake-stomp, and her own charge: she rears, then lunges at whoever is out in the open and level with her, and if she runs into a wall or the hull instead she lays herself out (the hull takes a dent).
+  - **On her back** for about three seconds everything hurts her, but one spell costs her a third of her health and no more, so it takes at least three. She gets up with her plates shut for four seconds. At two thirds and at one third of her health she screams, rock-eaters come out from under her and grit comes out of the roof. Her health goes by the size of the crew (36 alone, 132 for seven).
+  - **Killing her** frees the lever, leaves ore and shards, sours the planet, and gives every one of the seven a skill point. The last blow can be a boot.
+  - **A planet the crew has been kind to has a Queen who only wants feeding.** She sits on the hull, harms nobody and holds the Rig all the same. Stand beside her and use: she takes ore out of your pack (4 alone, 10 for seven). Fed, she lets go, goes back into the rock, the planet likes the crew better, and everyone gets the same skill point. Hurt her while she begs and she is a fight again.
+  - Foam holds her for a second, and not again for six. A grapple does not move her. Hush makes her stop and wait a few seconds.
+- Still to come in this phase: tools that get better with use, team combos, relics, more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate), and the guardians of the other layers.
 
 ## Phase 3 and 4: the first chapter and the story
 
@@ -116,7 +122,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 219 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 236 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -138,7 +144,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
 | `src/kr/skills.js` | Skills: the seven trees, the special moves, points, and the sums that turn what a character has learned into their numbers and the crew's |
 | `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules, each character's own moment |
-| `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, and what the director sends in each layer |
+| `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, and the Queen's own rules and numbers |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |
 | `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |
 | `src/kr/world.js` | The world of grains: materials, the seeded cave, the burner, bites, cave-ins, falling rubble and water, sending grains |

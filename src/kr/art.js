@@ -191,7 +191,9 @@ export const RG = {
 };
 export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 // creatures: two frames each, drawn facing right
-export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]] };
+export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]],
+  // the Queen: two steps, jaws wide (chewing, lunging), reared up, and on her back
+  queen: [[0, 404, 80, 48], [84, 404, 80, 48], [168, 404, 80, 48], [252, 404, 80, 48], [336, 404, 80, 48]] };
 
 // tools held in the hands: 28 x 28 cells, 16 angles each, the grip in the middle of the cell. Each tool is a shape
 // in its own space (u along the aim, v across it, in px) that answers a colour, a height and a glow, or nothing.
@@ -331,7 +333,7 @@ export function makeSprites(colors) {
   }
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = Math.hypot(x - 3.5, y - 3.5); if (q > 4.2) continue; const cage = q > 3.1 || x === 0 || y === 0; put(SP.blamp[0] + x, SP.blamp[1] + y, cage ? hx('#3a2e27') : q < 1.6 ? [1, 1, 0.9] : [1, 0.85, 0.5], cage ? ENC(0.3) : ENC(0, 1)); }
   drawRig(put);
-  drawCritters(put);
+  drawCritters(put); drawQueen(put);
   return d;
 }
 
@@ -416,6 +418,82 @@ function drawRig(put) {
   }
   const [kx, ky] = RG.beacon;
   { box(kx + 2, ky + 4, 2, 6, '#6d727a', 0.6); box(kx + 1, ky, 4, 4, '#ff5040', 0.5, 0.2); }
+}
+
+// the Queen: a rock-eater the size of a room. Six plates lapped down her back like a woodlouse's, a spine of ore on each and a
+// crown of it on her head, jaws that glow like a forge, a pale belly, and behind her the sac her brood comes out of. Drawn into a
+// buffer first, so the two poses that move her whole body (reared up, on her back) are only a change of where each dot lands
+export function drawQueen(put) {
+  const P = (x, y, c, h = 0.5, e = 0) => put(x, y, typeof c === 'string' ? hx(c) : c, ENC(h, e));
+  CR.queen.forEach(([ox, oy, W, H], f) => {
+    const buf = new Array(W * H).fill(null), rear = f === 3, back = f === 4, open = f === 2 ? 4 : f === 3 ? 3 : f === 1 ? 1 : 0, step = f === 1 ? 1 : 0;
+    const set = (x, y, c, h = 0.5, e = 0) => {
+      x = Math.round(x); y = Math.round(y);
+      if (rear && x > 26) y -= Math.round((x - 26) * 0.22);        // head and shoulders up off the floor
+      if (back) y = H + 10 - y;                                     // belly up, her plates on the floor
+      if (x >= 0 && x < W && y >= 0 && y < H) buf[y * W + x] = [c, h, e];
+    };
+    // the sac: thin skin the colour of old wax, veins, and the eggs alight inside it
+    for (let y = 18; y < 44; y++) for (let x = 0; x < 27; x++) {
+      const dx = (x - 13) / 12.6, dy = (y - 31) / 11.6, q = dx * dx + dy * dy; if (q > 1) continue;
+      const vein = ((x * 3 + y * 5) % 13) === 0 || ((x * 7 - y * 2 + 40) % 17) === 0, egg = hash(Math.floor(x / 3), Math.floor(y / 3), 41) > 0.62 && q < 0.7 && (x % 3) < 2 && (y % 3) < 2;
+      set(x, y, egg ? '#ffe08a' : vein ? '#7c7a3e' : dy < -0.35 ? '#e6e2a4' : dy > 0.45 ? '#9c9a5a' : '#c6c47e', egg ? 0.6 : 0.3 + (1 - q) * 0.45, egg ? 0.9 : 0);
+    }
+    // her body: lapped plates above, belly below
+    for (let y = 12; y < 45; y++) for (let x = 12; x < 66; x++) {
+      const dx = (x - 38) / 25.5, dy = (y - 28) / 15.6, q = dx * dx + dy * dy; if (q > 1) continue;
+      if (y >= 37) { const fold = ((x + 1) % 5) === 0; set(x, y, fold ? '#7a5248' : y > 40 ? '#a07262' : '#cfa18c', fold ? 0.18 : 0.34); continue; }
+      const u = (x - 12 + (y - 12) * 0.22) / 8.8, t = u - Math.floor(u);         // which plate, and how far along it: the seams lean back
+      const seam = t < 0.12, lip = t >= 0.12 && t < 0.24, shade = t > 0.74, skirt = y >= 34;
+      const c = seam ? '#160a14' : skirt ? '#2e1428' : lip ? '#d9a0c6' : dy < -0.5 ? (shade ? '#6a3560' : '#8e4f80') : dy < 0.05 ? (shade ? '#4c2444' : '#6a3560') : (shade ? '#361832' : '#4c2444');
+      set(x, y, c, seam ? 0.1 : skirt ? 0.25 : 0.42 + (1 - q) * 0.5 + (lip ? 0.12 : 0) - (shade ? 0.1 : 0));
+    }
+    // a spine of ore on each plate, the tallest in the middle
+    for (const [sx, h] of [[17, 4], [26, 7], [35, 9], [44, 8], [52, 6]]) for (let j = 0; j < h; j++) {
+      const top = 28 - 15.6 * Math.sqrt(Math.max(0, 1 - ((sx - 38) / 25.5) ** 2)), w = j < h - 5 ? 2 : j < h - 2 ? 1 : 0;
+      for (let i = -w; i <= w; i++) set(sx + i - Math.round(j / 4), Math.round(top) + 1 - j, j === h - 1 ? '#ffffff' : i < 0 ? '#ffe9a8' : i > 0 || j === 0 ? '#a8702a' : '#f0b040', 0.92, j === h - 1 ? 1 : i <= 0 ? 0.4 : 0.15);
+    }
+    // her head: a helm of the same plate, a face of bare bone under it, two eyes that never shut
+    for (let y = 17; y < 43; y++) for (let x = 49; x < 75; x++) {
+      const dx = (x - 62) / 12.4, dy = (y - 30) / 11.8, q = dx * dx + dy * dy; if (q > 1) continue;
+      const helm = dy < -0.12 - dx * 0.25, chin = dy > 0.5;
+      const c = helm ? (((x * 2 + y) % 6) === 0 ? '#a25e92' : dy < -0.6 ? '#84487a' : '#5c2c54') : chin ? '#b89a84' : ((x + y * 2) % 7) === 0 ? '#cdbba4' : '#efe2c8';
+      set(x, y, c, helm ? 0.55 + (1 - q) * 0.4 : chin ? 0.4 : 0.6 + (1 - q) * 0.3);
+    }
+    for (let x = 52; x < 73; x++) { const y = Math.round(30 - 0.12 * 11.8 - ((x - 62) / 12.4) * 0.25 * 11.8); set(x, y, '#1c0c1a', 0.2); } // the helm's edge
+    for (const [sx, h] of [[53, 6], [58, 10], [63, 8], [68, 5]]) for (let j = 0; j < h; j++) {
+      const top = 30 - 11.8 * Math.sqrt(Math.max(0, 1 - ((sx - 62) / 12.4) ** 2)), w = j < h - 5 ? 2 : j < h - 2 ? 1 : 0;
+      for (let i = -w; i <= w; i++) set(sx + i + Math.round(j / 3), Math.round(top) + 1 - j, j === h - 1 ? '#ffffff' : i < 0 ? '#ffe9a8' : i > 0 || j === 0 ? '#a8702a' : '#f6b838', 0.95, j === h - 1 ? 1 : i <= 0 ? 0.5 : 0.2);
+    }
+    for (let j = -1; j < 5; j++) for (let i = -1; i < 6; i++) { const rim = i < 0 || i > 4 || j < 0 || j > 3; if ((i < 0 || i > 4) && (j < 0 || j > 3)) continue; set(63 + i, 25 + j, rim ? '#1c0c1a' : i === 3 ? '#3a0c08' : j === 0 ? '#fff6c0' : j === 3 ? '#ff8a20' : '#ffc040', rim ? 0.2 : 0.9, rim || i === 3 ? 0 : 1); } // her eye, deep in the helm: a slit in it
+    set(57, 28, '#1c0c1a', 0.2); set(58, 28, '#ffb030', 0.9, 1); set(59, 28, '#fff6c0', 0.9, 1); set(60, 28, '#1c0c1a', 0.2); set(58, 29, '#7a3a10', 0.5, 0.3); set(59, 29, '#7a3a10', 0.5, 0.3); // and a smaller one behind
+    for (const tx of [66, 69, 72]) { set(tx, 36, '#fffbe8', 0.8, 0.2); set(tx, 37, '#d8cbb0', 0.6); }                                                // teeth in the bone
+    // the jaws: two hooks as long as a miner's arm, and the red of her throat between them when they open
+    for (let k = 0; k < 10; k++) {
+      const up = Math.round(open * k / 7) + (k > 6 ? k - 6 : 0) - (k > 8 ? 2 : 0), x = 70 + k;
+      for (const sgn of [-1, 1]) {
+        const y = 35 + sgn * (2 + up) + (sgn < 0 ? -1 : 2) + (k > 7 ? -sgn * (k - 7) : 0), hot = k > 6;
+        set(x, y, hot ? '#fff2c0' : '#ffb850', 0.95, hot ? 1 : 0.75); set(x, y - sgn, hot ? '#ffc060' : '#d8802a', 0.85, 0.5); if (k < 6) set(x, y - sgn * 2, '#8a4416', 0.6, 0.2);
+      }
+      if (open > 2 && k < 6) for (let y = 34 - up + 2; y <= 36 + up - 1; y++) set(x, y, Math.abs(y - 35) < 2 ? '#ff5a3a' : '#7a0f1a', 0.3, Math.abs(y - 35) < 2 ? 0.55 : 0.15);
+    }
+    // four legs a side would be a blur: four in all, thick, taking turns, a claw of ore on each
+    [20, 31, 42, 53].forEach((lx, n) => {
+      const fwd = (n + step) & 1, lift = fwd && !back ? 1 : 0, sway = back ? (n & 1 ? 2 : -2) * (step ? 1 : -1) : 0;
+      for (let j = 0; j < 9 - lift; j++) {
+        const x = lx + sway * (j / 8) + (fwd ? Math.round(j / 2.5) : -Math.round(j / 4)), knee = j === 3 || j === 4;
+        set(x - 1, 38 + j, '#160a14', 0.15); set(x, 38 + j, knee ? '#8e4f80' : '#3a1a34', knee ? 0.5 : 0.3); set(x + 1, 38 + j, knee ? '#6a3560' : '#26101f', 0.3); set(x + 2, 38 + j, '#160a14', 0.15);
+      }
+      const fx = lx + sway + (fwd ? 3 : -2); for (let i = 0; i < 4; i++) set(fx + i, 47 - lift, i === 3 ? '#fff2c0' : '#f0b040', 0.7, i === 3 ? 0.8 : 0.35);
+    });
+    // out onto the sheet, with a dark line round all of it
+    const at = (x, y) => x >= 0 && x < W && y >= 0 && y < H && buf[y * W + x];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const q = buf[y * W + x];
+      if (q) P(ox + x, oy + y, q[0], q[1], q[2]);
+      else if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) P(ox + x, oy + y, '#16110e', 0.08);
+    }
+  });
 }
 
 // ---------- creatures ----------

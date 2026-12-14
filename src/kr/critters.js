@@ -4,10 +4,13 @@
 // but a jackhammer cracks; they go for what they hear. Spore walkers amble about the Bloom, waddle up to anyone who
 // moves, swell and burst into a cloud nobody can see or breathe in; only fire kills one clean.
 // The host runs them; everyone else draws them from snapshots.
-import { CELL, WPX, HPX, M, solidPx, matPx, fillDisc, caveIn } from './world.js';
+import { CELL, WPX, HPX, M, FALLS, solidPx, matPx, fillDisc, caveIn } from './world.js';
 import * as RIG from './rig.js';
 
-export const CRITTER = { eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 } };
+export const CRITTER = { eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, queen: { r: 13, hp: 36 } };
+// the Queen's numbers. hp: by the size of the crew. feed: lumps of ore a kind planet's Queen wants before she moves, by the size of the crew
+// jack: hits of a jackhammer on her plates that tip her over. most: the share of her health she can lose in one spell on her back
+export const QUEEN = { hp: n => 20 + 16 * Math.max(1, n), feed: n => 3 + Math.max(1, n), bite: 0.3, lunge: 0.42, stun: 3.2, guard: 4, chew: 3.4, most: 0.34, jack: 10 };
 export const CLOUD = { r: 54, life: 16 }; // what a spore walker leaves behind
 const keep = m => m === M.METAL || m === M.DOOR || m === M.HEART || m === M.WATER; // what an eater can't get its teeth through
 // is it standing on something: the same two corners the fall (stepEnt) lands on, and the middle. Asking only about
@@ -27,6 +30,7 @@ export function initCritter(E, R) {
   if (E.k === 'eater') { E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.ty = [10, 28, 37][Math.floor(Math.random() * 3)] * RIG.SQ * CELL - 14; }
   else if (E.k === 'crawler') { E.shell = CRITTER.crawler.shell; E.hx = E.x; E.hy = E.y; E.alert = 0; E.turn = Math.random() < 0.5 ? -1 : 1; E.ha = 0; E.best = 1e9; E.bestT = 0; E.follow = 0; E.lt = 0; }
   else if (E.k === 'walker') { E.t = 0.4 + Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; }
+  else if (E.k === 'queen') { E.max = E.hp; E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.f = E.side < 0 ? 0 : 1; E.rage = 0; E.guard = 0; E.n = 0; E.lt = 3; E.fed = 0; E.took = 0; E.jack = 0; E.bury = 0; E.eatT = 0; E.rest = 0; E.calm = 0; E.hit = {}; }
   else { E.life = 70; E.t = 0.3 + Math.random() * 0.5; }
 }
 
@@ -75,7 +79,7 @@ export function director(D, dt, ctx) {
 // one frame of one creature. ctx: { w, R, bodies: [[id, x, y, lamp, threat (skills: 3 draws them, 0.35 sends them to someone else)]], fall(E, dt), hurt(id, a, why), chew(E), remove(E) }
 export function stepCritter(E, dt, ctx) {
   E.t -= dt; E.bt -= dt;
-  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else stepMite(E, dt, ctx);
+  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else stepMite(E, dt, ctx);
 }
 
 function stepEater(E, dt, ctx) {
@@ -179,4 +183,81 @@ function stepCrawler(E, dt, ctx) {
   }
   // boxed in (rubble came down on it): shove up and out
   if (solidPx(w, E.x, E.y)) E.y -= CELL;
+}
+
+// ---------- the Queen: the first layer's guardian ----------
+// A rock-eater the size of a room, asleep on her hoard at one end of the nest the Rig comes to rest in (world.js: nest). Her plates
+// turn every tool; only a blast or the roof coming down gets through them. On her back she is soft all over, and she goes on her
+// back for a jackhammer on her plates, a blast, a kicked boulder or a fall of rock. The Rig cannot drop while she has hold of it.
+// st: 0 asleep. 1 walking at the hull, eating what is in her way. 2 at the hull, chewing. 3 on her back. 4 rearing: about to lunge.
+// 5 lunging. 6 begging: a kind planet's Queen sits by the door and wants feeding (E.calm). 7 fed, and going back into the rock.
+// E.rage: 0, 1 under two thirds of her health, 2 under a third (the host sets it, with a brood to go with it).
+// ctx adds: wakeQueen(E, id), crush(E), slam(E, dir), fx(m), and hurt takes a knock (px a second, sideways) as its fourth.
+// She is 80 px long and 48 tall, and the box that walks (r) is the middle of her: HEAD is how far in front of it her jaws are
+const HEAD = 39;
+function eatAhead(E, dir, ctx) {
+  const { w } = ctx, fx = E.x + dir * (HEAD + 1), hs = [E.y - 30, E.y - 18, E.y - 6, E.y + 6];
+  if (!hs.some(y => solidPx(w, fx, y))) return false;
+  if (hs.some(y => matPx(w, fx, y) === M.METAL)) return true; // the hull is chewed, not eaten
+  if (E.eatT <= 0) { E.eatT = 0.14; for (const [o, r] of [[-1, 14], [-13, 14], [-22, 13]]) fillDisc(w, E.x + dir * 30, E.y + o, r, M.AIR, keep); ctx.fx({ k: 'qeat', x: Math.round(fx), y: Math.round(E.y - 6) }); }
+  return true;
+}
+function stepQueen(E, dt, ctx) {
+  const { w, R } = ctx, r = CRITTER.queen.r, p = RIG.rigPx(R), Q = QUEEN;
+  E.guard -= dt; E.lt -= dt; E.bury -= dt; E.eatT -= dt; E.side = E.x < p.x + p.w / 2 ? -1 : 1;
+  const hullX = E.side < 0 ? p.x - HEAD - 1 : p.x + p.w + HEAD + 1;
+  if (E.st === 0) { // asleep, until the hull settles on her floor or somebody walks into her
+    E.vx = 0; ctx.fall(E, dt);
+    if (R.done) return ctx.wakeQueen(E, null);
+    for (const [id, bx, by] of ctx.bodies) if (id != null && Math.abs(bx - E.x) < 54 && Math.abs(by - 13 - E.y) < 34) return ctx.wakeQueen(E, id);
+    return;
+  }
+  if (E.st === 7) { // fed: off into the rock at her own end of the nest, and gone
+    eatAhead(E, E.side, ctx); E.f = E.side < 0 ? 1 : 0; E.vx = E.side * 46; ctx.fall(E, dt);
+    if (E.t <= 0 || E.x < 60 || E.x > WPX - 60) { ctx.fx({ k: 'qgone', x: Math.round(E.x), y: Math.round(E.y) }); ctx.remove(E); }
+    return;
+  }
+  // rubble that has come down on her: she eats her way out of it, and it hurts (the roof is the crew's best weapon). Only what
+  // fell counts: the side of a crater she is stood in is not the roof coming down, and nor is foam
+  const under = [-27, 0, 27].find(o => FALLS[matPx(w, E.x + o, E.y - 6)]);
+  if (under != null) { fillDisc(w, E.x + under, E.y - 8, r + 3, M.AIR, keep); if (E.bury <= 0) { E.bury = 2.5; ctx.crush(E); if (E.st === 3 || !ctx.ents.has(E.id)) return; } }
+  if (E.st === 3) { // on her back, legs going
+    E.vx *= Math.max(0, 1 - 5 * dt); ctx.fall(E, dt);
+    if (E.t <= 0) { E.st = E.calm ? 6 : 1; E.guard = Q.guard; E.took = 0; E.jack = 0; E.n = 0; E.rest = 0.5; ctx.fx({ k: 'qup', x: Math.round(E.x), y: Math.round(E.y) }); }
+    return;
+  }
+  // her mouth: anyone right in front of it
+  if (!E.calm && E.bt <= 0 && E.st !== 5) for (const [id, bx, by] of ctx.bodies) { if (id == null) continue; const dx = (bx - E.x) * (E.f ? -1 : 1), dy = by - 13 - E.y; if (!(E.rest > 0) && dx > 12 && dx < HEAD + 13 && Math.abs(dy) < 26 && !RIG.insideRig(R, bx, by - 13)) { E.bt = 1.2; ctx.hurt(id, Q.bite, 'queen'); break; } }
+  if (E.st === 4) { E.vx = 0; ctx.fall(E, dt); if (E.t <= 0) { E.st = 5; E.t = 0.62; E.hit = {}; } return; } // reared up: the warning
+  if (E.st === 5) { // the lunge: flat out along the floor until something stops her
+    const dir = E.f ? -1 : 1, x0 = E.x, wall = [E.y - 26, E.y - 12, E.y + 1].some(y => solidPx(w, E.x + dir * (HEAD + 2), y)); E.vx = wall ? 0 : dir * 240; ctx.fall(E, dt); // (the lowest look is over the floor's litter: she runs over that)
+    for (const [id, bx, by] of ctx.bodies) if (id != null && !E.hit[id] && Math.abs(bx - E.x) < HEAD + 4 && Math.abs(by - 13 - E.y) < 26 && !RIG.insideRig(R, bx, by - 13)) { E.hit[id] = 1; E.bt = 1.5; ctx.hurt(id, Q.lunge, 'queen', dir * 260); } // (the lunge is the bite: her jaws want a moment after it)
+    const stopped = wall || Math.abs(E.x - x0) < 240 * dt * 0.3;
+    if (stopped || E.t <= 0) { E.st = 1; E.lt = 4.6 - E.rage; E.vx = 0; E.rest = 0.9; if (stopped) ctx.slam(E, dir); }
+    return;
+  }
+  if (E.rest > 0) { E.rest -= dt; E.vx = 0; ctx.fall(E, dt); return; }
+  // somebody out in the open, level with her and in sight: she rears, then lunges. Walking, when the mood takes her; chewing, after three bites
+  if (!E.calm && E.lt <= 0) {
+    let best = 0, bd = 190;
+    for (const [id, bx, by] of ctx.bodies) { if (id == null) continue; const dx = bx - E.x, dy = by - 13 - E.y; if (Math.abs(dy) < 30 && Math.abs(dx) > HEAD + 12 && Math.abs(dx) < bd && !RIG.insideRig(R, bx, by - 13) && sight(w, E.x, E.y - 4, bx, by - 13)) { bd = Math.abs(dx); best = dx; } }
+    if (best && (E.st === 1 ? Math.random() < dt * 1.4 : E.n >= 3)) { E.st = 4; E.t = 0.75; E.vx = 0; E.f = best < 0 ? 1 : 0; E.n = 0; ctx.fx({ k: 'qrear', x: Math.round(E.x), y: Math.round(E.y) }); return; }
+  }
+  if (E.st === 2) { // at the hull: a bite of it every few seconds (calm, she only sits there)
+    E.vx = 0; ctx.fall(E, dt); E.f = E.side < 0 ? 0 : 1;
+    if (Math.abs(hullX - E.x) > 9) { E.st = E.calm ? 6 : 1; return; } // knocked off it
+    if (E.t <= 0) { E.t = Q.chew - 0.45 * E.rage; E.n++; ctx.chew(E); }
+    return;
+  }
+  // st 1 and 6: to the hull on her side of it, through whatever is in the way. Woken while the Rig is still up its shaft there is no
+  // hull to chew: she goes for whoever is in her nest, and with nobody there, back to bed
+  const level = p.y < E.y - r && p.y + p.h > E.y + r; let tx = hullX, hunt = false;
+  if (!level && !E.calm) {
+    const N = w.nest; let bd = 300; tx = N ? N.qx : E.x;
+    for (const [id, bx, by] of ctx.bodies) { if (id == null) continue; const dx = Math.abs(bx - E.x); if (Math.abs(by - 13 - E.y) < 70 && dx < bd) { bd = dx; tx = bx; hunt = true; } }
+    if (!hunt && Math.abs(tx - E.x) < 6) { E.st = 0; E.vx = 0; E.f = E.side < 0 ? 0 : 1; ctx.fx({ k: 'qsleep', x: Math.round(E.x), y: Math.round(E.y) }); return; }
+  }
+  const dir = Math.sign(tx - E.x) || 1; E.f = dir < 0 ? 1 : 0;
+  if (Math.abs(tx - E.x) < 5) { E.vx = 0; ctx.fall(E, dt); if (!hunt) { E.f = E.side < 0 ? 0 : 1; if (!E.calm) { E.st = 2; E.t = Q.chew * 0.5; } } return; }
+  eatAhead(E, dir, ctx); E.vx = dir * (E.calm ? 30 : 40 + 14 * E.rage); ctx.fall(E, dt);
 }

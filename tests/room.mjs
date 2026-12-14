@@ -49,6 +49,14 @@ try {
     const twice = (layer, last, biome) => { const a = WD.createWorld(4242, { layer, last, biome }), b = WD.createWorld(4242, { layer, last, biome }); return [a, WD.checksum(a) === WD.checksum(b)]; };
     const [bloom, s1] = twice(1, false, 'fungal'), [glass, s2] = twice(2, false, 'crystal'), [heart, s3] = twice(3, true, 'living');
     ok('The Bloom, the Glass and the Heart\'s layer each build the same every time', s1 && s2 && s3);
+    {
+      // the Queen's nest: only under a first layer that has another below it
+      const RG = await import('../src/kr/rig.js'), [top, s0] = twice(0, false, 'crust'), N = top.nest, CW = 800, fl = N ? N.y / 4 : 0, c0 = N ? N.x0 / 4 : 0, c1 = N ? N.x1 / 4 : 0;
+      let air = 0, floor = 0, wet = 0, cols = 0;
+      if (N) for (let x = c0 + 2; x < c1 - 2; x++) { cols++; let open = 0; for (let y = fl - 5; y < fl; y++) { const m = top.mat[y * CW + x]; if (m === M.AIR) open++; if (m === M.WATER) wet++; } if (open >= 4) air++; const f = top.mat[fl * CW + x]; if (f !== M.AIR && f !== M.WATER && f !== M.SAND && f !== M.GRAVEL) floor++; }
+      ok('The first layer ends in the Queen\'s nest: a dry cavern across the Rig\'s path, its floor level with the sills of the side doors', !!N && s0 && fl === top.rigStart.stopCy + WD.NEST_SILL && air > cols * 0.9 && floor === cols && !wet && c1 - c0 > RG.RW + 100 && top.boulders.filter(b => Math.abs(b.y - (N.y - 7)) < 1).length === 6, N ? `${air} of ${cols} columns open, floor ${floor}, wet ${wet}` : 'no nest');
+      ok('No other layer has one', !bloom.nest && !glass.nest && !heart.nest && !WD.createWorld(4242, { layer: 0, last: true }).nest);
+    }
     ok('The Bloom is loam and caverns full of glowing fungus', share(bloom, M.FUNGUS) > 0.015 && share(bloom, M.AIR) > 0.25 && !share(bloom, M.HEART), `${(share(bloom, M.FUNGUS) * 100).toFixed(1)}% fungus`);
     ok('The Glass is slabs seamed with crystal, with geodes shut in the rock', share(glass, M.CRYST) > 0.025 && glass.geodes.length >= 3 && !share(glass, M.FUNGUS), `${(share(glass, M.CRYST) * 100).toFixed(1)}% crystal, ${glass.geodes.length} geodes`);
     ok('The Heart\'s layer is flesh with ribs of bone through it, and the heart at the bottom', share(heart, M.FLESH) > 0.35 && share(heart, M.BONE) > 0.02 && share(heart, M.HEART) > 0, `${(share(heart, M.FLESH) * 100).toFixed(0)}% flesh, ${(share(heart, M.BONE) * 100).toFixed(1)}% bone`);
@@ -671,9 +679,61 @@ try {
     await Promise.all(all.map(p => kr(p, () => KR.home())));
   }
 
+  // ---- the Queen: the first layer's guardian, asleep in the nest the Rig comes to rest in ----
+  {
+    const others = k => kr(host, k => [...KR.ents.values()].filter(E => E.k === k).length, k), qs = () => kr(host, () => { const q = KR.queen(); return q ? `doing ${q.st}, health ${q.hp.toFixed(1)} of ${q.max}, rage ${q.rage}, at ${Math.round(q.x)},${Math.round(q.y)}` : 'no Queen'; });
+    await kr(host, () => { KR.calm = true; KR.simOff = false; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler' || E.k === 'walker' || E.k === 'spore') KR.ents.delete(E.id); KR.moodBy(-0.1 - KR.run.mood); KR.rigSet({ hull: 1, breaches: [], thr: 0, brk: 0, jam: 0 }); });
+    const nest = await kr(host, () => KR.w.nest), qid = await kr(host, () => KR.spawnQueen()), crewN = all.length;
+    ok('The Queen sleeps at one end of her nest, and every miner can see her there', !!nest && qid > 0 && (await Promise.all(all.map(p => waitFor(p, id => { const E = KR.ents.get(id); return !!E && E.k === 'queen' && document.querySelector('.kr-boss').hidden; }, qid, 10000)))).every(Boolean) && await kr(host, n => { const q = KR.queen(); return q.st === 0 && q.max === 20 + 16 * n && Math.abs(q.x - KR.w.nest.qx) < 4; }, crewN), await qs());
+    await kr(host, () => KR.rigDown());
+    await Promise.all(all.map(p => waitFor(p, () => KR.rig.cy === KR.rig.stopCy && KR.rig.done, null, 15000))); await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; })));
+    ok('When the Rig settles on her floor she wakes and takes hold of it: the list says so, and she has a bar over her head', (await Promise.all(all.map(p => waitFor(p, () => KR.rig.held === 1 && KR.todo().includes('held') && !KR.todo().includes('drop') && !!KR.boss && KR.boss.st > 0 && !document.querySelector('.kr-boss').hidden, null, 20000)))).every(Boolean), await qs());
+    await host.bringToFront(); await kr(host, () => { const s = KR.station('throttle'); KR.goto(s.x, s.y); });
+    const locked = await waitFor(host, () => /lever is locked/.test(document.querySelector('.nk-prompt').textContent) && KR.t > KR.menuT, null, 8000); await host.keyboard.press('KeyE'); await pause(host, 900);
+    ok('The drop lever is locked while she has hold of the hull', locked && await kr(host, () => KR.rig.drop === 0 && KR.rig.held === 1 && !KR.over));
+    ok('She goes to the hull and chews it', await waitFor(host, () => KR.queen().st === 2 && KR.rig.hull < 1, null, 60000), await qs());
+    // (her own rules stop here, so that nothing below is a race with her: what the crew does to her is the host's to work out, clock or no clock)
+    await kr(host, () => { KR.simOff = true; });
+    const at = await kr(host, () => { const q = KR.queen(); return { x: q.x, y: q.y, side: q.x < KR.w.nest.x ? -1 : 1 }; });
+    await kr(f2, a => { KR.setBelt('jack', 'charge'); KR.hold(1); KR.goto(a.x + a.side * 60, KR.w.nest.y - 2); KR.suit = 1; }, at);
+    await waitFor(host, ([id, a]) => { const q = (KR.players.get(id) || {}).last; return q && Math.abs(q.x - (a.x + a.side * 60)) < 8; }, [f2id, at], 10000);
+    const hp0 = await kr(host, () => { for (let k = 0; k < 6; k++) KR.queenHit(1, 'pick'); KR.queenHit(2, 'lance'); KR.queenHit(1, 'kick'); const q = KR.queen(); return [q.hp, q.max, q.st]; });
+    ok('Her plates turn the burner, the lance and a boot', hp0[0] === hp0[1] && hp0[2] !== 3, await qs());
+    const jack = n => kr(f2, ([a, n]) => { const B = KR.me, g = Math.atan2(a.y - (B.y - 13), a.x - B.x); for (let k = 0; k < n; k++) KR.fire('jack', g, B.x + Math.cos(g) * 20, B.y - 13 + Math.sin(g) * 20); }, [at, n]);
+    await jack(12);
+    ok('A jackhammer kept on her plates tips her onto her back, and the bar says so to everyone', await waitFor(host, () => KR.queen().st === 3, null, 10000) && (await Promise.all(all.map(p => waitFor(p, () => KR.boss && KR.boss.st === 3 && /On her back/.test(document.querySelector('.kr-boss small').textContent), null, 10000)))).every(Boolean), await qs());
+    await jack(5);
+    ok('On her back the same jackhammer hurts her, and everyone\'s bar goes down', await waitFor(host, () => { const q = KR.queen(); return q.hp < q.max - 1.5; }, null, 10000) && (await Promise.all(all.map(p => waitFor(p, () => KR.boss && KR.boss.hp < 0.999 && parseFloat(document.querySelector('.kr-boss u').style.width) < 100, null, 10000)))).every(Boolean), await qs());
+    await host.screenshot({ path: 'tests/out/queen.png' });
+    const cap = await kr(host, () => { KR.queenHit(1000, 'pick'); const q = KR.queen(); return q ? [q.hp, q.max, q.rage] : null; });
+    ok('However hard the crew hits, one spell on her back costs her a third of her health and no more', !!cap && Math.abs(cap[0] - cap[1] * 0.66) < 0.01, await qs());
+    ok('Under two thirds she screams, and rock-eaters come out from under her', !!cap && cap[2] === 1 && await others('eater') >= 2, `${await others('eater')} eaters`);
+    await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'eater') KR.ents.delete(E.id); KR.simOff = false; });
+    ok('She gets back up with her plates shut, and a jackhammer does not tip her again straight away', await waitFor(host, () => { const q = KR.queen(); return q.st !== 3 && q.guard > 0; }, null, 20000) && await kr(host, () => { KR.simOff = true; KR.queenSet({ guard: 3 }); for (let k = 0; k < 14; k++) KR.queenHit(0.4, 'jack'); return KR.queen().st !== 3; }), await qs());
+    await kr(f2, () => { KR.home(); KR.suit = 1; }); await waitFor(host, id => { const q = (KR.players.get(id) || {}).last; return q && Math.abs(q.x - KR.station('throttle').x) < 120; }, f2id, 10000);
+    const b0 = await kr(host, () => { const q = KR.queen(), h = q.hp; KR.queenSet({ guard: 0, jack: 0 }); KR.boom(q.x, q.y - 4, 40); const r = KR.queen(); return [h, r.hp, r.st]; });
+    ok('A blast gets through her plates and lays her out', b0[1] < b0[0] - 2 && b0[2] === 3, `${b0[0].toFixed(1)} to ${b0[1].toFixed(1)}`);
+    const sk0 = await kr(host, () => Object.values(KR.run.sk).map(v => v.p).join());
+    await kr(host, () => { KR.queenSet({ st: 3, t: 5, took: 0, hp: 0.5 }); KR.queenHit(1, 'kick'); KR.simOff = false; });
+    ok('Killing her frees the Rig: she is gone from every screen, the bar with her, and the list says to pull the lever', (await Promise.all(all.map(p => waitFor(p, id => !KR.ents.has(id) && KR.rig.held === 0 && KR.todo().includes('drop') && !KR.todo().includes('held') && document.querySelector('.kr-boss').hidden, qid, 15000)))).every(Boolean));
+    ok('All seven get a skill point for it, the diary has it, and she leaves ore behind', await waitFor(f1, was => Object.values(KR.run.sk).map(v => v.p - 1).join() === was && KR.run.diary.some(e => /killed the Queen with a boot/.test(e.x)), sk0, 10000) && await others('ore') >= 6, `${await others('ore')} ore`);
+    // a planet the crew has been kind to has a Queen who only wants feeding
+    await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'ore' || E.k === 'shard' || E.k === 'eater') KR.ents.delete(E.id); KR.moodBy(0.5 - KR.run.mood); KR.rigSet({ hull: 1, breaches: [] }); });
+    const qid2 = await kr(host, () => KR.spawnQueen());
+    ok('On a kind planet she wakes hungry, not angry: she sits on the hull, harms nobody, and the bar says what she wants', (await Promise.all(all.map(p => waitFor(p, ([id, n]) => KR.ents.has(id) && KR.rig.held === 2 && !!KR.boss && KR.boss.calm === 1 && KR.boss.want === 3 + n && new RegExp(`wants ${3 + n} more ore`).test(document.querySelector('.kr-boss small').textContent), [qid2, crewN], 20000)))).every(Boolean), await qs());
+    await waitFor(host, () => { const q = KR.queen(); return q.st === 6 && Math.abs(q.x - (q.x < KR.w.nest.x ? KR.rig.cx * 4 - 40 : (KR.rig.cx + 52) * 4 + 40)) < 8; }, null, 60000);
+    const at2 = await kr(host, id => { const q = KR.queen(); KR.givePack(id, [14, 1, 0]); return { x: q.x, side: q.x < KR.w.nest.x ? -1 : 1, hull: KR.rig.hull }; }, f2id);
+    await kr(f2, a => { KR.goto(a.x + a.side * 66, KR.w.nest.y - 2); KR.suit = 1; }, at2); await f2.bringToFront();
+    ok('Beside her, the prompt offers to feed her', await waitFor(f2, () => KR.near && KR.near.id === 'queen' && KR.pack[0] === 14 && /Feed the Queen your ore/.test(document.querySelector('.nk-prompt').textContent) && KR.t > KR.menuT, null, 10000), await kr(f2, () => `${KR.near && KR.near.id}, pack ${KR.pack.join()}, ${document.querySelector('.nk-prompt').textContent}`));
+    await f2.keyboard.press('KeyE');
+    ok('Fed what she wants, she lets go of the Rig and takes only that much', await waitFor(host, () => KR.queen() && KR.queen().st === 7 && KR.rig.held === 0, null, 10000) && await waitFor(f2, n => KR.pack[0] === 14 - (3 + n) && KR.pack[1] === 1, crewN, 8000) && await kr(f2, () => KR.suit > 0.99) && await kr(host, h => KR.rig.hull === h, at2.hull), `${await qs()}, pack ${await kr(f2, () => KR.pack.join())}`);
+    ok('She goes back into the rock, the planet likes the crew better for it, and all seven get a skill point', (await Promise.all(all.map(p => waitFor(p, id => !KR.ents.has(id) && document.querySelector('.kr-boss').hidden && KR.todo().includes('drop'), qid2, 30000)))).every(Boolean) && await waitFor(f1, was => KR.run.mood > 0.55 && Object.values(KR.run.sk).map(v => v.p - 2).join() === was && KR.run.diary.some(e => /fed the Queen/.test(e.x)), sk0, 10000), `mood ${await kr(host, () => KR.run.mood.toFixed(2))}`);
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; }))); await host.bringToFront();
+  }
+
   // ---- the floor of the first layer: the drop lever, a camp night, a save, and the layer under it ----
   ok('A descent is two layers, and the heart is not in the first one', (await Promise.all(all.map(p => kr(p, () => KR.run.layers === 2 && KR.run.layer === 0 && !KR.w.last && !KR.rig.last)))).every(Boolean));
-  await kr(host, () => { KR.calm = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler') KR.ents.delete(E.id); KR.rigSet({ done: 1, thr: 0, ore: 23, hull: 0.8, heat: 0.2, breaches: [] }); });
+  await kr(host, () => { KR.calm = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler' || E.k === 'queen') KR.ents.delete(E.id); KR.rigSet({ done: 1, thr: 0, ore: 23, hull: 0.8, heat: 0.2, breaches: [] }); });
   ok('On the floor of a layer the list says to pull the drop lever', await waitFor(f1, () => KR.todo()[0] === 'drop', null, 10000));
   const far = await kr(host, () => KR.makeSpot());
   await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000)));

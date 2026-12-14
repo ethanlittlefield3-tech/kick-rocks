@@ -26,9 +26,12 @@ const r1 = v => Math.round(v * 10) / 10;
 
 // c (the game's side of it): { w, R, ents, isCrit(E), spawn(k, x, y, vx, vy), remove(E), fx(m), after(from, r, x, y, ax, ay),
 //   hit(by, ax, ay, bx, by, reach, dmg, vx, vy, stun), kill(E, by), bodies(): [[id, x, y]], pos(id), hurt(id, a, why),
-//   shove(id, vx, vy), packOf(id), setPack(id, p), wreck(x, y, r), poop(k, id, must), sendRig(), mod(id): that miner's skills }
+//   shove(id, vx, vy), packOf(id), setPack(id, p), wreck(x, y, r), poop(k, id, must), sendRig(), mod(id): that miner's skills,
+//   queenHit(E, by, dmg, kind), queenFoam(E): the Queen's own rules for being hit and foamed }
 export function createTools(c) {
   const T = {};
+  // how far a point is from a creature. The Queen is long: 54 px of her count as her middle
+  const far = (o, x, y) => Math.hypot(o.k === 'queen' ? Math.max(0, Math.abs(o.x - x) - 27) : o.x - x, o.y - y);
   const tell = (r, x, y, by, j) => c.fx({ k: 'bite', x: r1(x), y: r1(y), m: r.m, n: r.n, b: r.bounce ? 1 : 0, f: r.fell, by, j });
 
   // a tool was used. Where the miner says they are has to be near where the host thinks they are
@@ -79,7 +82,7 @@ export function createTools(c) {
       }
       case 'hook': { // the hook caught a loose thing or a crewmate: it comes to the miner
         if (m.p != null) { const o = c.pos(m.p); if (!o || m.p === from) return; const dx = cx - o.x, dy = cy - (o.y - 13), d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return; c.shove(m.p, dx / d * 320, Math.min(-120, dy / d * 320 - 110)); c.fx({ k: 'hook', x: r1(o.x), y: r1(o.y - 13), by: from }); return; }
-        const E = c.ents.get(m.e); if (!E) return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return;
+        const E = c.ents.get(m.e); if (!E || E.k === 'queen') return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return;
         const sp = E.k === 'boulder' ? 250 : 340; E.vx = dx / d * sp; E.vy = dy / d * sp - 100; E.stuck = 0; E.kicked = from; if (c.isCrit(E)) { E.st = 2; E.t = 1.2; }
         c.fx({ k: 'hook', x: r1(E.x), y: r1(E.y), by: from });
         return;
@@ -102,11 +105,12 @@ export function createTools(c) {
     const w = c.w, R = c.R, res = blast(w, x, y, r), sk = c.mod(by);
     c.fx({ k: 'boom', x: r1(x), y: r1(y), r: Math.round(r), n: res.n, f: res.fell, by }); c.noise(x, y, 460);
     c.after(by, res, x, y, 0, -1, true); c.wreck(x, y, r);
-    const far = r * 2.2;
+    const reach = r * 2.2;
     for (const E of [...c.ents.values()]) {
-      const dx = E.x - x, dy = E.y - y, d = Math.hypot(dx, dy); if (d > far) continue; const k = 1 - d / far, q = d || 1;
+      const dx = E.x - x, dy = E.y - y, d = far(E, x, y); if (d > reach) continue; const k = 1 - d / reach, q = Math.hypot(dx, dy) || 1;
       if (E.k === 'charge') { E.fuse = Math.min(E.fuse, 0.1 + Math.random() * 0.12); E.stuck = 0; } // one sets off the next
       if (E.k === 'spore') { c.burn(E); continue; } // fire is the one thing that clears spores
+      if (E.k === 'queen') { c.queenHit(E, by, (d < r * 1.3 ? 6 : 2) * sk.boomDmg, 'boom'); continue; } // (too heavy to throw; her plates take half of it)
       if (c.isCrit(E)) { if (E.shell > 0 && d >= r * 1.3) c.crack(E, by); else { E.hp -= (d < r * 1.3 ? 6 : 2) * sk.boomDmg; if (E.hp <= 0) { c.kill(E, by, 'boom'); continue; } } E.st = 2; E.t = 1.5 * sk.boomStun; } // (the edge of a blast only takes a glass crawler's shell off)
       E.vx = (E.vx || 0) + dx / q * 420 * k; E.vy = (E.vy || 0) + dy / q * 420 * k - 140 * k;
     }
@@ -127,7 +131,7 @@ export function createTools(c) {
     const dx = E.vx * dt, dy = E.vy * dt, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 3)); let land = E.life <= 0;
     for (let k = 0; k < n && !land; k++) {
       const nx = E.x + dx / n, ny = E.y + dy / n; land = solidPx(w, nx, ny);
-      if (!land) for (const o of c.ents.values()) if (c.isCrit(o) && Math.hypot(o.x - nx, o.y - ny) < o.r + 4) { land = true; break; }
+      if (!land) for (const o of c.ents.values()) if (c.isCrit(o) && far(o, nx, ny) < o.r + 4) { land = true; break; }
       if (!land) { E.x = nx; E.y = ny; }
     }
     if (!land) return;
@@ -145,15 +149,16 @@ export function createTools(c) {
     // foam with nothing to hold on to falls apart
     if (n) caveIn(w, x0 - 2, y0 - 2, x1 + 2, y1 + 2, null);
     // anything alive in it is stuck for a while
-    for (const E of c.ents.values()) if (c.isCrit(E) && Math.hypot(E.x - px, E.y - py) < r + E.r + 4) { E.foam = 7; E.vx = E.vy = 0; }
+    for (const E of c.ents.values()) if (c.isCrit(E) && far(E, px, py) < r + E.r + 4) { if (E.k === 'queen') { c.queenFoam(E); continue; } E.foam = 7; E.vx = E.vy = 0; }
     c.fx({ k: 'foam', x: r1(px), y: r1(py), n });
   };
   // ---- a chunk fired from the launcher: while it's still fast it hurts what it hits ----
   T.stepShot = E => {
     if (Math.hypot(E.vx, E.vy) < 220) { E.shot = null; return; }
     for (const o of c.ents.values()) {
-      if (!c.isCrit(o) || Math.hypot(o.x - E.x, o.y - E.y) > o.r + E.r + 3) continue;
-      const by = E.shot; E.shot = null; if (o.shell > 0) { c.clink(o, by); E.vx *= -0.25; E.vy = -90; return; } // off a glass crawler's shell
+      if (!c.isCrit(o) || far(o, E.x, E.y) > o.r + E.r + 3) continue;
+      const by = E.shot; E.shot = null; if (o.k === 'queen') { c.queenHit(o, by, E.k === 'shard' ? 3 : E.k === 'ore' ? 2 : 1, 'shot'); E.vx *= -0.25; E.vy = -90; return; }
+      if (o.shell > 0) { c.clink(o, by); E.vx *= -0.25; E.vy = -90; return; } // off a glass crawler's shell
       o.hp -= E.k === 'shard' ? 3 : E.k === 'ore' ? 2 : 1;
       if (o.hp <= 0) c.kill(o, by); else { o.vx = E.vx * 0.35; o.vy = -110; o.st = 2; o.t = 1; c.fx({ k: 'hitc', x: r1(o.x), y: r1(o.y), c: o.k }); }
       E.vx *= -0.25; E.vy = -90; return;
