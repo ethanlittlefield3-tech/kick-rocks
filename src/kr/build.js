@@ -15,6 +15,9 @@ export const BUILDS = [
 export const B = { ladder: 0, brace: 1, lamp: 2, pod: 3 };
 export const costText = c => [c[0] && `${c[0]} ore`, c[1] && `${c[1]} ice`, c[2] && `${c[2]} crystal`].filter(Boolean).join(' + ');
 export const canPay = (pack, c) => pack[0] >= c[0] && pack[1] >= c[1] && pack[2] >= c[2];
+// what a piece costs this builder: the engineer's skills make ladders and braces free (1), then lamps too and a pod cheaper (2)
+export const costOf = (def, lvl = 0) => lvl >= 1 && (def.id === 'ladder' || def.id === 'brace') ? [0, 0, 0] : lvl >= 2 && def.id === 'lamp' ? [0, 0, 0] : lvl >= 2 && def.id === 'pod' ? [1, 1, 0] : def.cost;
+export const costWord = c => costText(c) || 'free';
 export const REACH = 44, LADDER_H = 40, POST_MAX = 72, POD_R = 48, POD_AIR = 100;
 
 const free = m => m === M.AIR || m === M.WATER;

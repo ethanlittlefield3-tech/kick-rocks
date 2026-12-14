@@ -85,13 +85,13 @@ export function createCamp(o) {
           <h4>Dinner <small>most votes wins, and lasts the next layer</small></h4><div class="kr-meals"></div>
           <h4>Say something</h4><div class="kr-toasts"></div>
           <div class="kr-camp-row"><button class="kr-ready" data-default></button><button class="nk-main kr-go">Drill on</button></div>
-          <div class="kr-camp-foot"><span class="kr-camp-who"></span><button class="kr-keep">Keep a save file</button></div>
+          <div class="kr-camp-foot"><span class="kr-camp-who"></span><button class="kr-skbtn"></button><button class="kr-keep">Keep a save file</button></div>
         </div>
       </div></div>`;
     root.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       if (b.dataset.cv !== undefined) o.on.cvote(+b.dataset.cv); else if (b.dataset.meal !== undefined) o.on.vote(+b.dataset.meal); else if (b.dataset.toast !== undefined) o.on.toast(+b.dataset.toast);
-      else if (b.classList.contains('kr-ready')) o.on.ready(!(S.ready || []).includes(o.net.myId)); else if (b.classList.contains('kr-go')) o.on.go(); else if (b.classList.contains('kr-keep')) o.on.keep();
+      else if (b.classList.contains('kr-ready')) o.on.ready(!(S.ready || []).includes(o.net.myId)); else if (b.classList.contains('kr-go')) o.on.go(); else if (b.classList.contains('kr-keep')) o.on.keep(); else if (b.classList.contains('kr-skbtn')) o.on.skills && o.on.skills();
     });
     document.body.appendChild(root);
     const g = $('.kr-camp-scene').getContext('2d'); g.imageSmoothingEnabled = false;
@@ -120,11 +120,13 @@ export function createCamp(o) {
     const rb = $('.kr-ready'); rb.textContent = ready.includes(me) ? 'Not ready' : 'Ready'; rb.classList.toggle('on', ready.includes(me));
     $('.kr-go').hidden = !host; $('.kr-keep').hidden = !host;
     $('.kr-camp-who').textContent = `${ready.length} of ${S.crew.length} ready` + (host ? '' : ' · the host drills on');
-    if (o.input) o.input.menu(root);
+    const pts = o.points ? o.points() : 0, sb = $('.kr-skbtn'); sb.textContent = pts ? `Skills: ${pts} point${pts === 1 ? '' : 's'} to spend` : 'Skills'; sb.classList.toggle('on', pts > 0);
+    if (o.input && !(o.busy && o.busy())) o.input.menu(root); // (busy: the skills screen is open on top, and the buttons are its)
   }
   return {
     get open() { return !!root; }, get state() { return S; },
     show(state) { const fresh = !root; S = state; if (fresh) { shown = 0; lastSaid = 0; build(); } paint(); },
+    focus() { if (root && o.input) o.input.menu(root); }, repaint() { if (root) paint(); },
     close() { if (!root) return; cancelAnimationFrame(raf); root.remove(); root = null; S = null; cache.clear(); if (o.input) o.input.menu(null); },
   };
 }

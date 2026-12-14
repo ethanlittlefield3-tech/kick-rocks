@@ -26,7 +26,7 @@ const r1 = v => Math.round(v * 10) / 10;
 
 // c (the game's side of it): { w, R, ents, isCrit(E), spawn(k, x, y, vx, vy), remove(E), fx(m), after(from, r, x, y, ax, ay),
 //   hit(by, ax, ay, bx, by, reach, dmg, vx, vy, stun), kill(E, by), bodies(): [[id, x, y]], pos(id), hurt(id, a, why),
-//   shove(id, vx, vy), packOf(id), setPack(id, p), wreck(x, y, r), poop(k, id, must), sendRig() }
+//   shove(id, vx, vy), packOf(id), setPack(id, p), wreck(x, y, r), poop(k, id, must), sendRig(), mod(id): that miner's skills }
 export function createTools(c) {
   const T = {};
   const tell = (r, x, y, by, j) => c.fx({ k: 'bite', x: r1(x), y: r1(y), m: r.m, n: r.n, b: r.bounce ? 1 : 0, f: r.fell, by, j });
@@ -34,21 +34,21 @@ export function createTools(c) {
   // a tool was used. Where the miner says they are has to be near where the host thinks they are
   T.use = (from, m) => {
     const s = c.pos(from); if (!s || !isFinite(m.x) || !isFinite(m.y) || !isFinite(m.a)) return;
-    const cx = s.x, cy = s.y - 13, w = c.w, ax = Math.cos(m.a), ay = Math.sin(m.a);
+    const cx = s.x, cy = s.y - 13, w = c.w, ax = Math.cos(m.a), ay = Math.sin(m.a), sk = c.mod(from);
     if (Math.hypot(m.x - cx, m.y - cy) > 80) return;
     // where something thrown or fired leaves the hands: out along the aim, but never inside the rock
     const muzzle = far => { let d = 0; while (d + 3 <= far && !solidPx(w, cx + ax * (d + 3), cy + ay * (d + 3))) d += 3; return [cx + ax * d, cy + ay * d]; };
     switch (m.k) {
       case 'jack': { // quick narrow bites, and anything alive in front of it is rattled silly
         const back = Math.min(REACH, Math.hypot(m.x - cx, m.y - cy));
-        const r = bite(w, m.x, m.y, ax, ay, 8, 7, 1.5, back); tell(r, m.x, m.y, from, 1); c.after(from, r, m.x, m.y, ax, ay);
+        const r = bite(w, m.x, m.y, ax, ay, 8, 7, 1.5 * sk.jack, back); tell(r, m.x, m.y, from, 1); c.after(from, r, m.x, m.y, ax, ay);
         c.hit(from, cx, cy, cx + ax * (REACH + 6), cy + ay * (REACH + 6), 6, 0.4, ax * 220, -120, 1.5, 'jack');
         return;
       }
       case 'lance': { // from the first rock along the aim, a bore as long as the lance; it goes through creatures on the way
         let d0 = -1; for (let d = 2; d <= LANCE_START; d += 2) if (bodyPx(w, cx + ax * d, cy + ay * d)) { d0 = d; break; }
-        const reach = d0 < 0 ? LANCE_START + 12 : d0 + LANCE_LEN;
-        if (d0 >= 0) { const tx = cx + ax * reach, ty = cy + ay * reach, r = bite(w, tx, ty, ax, ay, 5, 5, 2.2, LANCE_LEN); tell(r, cx + ax * (d0 + 8), cy + ay * (d0 + 8), from, 1); c.after(from, r, tx, ty, ax, ay); }
+        const len = LANCE_LEN * sk.lance, reach = d0 < 0 ? LANCE_START + 12 : d0 + len;
+        if (d0 >= 0) { const tx = cx + ax * reach, ty = cy + ay * reach, r = bite(w, tx, ty, ax, ay, 5, 5, 2.2, len); tell(r, cx + ax * (d0 + 8), cy + ay * (d0 + 8), from, 1); c.after(from, r, tx, ty, ax, ay); }
         c.hit(from, cx, cy, cx + ax * reach, cy + ay * reach, 5, 2, ax * 160, -60, 1, 'lance');
         c.fx({ k: 'lance', x: r1(cx), y: r1(cy), a: m.a, l: Math.round(reach), by: from });
         return;
@@ -61,7 +61,7 @@ export function createTools(c) {
       }
       case 'charge': { // thrown; it sticks to the first thing it touches
         let n = 0; for (const E of c.ents.values()) if (E.k === 'charge') n++; if (n >= 12) return;
-        const E = c.spawn('charge', ...muzzle(10), ax * 270, ay * 270 - 70); E.fuse = 2.6; E.by = from;
+        const E = c.spawn('charge', ...muzzle(10), ax * 270 * sk.toss, ay * 270 * sk.toss - 70); E.fuse = 2.6; E.by = from;
         return;
       }
       case 'foam': {
@@ -73,13 +73,13 @@ export function createTools(c) {
         const p = c.packOf(from), slot = p[0] ? 0 : p[1] ? 1 : p[2] ? 2 : -1;
         if (slot < 0) { c.fx({ k: 'use', s: 'launcher', ok: 0, by: from, x: r1(cx), y: r1(cy) }); return; }
         p[slot]--; c.setPack(from, p);
-        const E = c.spawn(['ore', 'ice', 'shard'][slot], ...muzzle(12), ax * 560, ay * 560 - 40); E.shot = from; E.kicked = from;
+        const E = c.spawn(['ore', 'ice', 'shard'][slot], ...muzzle(12), ax * 560 * sk.shot, ay * 560 * sk.shot - 40); E.shot = from; E.kicked = from;
         c.fx({ k: 'shot', x: r1(E.x), y: r1(E.y), by: from });
         return;
       }
       case 'hook': { // the hook caught a loose thing or a crewmate: it comes to the miner
-        if (m.p != null) { const o = c.pos(m.p); if (!o || m.p === from) return; const dx = cx - o.x, dy = cy - (o.y - 13), d = Math.hypot(dx, dy); if (d > HOOK_RANGE + 40 || d < 4) return; c.shove(m.p, dx / d * 320, Math.min(-120, dy / d * 320 - 110)); c.fx({ k: 'hook', x: r1(o.x), y: r1(o.y - 13), by: from }); return; }
-        const E = c.ents.get(m.e); if (!E) return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE + 40 || d < 4) return;
+        if (m.p != null) { const o = c.pos(m.p); if (!o || m.p === from) return; const dx = cx - o.x, dy = cy - (o.y - 13), d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return; c.shove(m.p, dx / d * 320, Math.min(-120, dy / d * 320 - 110)); c.fx({ k: 'hook', x: r1(o.x), y: r1(o.y - 13), by: from }); return; }
+        const E = c.ents.get(m.e); if (!E) return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return;
         const sp = E.k === 'boulder' ? 250 : 340; E.vx = dx / d * sp; E.vy = dy / d * sp - 100; E.stuck = 0; E.kicked = from; if (c.isCrit(E)) { E.st = 2; E.t = 1.2; }
         c.fx({ k: 'hook', x: r1(E.x), y: r1(E.y), by: from });
         return;
@@ -94,19 +94,19 @@ export function createTools(c) {
       E.vy = Math.min(E.vy + 600 * dt, 600); const nx = E.x + E.vx * dt, ny = E.y + E.vy * dt;
       if (solidPx(w, nx, ny)) { E.stuck = 1; E.vx = E.vy = 0; } else { E.x = nx; E.y = ny; }
     } else if (![[0, 5], [0, -5], [5, 0], [-5, 0], [4, 4], [-4, 4], [4, -4], [-4, -4]].some(([dx, dy]) => solidPx(w, E.x + dx, E.y + dy))) E.stuck = 0; // what it was stuck to is gone
-    if (E.fuse <= 0) { c.remove(E); T.boom(E.x, E.y, BLAST_R, E.by); }
+    if (E.fuse <= 0) { c.remove(E); T.boom(E.x, E.y, BLAST_R * c.mod(E.by).boom * (E.big ? 1.8 : 1), E.by); } // (big: the blaster's satchel)
   };
   // a blast: a hole in the world, and everything near it is thrown, hurt or dead
   T.boom = (x, y, r, by) => {
-    const w = c.w, R = c.R, res = blast(w, x, y, r);
-    c.fx({ k: 'boom', x: r1(x), y: r1(y), r, n: res.n, f: res.fell }); c.noise(x, y, 460);
+    const w = c.w, R = c.R, res = blast(w, x, y, r), sk = c.mod(by);
+    c.fx({ k: 'boom', x: r1(x), y: r1(y), r: Math.round(r), n: res.n, f: res.fell, by }); c.noise(x, y, 460);
     c.after(by, res, x, y, 0, -1, true); c.wreck(x, y, r);
     const far = r * 2.2;
     for (const E of [...c.ents.values()]) {
       const dx = E.x - x, dy = E.y - y, d = Math.hypot(dx, dy); if (d > far) continue; const k = 1 - d / far, q = d || 1;
       if (E.k === 'charge') { E.fuse = Math.min(E.fuse, 0.1 + Math.random() * 0.12); E.stuck = 0; } // one sets off the next
       if (E.k === 'spore') { c.burn(E); continue; } // fire is the one thing that clears spores
-      if (c.isCrit(E)) { if (E.shell > 0 && d >= r * 1.3) c.crack(E, by); else { E.hp -= d < r * 1.3 ? 6 : 2; if (E.hp <= 0) { c.kill(E, by, 'boom'); continue; } } E.st = 2; E.t = 1.5; } // (the edge of a blast only takes a glass crawler's shell off)
+      if (c.isCrit(E)) { if (E.shell > 0 && d >= r * 1.3) c.crack(E, by); else { E.hp -= (d < r * 1.3 ? 6 : 2) * sk.boomDmg; if (E.hp <= 0) { c.kill(E, by, 'boom'); continue; } } E.st = 2; E.t = 1.5 * sk.boomStun; } // (the edge of a blast only takes a glass crawler's shell off)
       E.vx = (E.vx || 0) + dx / q * 420 * k; E.vy = (E.vy || 0) + dy / q * 420 * k - 140 * k;
     }
     for (const [id, bx, byy] of c.bodies()) {

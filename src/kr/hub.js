@@ -23,7 +23,8 @@ export function createHub({ say = t => t } = {}) {
   H.toggle = (on = !H.open) => { H.open = on; hub.hidden = !on; acc = 1; };
 
   // info: { t, pack, packMax, crew: [{ name, who (which of the seven), color, x, y, air, suit, dead, me, where }],
-  //   story: { pulse (the planet's mood, a word), step (0 to 4), logs, logN, signal (the way to the nearest recorder not yet played), here } }
+  //   story: { pulse (the planet's mood, a word), step (0 to 4), read (the geologist's skill: the number behind the word), logs, logN,
+  //   signal (the way to the nearest recorder not yet played), here } }
   H.update = (R, info, dt) => {
     acc += dt; if (acc < 0.16) return; acc = 0;
     const L = H.list = todo(R), top = L[0];
@@ -34,7 +35,7 @@ export function createHub({ say = t => t } = {}) {
     set(todoEl, 'todo', top ? `<span class="s${top.sev}">${top.sev >= 3 ? '!!' : top.sev === 2 ? '!' : '&gt;'} ${esc(say(top.text))}</span>${L.length > 1 ? ` <small>+${L.length - 1}</small>` : ''}` : '<span class="s0">All good. Keep digging.</span>');
     if (!H.open) return;
     set(vit, 'vit', GAUGES.map(([k, l, c, high]) => { const v = Math.max(0, Math.min(1, R[k])); return `<div class="kr-g big${(high ? v > 0.72 : v < 0.25) ? ' warn' : ''}${(high ? v > 0.88 : v < 0.1) ? ' bad' : ''}" style="--c:${c}"><span>${l}</span><i><u style="width:${Math.round(v * 100)}%"></u></i><b>${Math.round(v * 100)}</b></div>`; }).join('') + `<p>THROTTLE <b>${THR[R.thr]}</b> · HOPPER <b>${R.ore}</b> ore · LIGHTS <b>${lit(R) ? 'ON' : 'OFF'}</b> · DRILL <b>${R.done ? 'THROUGH' : R.jam ? 'JAMMED' : R.scram ? 'SHUT DOWN' : drilling(R) ? 'TURNING' : 'STOPPED'}</b></p>`);
-    if (info.story) { const q = info.story; set(story, 'story', `PULSE <b class="m${q.step}">${q.pulse}</b> · RECORDINGS <b>${q.logs}</b> of ${q.logN}${q.signal ? ` · SIGNAL <b>${esc(q.signal)}</b>` : q.here ? ' · no more signals in this layer' : ''}`); }
+    if (info.story) { const q = info.story; set(story, 'story', `PULSE <b class="m${q.step}">${q.pulse}</b>${q.read ? ` <small>${esc(q.read)}</small>` : ''} · RECORDINGS <b>${q.logs}</b> of ${q.logN}${q.signal ? ` · SIGNAL <b>${esc(q.signal)}</b>` : q.here ? ' · no more signals in this layer' : ''}`); }
     set(list, 'list', L.length ? L.map(x => `<li class="s${x.sev}">${esc(say(x.text))}</li>`).join('') : '<li class="s0">Nothing. Suspicious.</li>');
     set(crewEl, 'crew', info.crew.map(p => `<div${p.dead ? ' class="dead"' : ''}><i style="background:#${p.color.toString(16).padStart(6, '0')}"></i><span>${esc(p.name)}${p.me ? ' (you)' : ''}${p.who ? ` <small>${esc(p.who)}</small>` : ''}</span><em>${p.dead ? 'DOWN' : esc(p.where)}</em><b class="${p.air < 0.3 ? 'bad' : ''}">AIR ${Math.round(p.air * 100)}</b><b class="${p.suit < 0.3 ? 'bad' : ''}">SUIT ${Math.round(p.suit * 100)}</b></div>`).join(''));
     // ---- the blueprint ----

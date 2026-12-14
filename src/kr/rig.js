@@ -139,14 +139,14 @@ export const inBit = (R, x, y) => { const p = rigPx(R); return x > p.x && x < p.
 // ---------- the host's rules, every frame ----------
 // env: { outside: miners breathing off the Rig's lines, crew, rnd }. Returns the things that happened, for POOP and the sounds.
 export function stepRig(w, R, dt, env) {
-  const ev = [], rnd = env.rnd || Math.random, T = TUNE;
+  const ev = [], rnd = env.rnd || Math.random, T = TUNE, S = env.sk || {}, oc = env.oc ? 1 : 0; // S: what the crew's skills do to the Rig (skills.js); oc: the engineer's overclock is running
   if (R.dead) return ev;
   if (R.drop > 0) { const was = Math.ceil(R.drop); R.drop = Math.max(0, R.drop - dt); if (R.drop <= 0) { R.drop = -1; ev.push(['drop']); return ev; } if (Math.ceil(R.drop) !== was) ev.push(['count', Math.ceil(R.drop)]); }
   if (R.drop < 0) return ev;
   const on = R.fuel > 0;
   // fuel
   const burning = drilling(R) ? R.thr : 0;
-  if (on) { R.fuel = Math.max(0, R.fuel - T.burn[burning] * dt * (0.7 + 0.15 * (env.crew || 1))); if (R.fuel <= 0) ev.push(['dark']); }
+  if (on) { R.fuel = Math.max(0, R.fuel - T.burn[burning] * dt * (0.7 + 0.15 * (env.crew || 1)) * (S.rigBurn || 1)); if (R.fuel <= 0) ev.push(['dark']); }
   // heat
   let heat = on ? T.heatIdle : 0;
   // the drill: grind the row under the head; when it's gone, the whole Rig drops a grain
@@ -157,21 +157,22 @@ export function stepRig(w, R, dt, env) {
       let need = 0, hard = 0, n = 0; for (let x = 0; x < RW; x++) { const h = HARD[w.mat[row * CW + R.cx + x]]; need += h; if (h) { n++; if (h > hard) hard = h; } }
       if (!need) { R.prog += T.lower * dt; }
       else {
-        R.work += T.work[R.thr] * dt; heat += T.heatDrill[R.thr] * (0.55 + 0.45 * Math.min(1, need / (RW * 3)));
-        if (hard >= 5 && rnd() < T.jam[R.thr] * dt) { R.jam = T.jamKicks; ev.push(['jam']); }
+        R.work += T.work[R.thr] * dt * (S.rigWork || 1) * (oc ? 1.5 : 1); heat += T.heatDrill[R.thr] * (0.55 + 0.45 * Math.min(1, need / (RW * 3))) * (S.rigHeat || 1) * (oc ? 0.5 : 1);
+        if (hard >= 5 && rnd() < T.jam[R.thr] * dt * (S.rigJam || 1)) { R.jam = T.jamKicks; ev.push(['jam']); }
         if (R.work >= need) { R.work = 0; R.prog += CELL; ev.push(['grind', row]); }
       }
       if (R.prog >= CELL && !R.jam) { R.prog -= CELL; ev.push(['down', row]); }
-      if (R.thr === 2 && rnd() < T.trip * dt && !R.brk) { R.brk = 1; ev.push(['trip']); }
+      if (R.thr === 2 && rnd() < T.trip * dt * (S.rigTrip || 1) && !R.brk) { R.brk = 1; ev.push(['trip']); }
     }
   }
   heat -= T.coolPassive;
-  if (R.heat > 0.25 && R.cool > 0) { heat -= T.coolLoop; R.cool = Math.max(0, R.cool - T.coolUse * dt); if (R.cool <= 0) ev.push(['dry']); }
+  if (R.heat > 0.25 && R.cool > 0) { heat -= T.coolLoop; R.cool = Math.max(0, R.cool - T.coolUse * dt * (S.rigCool || 1)); if (R.cool <= 0) ev.push(['dry']); }
   R.heat = Math.max(0, Math.min(1, R.heat + heat * dt));
   if (R.heat >= 1 && !R.scram) { R.scram = 1; R.hull = Math.max(0, R.hull - T.scram); ev.push(['scram']); }
   if (R.scram && R.heat < 0.5) { R.scram = 0; ev.push(['cooled']); }
   // air
-  const make = on && !R.brk ? T.airMake : 0;
+  const make = on && (!R.brk || S.airBrk) ? T.airMake : 0;
+  if (S.hullFix && R.hull > 0 && R.hull < 1) R.hull = Math.min(1, R.hull + S.hullFix * dt);
   R.air = Math.max(0, Math.min(1, R.air + (make - T.airPerMiner * (env.outside || 0) - T.airPerBreach * R.breaches.length) * dt));
   if (R.hull <= 0) { R.dead = 1; R.thr = 0; ev.push(['dead']); }
   return ev;

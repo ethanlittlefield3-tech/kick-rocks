@@ -189,3 +189,24 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-moment .kr-cv-o { margin-top: 12px; } .kr-moment .kr-cv-o button { min-height: 62px; font-family: inherit; } .kr-moment .kr-cv-o button b { font-size: 17px; } .kr-moment .kr-cv-o button small { font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; }
 .kr-later { font: 16px KPixel, monospace; color: #9a8f7c; background: none; border: 2px solid #3a2a1e; padding: 3px 14px 5px; cursor: pointer; min-height: 30px; border-radius: 3px; }
 @media (max-height: 480px) { .kr-mom-h img { width: 40px; height: 40px; } .kr-mom-h b { font-size: 18px; } .kr-moment p { font-size: 12px; margin-bottom: 6px; } .kr-moment .kr-cv-o button { min-height: 44px; } }
+/* the skills screen: three branches of four, bought top to bottom */
+.kr-skills { z-index: 30; } .kr-skills .kr-cast-in { width: min(97vw, 940px); }
+.kr-skills .kr-mom-h { border-color: #2c5a41; } .kr-skills .kr-mom-h img { border-color: #2c5a41; } .kr-skills .kr-mom-h b { color: #ffe9a8; } .kr-skills .kr-mom-h b i { font-style: normal; font-size: 18px; margin-left: 8px; } .kr-skills .kr-mom-h small { color: #7fbf9c; }
+.kr-sk-n { display: inline !important; font-size: 18px !important; color: #06100b !important; background: #ffd23f; padding: 0 6px; }
+.kr-sk-g { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.kr-sk-b h4 { margin: 0 0 4px; font-weight: 400; font-size: 20px; color: #5fd08a; border-bottom: 2px solid #1d3d2c; }
+.kr-sk { display: block; width: 100%; text-align: left; font: inherit; color: #6f9a84; background: #08170f; border: 2px solid #16301f; padding: 4px 8px 6px; margin-bottom: 5px; cursor: pointer; min-height: 66px; position: relative; }
+.kr-sk b { font-weight: 400; font-size: 19px; color: #8fb8a2; } .kr-sk em { font-style: normal; font-size: 12px; position: absolute; right: 6px; top: 5px; padding: 0 4px; color: #06100b; }
+.kr-sk small { display: block; font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; color: inherit; text-shadow: none; margin-top: 2px; }
+.kr-sk.can { border-color: #5fd08a; color: #b9f5cf; background: #0b2016; } .kr-sk.can b { color: #ffe9a8; } .kr-sk.can em { background: #5fd08a; }
+.kr-sk.got { border-color: #ffd23f; color: #e9e1c9; background: #18260f; } .kr-sk.got b { color: #ffd23f; } .kr-sk.got em { background: #ffd23f; }
+.kr-sk:hover, .kr-sk.nk-foc { outline: 2px solid #b9f5cf; outline-offset: -2px; }
+.kr-skills .kr-locker-f { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .kr-sk-why { color: #ff9a6a; font-size: 16px; }
+.kr-skbtn.on { border-color: #ffd23f !important; color: #ffd23f !important; }
+@media (max-width: 700px) { .kr-sk small { font-size: 11px; } .kr-sk b { font-size: 16px; } .kr-sk em { position: static; display: inline-block; margin-left: 6px; } }
+@media (max-height: 480px) { .kr-skills .kr-mom-h { padding-bottom: 4px; margin-bottom: 5px; } .kr-sk-g { gap: 5px; } .kr-sk { min-height: 0; padding: 2px 6px 3px; margin-bottom: 3px; } .kr-sk b { font-size: 14px; } .kr-sk small { font-size: 10px; line-height: 1.2; } .kr-sk-b h4 { font-size: 15px; margin-bottom: 2px; } }
+.kr-slot.act { opacity: 1; border-color: #5a3a8a; } .kr-slot.act em { display: block; font-style: normal; height: 32px; line-height: 32px; } .kr-slot.act em kbd { font-size: 13px; } .kr-slot.act span { font-size: 11px; color: #5fd08a; }
+@media (max-height: 480px) { .kr-slot.act em { height: 22px; line-height: 22px; } }
+#nk-touch .tb[hidden] { display: none; }
+/* the special move: a wide pill of its own under HUB and BUILD, named for the move */
+#nk-touch .tb[data-act="skill"] { order: 2; grid-column: span 2; width: auto; height: 30px; border-radius: 15px; border-color: rgba(255, 196, 77, .7); color: #ffd98a; letter-spacing: .04em; }

@@ -7,7 +7,25 @@ Play: **https://ethanlittlefield3-tech.github.io/kick-rocks/** (one person hosts
 
 Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The full design is in the scope doc; this repo builds it in phases.
 
-## Phase 3: the first chapter (this build, in progress)
+## Phase 5: skills and fights (this build, in progress)
+
+- **Skills.** Each of the seven has three branches of four skills (84 in all), and a branch is learned from the top. A skill costs one point. Every character starts a descent with one point, gets two more at every camp night and one for their moment of their own; it all goes when the descent does, so a crew builds differently every time. A skill belongs to the character, not to whoever plays them: trade places and you get theirs. Open the screen from the pause menu or at the camp table.
+
+  | | Branches | Special move |
+  | --- | --- | --- |
+  | Dutch, foreman | Command, Haul, Grit | Rally shout: the crew near him runs and digs a quarter faster for 12 seconds |
+  | Mo, driller | Bore, Rig, Breaker | Quake-stomp: everything alive nearby is stunned |
+  | Pip, engineer | Build, Fix, Rewire | Overclock, from aboard: 20 seconds of a faster, cooler drill |
+  | Juno, scout | Move, Sight, Trail | Wrist sonar: the whole crew sees what is alive through the rock for 8 seconds |
+  | Doc, medic | Patch, Air, Ghostline | Field patch: mends the suit of everyone beside him |
+  | Boom, blaster | Charges, Fire, Demolition | The big one: a satchel with nearly twice the blast |
+  | Ada, geologist | Listen, Stone, Heart | Hush: everything alive nearby forgets what it was doing |
+
+- **What skills change.** A miner's own numbers (how hard a pick bites, how far a lance bores, heat, battery, speed, jump, falls, air, armour, blasts, kicks, the pack, the lamp, how far they are heard, who the creatures go for, what building costs, how long they stay dead), and a few of the whole crew's for as long as somebody plays that character (the drill's heat and speed, jams, the breaker, coolant, fuel, a hull that mends itself, the planet's mood, how many creatures it sends). The foreman's hand can count twice in every vote; the medic can leave a dying crewmate standing once a layer; the geologist's hub shows the planet's mood as a number.
+- **Special moves.** The one skill in each tree marked SKILL puts a move on the skill button (G, the left trigger, or on a phone a button named for the move). It shows on the belt with how soon it is ready again.
+- Still to come in this phase: tools that get better with use, team combos, relics, and more to a fight (a cracked visor, a nicked air line, a dodge, carrying a crewmate).
+
+## Phase 3 and 4: the first chapter and the story
 
 - The tool belt. Every miner carries the pickaxe and two tools picked at the locker in the airlock; the swap button changes what is in your hands. A tool never hurts a crewmate; a blast, a cave-in or a flood hurts whoever is standing there.
   - Jackhammer: ten narrow bites a second, stuns and knocks back what it hits, overheats.
@@ -84,6 +102,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 | Kick | Right click, or Q | X | KICK |
 | Jump | Space | A | JUMP |
 | Lamp | F | Y | LAMP |
+| Special move (once its skill is learned) | G | LT | A button named for the move |
 | Hub | Tab, or H | View | HUB |
 | Pause | Esc | Menu | |
 
@@ -93,13 +112,13 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 163 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 210 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
 `?draw=N` (tests only) draws the picture on every Nth frame: seven software-drawn pages are most of a test machine's work.
 The crew test plays a new planet each run and prints its seed; `TEST_SEED=N npm test` plays that planet again. `TEST_SLOW=3` stretches its waits for a slow machine.
-In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up; `KR.openCast(true)` opens the roster, `KR.pickCrew('boom')` picks, `KR.bark(id, 'blast')` and `KR.radio('hi')` make the crew talk), `KIT` the kit.
+In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` your miner, `KR.view` the renderer; `KR.rigSet({ fuel: 0.1 })` sets the Rig's numbers on the host; `KR.setBelt('grapple', 'foam')` and `KR.hold(1)` change your tools; `KR.boom(x, y)` sets a blast off; `KR.givePack(id, [ore, ice, crystal])` fills a pack; `KR.buildMode(0)` opens the build kit; `KR.spawnEnt('crawler', x, y)` and `KR.noise(x, y, r)` wake things up; `KR.openCast(true)` opens the roster, `KR.pickCrew('boom')` picks, `KR.bark(id, 'blast')` and `KR.radio('hi')` make the crew talk; `KR.givePoints(3)` on the host hands every character skill points, `KR.openSkills(true)` opens the skills screen, `KR.buySkill('m-b1')` learns one and `KR.useAct()` makes your special move), `KIT` the kit.
 
 ## Where things are
 
@@ -113,6 +132,7 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/build.js` | Building: where a ladder, brace, lamp or air pod may go, what it costs, and what takes it down again |
 | `src/kr/camp.js` | The camp night screen (the galley, POOP's read-back, the crew vote, the dinner vote, the toasts), the meals and what they do |
 | `src/kr/save.js` | The saved descent: in the host's browser, and as a file |
+| `src/kr/skills.js` | Skills: the seven trees, the special moves, points, and the sums that turn what a character has learned into their numbers and the crew's |
 | `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules, each character's own moment |
 | `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, and what the director sends in each layer |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |

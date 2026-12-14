@@ -5,7 +5,8 @@
 // the reactor, the coolant, the hub), packs and the ore chute, air lines, a rock-eater and frost mites, the tool belt,
 // building, a glass crawler, kicks, the suit
 // and the gore, a late joiner, the wreck of the Lucky Strike (its hold, its plating, the flight recorder), the drop lever and the miner it leaves behind, a camp night (the vote, a toast, ready,
-// the save), the layer under it, the heart and Play again, and losing the Rig.
+// the save), the layer under it, the heart and Play again, and losing the Rig. Skills: points, the screen, buying,
+// three special moves (keyboard, controller, phone), the camp table and the save.
 // Usage: npm test (or node tests/room.mjs after npm run build). Screenshots land in tests/out/.
 // Headless Chromium draws with SwiftShader (software): judge speed by draw calls, not fps.
 import { createRequire } from 'node:module';
@@ -63,6 +64,13 @@ try {
     ok('Which recordings a descent holds is the seed\'s pick: eight of the eleven, none twice, the crews that got deepest at the bottom', sorted && firsts.size > 4, `${firsts.size} different first layers in 40 planets`);
     const sv = await import('../src/kr/save.js'), bad = sv.check({ v: 1, game: 'kick-rocks', seed: 5, layer: 1, layers: 4, rig: { ore: 3 }, mood: -9, logs: [1, 1, 'x', 99, 4], mod: { calm: 1e9, meaner: 'lots', vote: 'nope', pick: 7 } });
     ok('A save file\'s story is checked like the rest of it: a mood out of range, recordings that do not exist and a made-up vote are put right', !!bad && bad.mood === -1 && bad.logs.join() === '1,4' && bad.mod.calm === 600 && bad.mod.meaner === 0 && bad.mod.vote === '' && bad.mod.pick === 0, JSON.stringify(bad && [bad.mood, bad.logs, bad.mod]));
+    // ---- skills: the trees as every machine reads them ----
+    const SK = await import('../src/kr/skills.js'), trees = Object.values(SK.TREES), every = trees.flatMap(t => t.flatMap(b => b.skills));
+    ok('Each of the seven has three branches of four skills, each one does something, and one of the twelve is a special move', trees.length === 7 && trees.every(t => t.length === 3 && t.every(b => b.skills.length === 4) && t.flatMap(b => b.skills).filter(k => k.act && SK.ACTS[k.act]).length === 1) && new Set(every.map(k => k.id)).size === 84 && every.every(k => k.name && k.does && (k.m || k.a || k.tm || k.ta || k.act)), `${every.length} skills`);
+    const mo = { mo: { p: 0, got: ['m-b1', 'm-b2', 'm-b3', 'm-b4', 'm-r1', 'm-r2'] } }, st = SK.statsOf('mo', mo);
+    ok('A character\'s skills add up to their numbers, and what they bring the whole crew counts only while somebody plays them', Math.abs(st.dig - 1.5) < 1e-9 && st.heat === 0.7 && st.jack === 1.4 && SK.statsOf('ada', mo).dig === 1 && SK.teamOf(['mo', 'ada'], mo).unjam === 1 && SK.teamOf(['mo'], mo).rigHeat === 0.85 && SK.teamOf(['ada', 'doc'], mo).unjam === 0 && SK.teamOf(['ada'], mo).rigHeat === 1);
+    const cs = SK.cleanSkills({ dutch: { p: 99, got: ['d-c2', 'd-h1', 'd-h1', 'm-b1', 'nope', 'd-h2'] }, mo: { p: -3, got: 'all' }, pip: 7, juno: { p: 5, got: ['j-s1', 'j-s2'] } });
+    ok('A save file\'s skills are checked too: points out of range, a skill out of order, twice, made up or another character\'s are thrown out', cs.dutch.p === 1 && cs.dutch.got.join() === 'd-h1,d-h2' && cs.mo.p === 1 && !cs.mo.got.length && cs.pip.p === 1 && cs.juno.p === 5 && cs.juno.got.join() === 'j-s1,j-s2' && Object.keys(cs).length === 7 && !!bad && bad.sk.ada.p === 1 && !bad.sk.ada.got.length, JSON.stringify(cs.dutch));
   }
   const host = await open('host', `${BASE}&autohost=1&name=Host&code=${CODE}${+process.env.TEST_SEED ? '&seed=' + +process.env.TEST_SEED : ''}`); // TEST_SEED=N: the planet of an earlier run
   ok('The host opens a room with a code', await waitFor(host, c => window.KIT && KIT.net.code === c, CODE), CODE);
@@ -125,7 +133,7 @@ try {
   await kr(pad, () => { window.__pad.buttons[0].pressed = true; }); const padJump = await waitFor(pad, () => KR.me.vy < 0 || !KR.me.ground, null, 5000);
   await kr(pad, () => { window.__pad.buttons[0].pressed = false; });
   ok('The A button jumps', padJump);
-  ok('A phone shows the touch buttons: jump, dig, tool, build, use, kick, lamp, hub', await kr(phone, () => document.getElementById('nk-touch').classList.contains('on') && [...document.querySelectorAll('#nk-touch .tb')].map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,LAMP,HUB'));
+  ok('A phone shows the touch buttons: jump, dig, tool, build, use, kick, lamp, hub (and no skill button until there is a move to make)', await kr(phone, () => document.getElementById('nk-touch').classList.contains('on') && [...document.querySelectorAll('#nk-touch .tb')].filter(b => !b.hidden).map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,LAMP,HUB' && !!document.querySelector('#nk-touch .tb[data-act="skill"][hidden]')));
   const cdp = await phone.context().newCDPSession(phone);
   const t0 = await own(phone);
   const tp = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
@@ -566,6 +574,54 @@ try {
     ok('"Not now" puts it off without choosing', await waitFor(f2, () => document.querySelector('.kr-moment').hidden, null, 8000) && await kr(host, w => KR.run.flags[w] == null, who2), who2);
   }
 
+  // ---- skills: a point to start with and one for a moment, three branches each, and a special move on its own button ----
+  const SK = await import('../src/kr/skills.js'), agree = async (fn, arg, ms = 10000) => (await Promise.all(all.map(p => waitFor(p, fn, arg, ms)))).every(Boolean);
+  const idOf = p => kr(p, () => KIT.net.myId), charOf = p => kr(p, () => KR.cast[KIT.net.myId]);
+  {
+    const who = await charOf(f1), T = SK.TREES[who], first = T[0].skills[0];
+    ok('Every character starts with one skill point, and a moment of one\'s own was worth one more, on every machine', await agree(w => Object.keys(KR.run.sk).length === 7 && Object.entries(KR.run.sk).every(([c, v]) => v.p === (c === w ? 2 : 1) && !v.got.length), who), who);
+    await f1.bringToFront(); await kr(f1, () => KR.openSkills(true));
+    ok('The skills screen shows that character\'s three branches of four, the top of each ready to learn', await waitFor(f1, () => { const e = document.querySelector('.kr-skills'); return !e.hidden && e.querySelectorAll('.kr-sk-b').length === 3 && e.querySelectorAll('.kr-sk').length === 12 && e.querySelectorAll('.kr-sk.can').length === 3 && !e.querySelector('.kr-sk.got') && e.querySelector('.kr-sk-n').textContent === '2'; }, null, 8000), T.map(b => b.name).join(', '));
+    await f1.click(`.kr-sk[data-id="${first.id}"]`, CLICK);
+    ok('A point buys a skill, and every machine knows who has what', await agree(([w, id]) => KR.run.sk[w].p === 1 && KR.run.sk[w].got.join() === id, [who, first.id]) && await waitFor(f1, id => { const b = document.querySelector(`.kr-sk[data-id="${id}"]`); return b.classList.contains('got') && /LEARNED/.test(b.textContent) && document.querySelectorAll('.kr-sk.can').length === 3; }, first.id, 8000), `${first.name}: ${first.does}`);
+    await f1.screenshot({ path: 'tests/out/skills.png' });
+    const want = JSON.stringify(SK.statsOf(who, { [who]: { p: 1, got: [first.id] } }));
+    ok('What it does is worked out the same by the miner who has it and by the host', want !== JSON.stringify(SK.NONE) && await kr(f1, () => JSON.stringify(KR.my)) === want && await kr(host, id => JSON.stringify(KR.mods.get(id)), f1id) === want);
+    await f1.click(`.kr-sk[data-id="${T[1].skills[2].id}"]`, CLICK);
+    ok('A branch is learned from the top: a skill further down is refused, and the screen says why', await waitFor(f1, () => /before it/.test(document.querySelector('.kr-sk-why').textContent), null, 8000) && await kr(host, w => KR.run.sk[w].got.length === 1 && KR.run.sk[w].p === 1, who));
+    await kr(f1, id => KR.buySkill(id), SK.TREES[who === 'dutch' ? 'mo' : 'dutch'][0].skills[0].id); await pause(host, 800);
+    ok('Nobody learns another character\'s skill', await kr(host, w => KR.run.sk[w].got.length === 1 && Object.values(KR.run.sk).filter(v => v.got.length).length === 1, who));
+    await f1.click('.kr-skills .kr-close', CLICK); await waitFor(f1, () => document.querySelector('.kr-skills').hidden, null, 8000);
+
+    // the special moves: the controller plays the medic and the phone the scout; the foreman is whoever the foreman is
+    await kr(pad, () => KR.pickCrew('doc')); await agree(id => KR.cast[id] === 'doc', await idOf(pad));
+    await kr(phone, () => KR.pickCrew('juno')); await agree(id => KR.cast[id] === 'juno', await idOf(phone));
+    const parts = await Promise.all(all.map(charOf)), dutch = all[parts.indexOf('dutch')], buddy = all.find(p => p !== dutch && p !== pad && p !== phone && p !== host);
+    await kr(host, () => KR.givePoints(3));
+    for (const [p, ids] of [[dutch, ['d-c1', 'd-c2', 'd-c3']], [pad, ['o-p1']], [phone, ['j-s1', 'j-s2']]]) for (const id of ids) await kr(p, i => KR.buySkill(i), id);
+    ok('The skill a special move comes with puts it on the belt, and on a phone brings out a button named for it', await waitFor(dutch, n => KR.my.act === 'rally' && (document.querySelector('.kr-slot.act b') || {}).textContent === n, SK.ACTS.rally.name, 10000) && await waitFor(pad, () => KR.my.act === 'patch', null, 10000) && await waitFor(phone, n => KR.my.act === 'sonar' && [...document.querySelectorAll('#nk-touch .tb')].filter(b => !b.hidden).map(b => b.textContent).join() === 'JUMP,DIG,TOOL,BUILD,USE,KICK,LAMP,' + n + ',HUB', SK.ACTS.sonar.name.toUpperCase(), 10000) && await kr(buddy, () => !KR.my.act && !document.querySelector('.kr-slot.act')));
+    // far from the Rig: the foreman, the medic and one more. Everyone else stays on the bridge.
+    const out = await kr(host, () => KR.makeSpot(600));
+    await Promise.all(all.map(p => waitFor(p, () => !KR.dead, null, 30000))); await Promise.all(all.map(p => kr(p, () => KR.home())));
+    for (const p of [dutch, pad, buddy]) await kr(p, s => KR.goto(s.x, s.y), out);
+    const [did, pid, bid] = [await idOf(dutch), await idOf(pad), await idOf(buddy)];
+    await waitFor(host, ([ids, s]) => ids.every(id => { const q = id === KIT.net.myId ? KR.me : (KR.players.get(id) || {}).last; return q && Math.hypot(q.x - s.x, q.y - s.y) < 30; }), [[did, pid, bid], out], 10000);
+    await kr(buddy, () => { KR.suit = 0.3; });
+    await dutch.bringToFront(); await waitFor(dutch, () => KR.t > KR.menuT, null, 8000); await dutch.keyboard.press('KeyG');
+    ok('The foreman\'s rally (the G key) reaches the crew near them and nobody further off', await waitFor(buddy, () => KR.rallyT > KR.t + 5, null, 10000) && await waitFor(dutch, () => KR.rallyT > KR.t + 5 && KR.actT > KR.t + 30, null, 8000) && (await Promise.all(all.filter(p => ![dutch, pad, buddy].includes(p)).map(p => kr(p, () => !(KR.rallyT > KR.t))))).every(Boolean) && await kr(buddy, () => [...document.querySelectorAll('.nk-feed div')].some(d => /rallies the crew/.test(d.textContent))));
+    await dutch.keyboard.press('KeyG'); await pause(dutch, 500);
+    ok('A special move has to come round again before it can be used twice', await kr(dutch, () => [...document.querySelectorAll('.nk-feed div')].some(d => /ready in \d+ s/.test(d.textContent))) && await kr(host, id => Object.keys(KR.rally).length >= 2 && KR.actAt[id + 'rally'] > KR.t, did));
+    await pad.bringToFront(); await kr(pad, () => { window.__pad.buttons[6].pressed = true; window.__pad.buttons[6].value = 1; });
+    const patched = await waitFor(buddy, () => KR.suit > 0.6 && [...document.querySelectorAll('.nk-feed div')].some(d => /patched your suit/.test(d.textContent)), null, 10000);
+    await kr(pad, () => { window.__pad.buttons[6].pressed = false; window.__pad.buttons[6].value = 0; });
+    ok('The medic\'s field patch (the left trigger) mends the suit of a miner beside them, and only theirs', patched && (await Promise.all(all.filter(p => ![dutch, pad, buddy].includes(p)).map(p => kr(p, () => ![...document.querySelectorAll('.nk-feed div')].some(d => /patched your suit/.test(d.textContent)))))).every(Boolean), `suit 0.30 to ${(await kr(buddy, () => KR.suit)).toFixed(2)}`);
+    const sb = await kr(phone, () => { const r = document.querySelector('#nk-touch .tb[data-act="skill"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await phone.bringToFront(); await waitFor(phone, () => KR.t > KR.menuT, null, 8000); await tp('touchStart', sb[0], sb[1]); await pause(phone, 200); await tp('touchEnd');
+    ok('The scout\'s sonar (the phone\'s own button for it) pings for the whole crew', await agree(() => !!KR.sonar && KR.sonar.until > KR.t && KR.sonar.r > 400, null) && await waitFor(phone, () => KR.actT > KR.t + 10, null, 8000));
+    await phone.screenshot({ path: 'tests/out/skills-phone.png' });
+    await Promise.all(all.map(p => kr(p, () => KR.home())));
+  }
+
   // ---- the floor of the first layer: the drop lever, a camp night, a save, and the layer under it ----
   ok('A descent is two layers, and the heart is not in the first one', (await Promise.all(all.map(p => kr(p, () => KR.run.layers === 2 && KR.run.layer === 0 && !KR.w.last && !KR.rig.last)))).every(Boolean));
   await kr(host, () => { KR.calm = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater' || E.k === 'mite' || E.k === 'crawler') KR.ents.delete(E.id); KR.rigSet({ done: 1, thr: 0, ore: 23, hull: 0.8, heat: 0.2, breaches: [] }); });
@@ -589,12 +645,22 @@ try {
   ok('Dinner is a vote, and everyone sees how it stands', (await Promise.all(all.map(p => waitFor(p, () => { const v = Object.values(KR.camp.state.votes); return v.length === 3 && v.filter(x => x === 1).length === 2 && document.querySelectorAll('.kr-meals button:nth-child(2) span i').length === 2; }, null, 10000)))).every(Boolean));
   await f2.click('.kr-camp .kr-cv-o button:nth-child(2)', CLICK); await f3.click('.kr-camp .kr-cv-o button:nth-child(2)', CLICK); await f1.click('.kr-camp .kr-cv-o button:nth-child(1)', CLICK);
   ok('The table has a crew vote too, and everyone sees the hands', (await Promise.all(all.map(p => waitFor(p, () => { const S = KR.camp.state, v = Object.values(S.cv || {}); return !!S.vote && S.vote.opts.length === 2 && v.length === 3 && v.filter(x => x === 1).length === 2 && document.querySelectorAll('.kr-camp .kr-cv-o button:nth-child(2) span i').length === 2 && document.querySelectorAll('.kr-camp .kr-cv-o button:nth-child(1) span i').length === 1; }, null, 10000)))).every(Boolean), await kr(host, () => KR.camp.state.vote.title));
+  {
+    const c3 = await charOf(f3), had = await kr(host, c => KR.run.sk[c], c3);
+    ok('The camp table says how many skill points are waiting', await waitFor(f3, n => { const b = document.querySelector('.kr-camp .kr-skbtn'); return b.classList.contains('on') && b.textContent.includes(`${n} point`); }, had.p, 8000), `${c3}: ${had.p}`);
+    await f3.click('.kr-camp .kr-skbtn', CLICK); await waitFor(f3, () => !document.querySelector('.kr-skills').hidden && !!document.querySelector('.kr-skills .kr-sk.can'), null, 8000);
+    const got = await kr(f3, () => document.querySelector('.kr-skills .kr-sk.can').dataset.id); await f3.click(`.kr-skills .kr-sk[data-id="${got}"]`, CLICK);
+    ok('A skill learned at the table is in the save on the table, with the two points the night is worth', await agree(([c, id]) => KR.run.sk[c].got.includes(id), [c3, got]) && await waitFor(host, ([c, id, p]) => { const S = KR.readSave(); return !!S && S.sk[c].got.includes(id) && S.sk[c].p === p - 1 + 2; }, [c3, got, had.p], 8000), SK.skillById(got).name);
+    await f3.click('.kr-skills .kr-close', CLICK);
+    ok('Done goes back to the table', await waitFor(f3, () => document.querySelector('.kr-skills').hidden && KR.camp.open && !document.querySelector('.kr-camp').hidden, null, 8000));
+  }
   await f3.click('.kr-toasts button:nth-child(4)', CLICK);
   ok('A miner says something, and the table hears it', (await Promise.all(all.map(p => waitFor(p, () => [...document.querySelectorAll('.kr-camp-talk p')].some(e => /^\w+ \(Miner3\):/.test(e.textContent) && /kick it/.test(e.textContent)), null, 10000)))).every(Boolean));
   for (const p of [f1, f2, phone]) await p.click('.kr-ready', CLICK);
   ok('Ready shows for the crew, and only the host can drill on', await waitFor(late, () => KR.camp.state.ready.length === 3 && /3 of 7 ready/.test(document.querySelector('.kr-camp-who').textContent) && document.querySelector('.kr-go').hidden, null, 10000) && await kr(host, () => !document.querySelector('.kr-go').hidden));
   await host.bringToFront(); await pause(host, 400); await host.screenshot({ path: 'tests/out/camp.png' }); await phone.screenshot({ path: 'tests/out/camp-phone.png' });
   const dinner = await kr(host, () => KR.camp.state.meals[1]);
+  const sk0 = await kr(host, () => KR.run.sk);
   const told = await kr(host, () => ({ flags: Object.keys(KR.run.flags).length, vote: KR.camp.state.vote.id, mood: KR.run.mood, rig: { ...KR.carry.rig }, logs: KR.run.logs.slice(), diary: KR.run.diary.length, quoted: KR.camp.state.lines.some(l => /diary|For the record/.test(l)) })), won = (await import('../src/kr/story.js')).voteById(told.vote).opts[1], moodWant = Math.max(-1, Math.min(1, told.mood + (won.mood || 0)));
   await host.click('.kr-go', CLICK);
   const below = await Promise.all(all.map(p => waitFor(p, () => KR.running && KR.run.layer === 1 && KR.w.last && !KR.camp.open && !KR.over && KR.players.size === 7, null, 40000)));
@@ -608,6 +674,7 @@ try {
   ok('What the vote cost or bought is in the Rig, and the planet\'s mood moved with it', await kr(host, ([rig, d]) => Object.entries(d).every(([k, v]) => Math.abs(KR.rig[k] - Math.max(0, Math.min(1, (rig[k] || 0) + v))) < 0.04), [told.rig, won.rig || {}]), `mood ${told.mood.toFixed(2)} to ${moodWant.toFixed(2)}${won.rig ? ', rig ' + JSON.stringify(won.rig) : ''}`);
   ok('POOP read from the diary at the table, and the diary rode down too, vote and all', told.quoted && (await Promise.all(all.map(p => kr(p, n => KR.run.diary.length >= n + 1 && /camp table/.test(KR.run.diary[n].x), told.diary)))).every(Boolean) && await kr(host, n => KR.readSave().diary.length === n + 1, told.diary));
   ok('The recordings found and the mood ride down with the Rig, and are in the save', (await Promise.all(all.map(p => kr(p, l => KR.run.logs.length === l.length && l.every(i => KR.run.logs.includes(i)), told.logs)))).every(Boolean) && await kr(host, ([v, m, l]) => { const S = KR.readSave(); return !!S && S.mod.vote === v && S.mod.pick === 1 && Math.abs(S.mood - m) < 0.01 && S.logs.length === l.length && Object.keys(S.flags).length === 1 && Object.keys(KR.run.flags).length === 1; }, [told.vote, moodWant, told.logs]) && told.flags === 1);
+  ok('Skills ride down with the Rig, every character two points richer, on every machine and in the save', await agree(was => Object.keys(was).every(c => KR.run.sk[c].p === was[c].p + 2 && KR.run.sk[c].got.join() === was[c].got.join()), sk0) && await kr(host, () => JSON.stringify(KR.readSave().sk) === JSON.stringify(KR.run.sk)) && await kr(phone, () => KR.my.act === 'sonar'), Object.entries(sk0).map(([c, v]) => `${c} ${v.got.length}`).join(', '));
   ok('The Rig brought its hopper down with it, and dinner counts', await waitFor(f2, d => KR.rig.ore === 23 && KR.run.buff === d, dinner, 10000) && await kr(host, d => KR.run.buff === d, dinner), dinner);
   await host.screenshot({ path: 'tests/out/layer2.png' });
 
@@ -631,6 +698,7 @@ try {
   const again = await Promise.all(all.map(p => waitFor(p, s => !document.getElementById('nk-results') && KR.running && KR.w.seed !== s && !KR.over, seed0, 15000)));
   ok('Play again: a new descent for everyone, from the top', again.every(Boolean) && (await Promise.all(all.map(p => kr(p, () => KR.run.layer === 0 && !KR.w.last)))).every(Boolean), again.map(Number).join(''));
   ok('The heart cracked, so the saved descent is gone', await kr(host, () => !KR.readSave()));
+  ok('Skills go when the descent does: one point each again, nothing learned, and the phone\'s button for the move is put away', await agree(() => Object.values(KR.run.sk).every(v => v.p === 1 && !v.got.length) && !KR.my.act, null) && await kr(phone, () => !!document.querySelector('#nk-touch .tb[data-act="skill"][hidden]')));
 
   // ---- losing: the hull gives out ----
   await pause(host, 1500); await kr(host, () => KR.rigSet({ hull: 0 }));

@@ -20,7 +20,7 @@ export const buriedBy = (w, x, y) => overlap(w, x, y, 99);
 // a ladder at this spot? Ladders are boxes the world keeps (the Rig's, and ones the crew builds)
 export function ladderAt(w, px, py) { const L = w.ladders; if (L) for (let k = 0; k < L.length; k++) { const r = L[k]; if (px >= r.x0 && px < r.x1 && py >= r.y0 && py < r.y1) return r; } return null; }
 
-// one frame. inp: { mx, my, jump (pressed this frame), jumpHeld }. Returns { land: px fallen } when the boots touch
+// one frame. inp: { mx, my, jump (pressed this frame), jumpHeld, spd and jmp (skills: how much faster, how much harder off the ground) }. Returns { land: px fallen } when the boots touch
 // down, { buried: grains } while rubble has the miner pinned
 export function stepBody(w, B, inp, dt) {
   const out = {};
@@ -33,7 +33,7 @@ export function stepBody(w, B, inp, dt) {
   B.buried = 0;
   const swim = waterPx(w, B.x, B.y - BH * 0.45) >= FULL * 0.4, under = waterPx(w, B.x, B.y - BH + 4) >= FULL * 0.6;
   B.swim = swim; B.under = under;
-  const g = swim ? 260 : 900, maxFall = swim ? 110 : 520, speed = swim ? 72 : 118;
+  const g = swim ? 260 : 900, maxFall = swim ? 110 : 520, speed = (swim ? 72 : 118) * (inp.spd || 1), jm = inp.jmp || 1;
   // ladders: up or down grabs one, a jump lets go
   const lad = ladderAt(w, B.x, B.y - BH / 2) || ladderAt(w, B.x, B.y - 2);
   if (!lad) B.climb = false; else if (Math.abs(inp.my) > 0.4 && !(inp.my < 0 && B.ground && !ladderAt(w, B.x, B.y + 3))) B.climb = true;
@@ -47,8 +47,8 @@ export function stepBody(w, B, inp, dt) {
   B.wall = blocked(w, B.x + 1.5, B.y) ? 1 : blocked(w, B.x - 1.5, B.y) ? -1 : 0;
   B.cling = !B.ground && !swim && !B.climb && B.wall && inp.mx * B.wall > 0.3 ? B.wall : 0;
   let jumped = false;
-  if (B.buf > 0 && (B.coyote > 0 || swim)) { B.vy = swim ? -190 : -300; B.buf = 0; B.coyote = 0; jumped = true; }
-  else if (B.buf > 0 && B.cling) { B.vy = -285; B.vx = -B.cling * 175; B.face = -B.cling; B.buf = 0; B.cling = 0; jumped = true; }
+  if (B.buf > 0 && (B.coyote > 0 || swim)) { B.vy = swim ? -190 : -300 * jm; B.buf = 0; B.coyote = 0; jumped = true; }
+  else if (B.buf > 0 && B.cling) { B.vy = -285 * jm; B.vx = -B.cling * 175; B.face = -B.cling; B.buf = 0; B.cling = 0; jumped = true; }
   if (B.climb) { B.vy = -inp.my * 88; B.peakY = B.y; }
   else {
     B.vy += g * dt;

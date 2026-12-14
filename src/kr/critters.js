@@ -67,7 +67,7 @@ export function director(D, dt, ctx) {
   ctx.say('eater');
 }
 
-// one frame of one creature. ctx: { w, R, bodies: [[id, x, y, lamp]], fall(E, dt), hurt(id, a, why), chew(E), remove(E) }
+// one frame of one creature. ctx: { w, R, bodies: [[id, x, y, lamp, threat (skills: 3 draws them, 0.35 sends them to someone else)]], fall(E, dt), hurt(id, a, why), chew(E), remove(E) }
 export function stepCritter(E, dt, ctx) {
   E.t -= dt; E.bt -= dt;
   if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else stepMite(E, dt, ctx);
@@ -103,7 +103,7 @@ function stepEater(E, dt, ctx) {
 function stepMite(E, dt, ctx) {
   const { w } = ctx; ctx.fall(E, dt); E.life -= dt;
   // the nearest lamp that's on
-  let best = null, bd = 300; for (const b of ctx.bodies) { if (!b[3]) continue; const d = Math.hypot(b[1] - E.x, b[2] - 14 - E.y); if (d < bd) { bd = d; best = b; } }
+  let best = null, bd = 300, bs = 1e9; for (const b of ctx.bodies) { if (!b[3]) continue; const d = Math.hypot(b[1] - E.x, b[2] - 14 - E.y), sc = d / (b[4] || 1); if (d < 300 && sc < bs) { bs = sc; bd = d; best = b; } }
   if (best && bd < 14 && E.bt <= 0) { E.bt = 1; if (best[0] != null) ctx.hurt(best[0], 0.025, 'mites'); } // (a lamp the crew built has no id: they swarm it and bite nothing)
   if (E.vy === 0 && E.t <= 0 && onFloor(w, E, CRITTER.mite.r)) {
     if (best) { const dir = Math.sign(best[1] - E.x) || 1, up = best[2] - 14 < E.y - 16; E.vx = dir * (70 + Math.random() * 70); E.vy = -(up ? 235 : 150) - Math.random() * 40; E.t = 0.3 + Math.random() * 0.4; E.f = dir < 0 ? 1 : 0; E.life = Math.max(E.life, 20); }
@@ -118,7 +118,7 @@ function stepMite(E, dt, ctx) {
 function stepWalker(E, dt, ctx) {
   const { w } = ctx, r = CRITTER.walker.r; ctx.fall(E, dt);
   if (E.st === 1) { E.vx = 0; if (E.t <= 0) ctx.burst(E, null); return; }
-  let best = null, bd = 230; for (const b of ctx.bodies) { if (b[0] == null) continue; const d = Math.hypot(b[1] - E.x, b[2] - 14 - E.y); if (d < bd) { bd = d; best = b; } }
+  let best = null, bd = 230, bs = 1e9; for (const b of ctx.bodies) { if (b[0] == null) continue; const d = Math.hypot(b[1] - E.x, b[2] - 14 - E.y), sc = d / (b[4] || 1); if (d < 230 && sc < bs) { bs = sc; bd = d; best = b; } }
   if (best && bd < 44) { E.st = 1; E.t = 0.9; ctx.swell(E); return; }
   if (E.vy === 0 && E.t <= 0 && onFloor(w, E, r)) {
     if (best) E.dir = Math.sign(best[1] - E.x) || 1; else if (Math.random() < 0.22) E.dir = -E.dir;
