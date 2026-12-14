@@ -12,6 +12,11 @@ export const CRITTER = { eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler:
 // jack: hits of a jackhammer on her plates that tip her over. most: the share of her health she can lose in one spell on her back
 export const QUEEN = { hp: n => 20 + 16 * Math.max(1, n), feed: n => 3 + Math.max(1, n), bite: 0.3, lunge: 0.42, stun: 3.2, guard: 4, chew: 3.4, most: 0.34, jack: 10 };
 export const CLOUD = { r: 54, life: 16 }; // what a spore walker leaves behind
+// the Broodmother (the Bloom's guardian; her rules are in game.js, she does not move). hp: what one of her root bulbs takes from fire
+// (a burner lands four a second). puff, puffRage: seconds between the clouds she spits, and with two roots gone. cloud: how long one
+// hangs. clouds, most: how many clouds and walkers at once. walk: seconds between walkers. wrong: seconds between the spores a shut
+// bulb answers fire with. wilt: with every root gone she dries out by herself after this long, if nobody puts her down first
+export const BROOD = { hp: n => 10 + 6 * Math.max(1, n), puff: 7, puffRage: 4.5, cloud: 24, clouds: n => 4 + Math.max(1, n), most: n => 2 + Math.max(1, n), walk: 11, wrong: 5, wilt: 15 };
 const keep = m => m === M.METAL || m === M.DOOR || m === M.HEART || m === M.WATER; // what an eater can't get its teeth through
 // is it standing on something: the same two corners the fall (stepEnt) lands on, and the middle. Asking only about
 // the middle froze anything that came to rest on the edge of a step, with its middle over the drop

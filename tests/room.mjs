@@ -7,6 +7,7 @@
 // and the gore, a late joiner, the wreck of the Lucky Strike (its hold, its plating, the flight recorder), the drop lever and the miner it leaves behind, a camp night (the vote, a toast, ready,
 // the save), the layer under it, the heart and Play again, and losing the Rig. Skills: points, the screen, buying,
 // three special moves (keyboard, controller, phone), the camp table and the save.
+// The guardians: the Queen in her nest, and the Broodmother in a garden grown for the test (the test's descent has no Bloom).
 // Usage: npm test (or node tests/room.mjs after npm run build). Screenshots land in tests/out/.
 // Headless Chromium draws with SwiftShader (software): judge speed by draw calls, not fps.
 import { createRequire } from 'node:module';
@@ -58,6 +59,11 @@ try {
       if (N) for (let x = c0 + 2; x < c1 - 2; x++) { cols++; let open = 0; for (let y = fl - 5; y < fl; y++) { const m = top.mat[y * CW + x]; if (m === M.AIR) open++; if (m === M.WATER) wet++; } if (open >= 4) air++; const f = top.mat[fl * CW + x]; if (f !== M.AIR && f !== M.WATER && f !== M.SAND && f !== M.GRAVEL) floor++; }
       ok('The first layer ends in the Queen\'s nest: a dry cavern across the Rig\'s path, its floor level with the sills of the side doors', !!N && s0 && fl === top.rigStart.stopCy + WD.NEST_SILL && air > cols * 0.9 && floor === cols && !wet && c1 - c0 > RG.RW + 100 && top.boulders.filter(b => Math.abs(b.y - (N.y - 7)) < 1).length === 6, N ? `${air} of ${cols} columns open, floor ${floor}, wet ${wet}` : 'no nest');
       ok('No other layer has one', !bloom.nest && !glass.nest && !heart.nest && !WD.createWorld(4242, { layer: 0, last: true }).nest);
+      // the Broodmother's garden: only under a Bloom that has another layer below it
+      const Gd = bloom.garden, gf = Gd ? Gd.y / 4 : 0, at = (x, y) => bloom.mat[Math.floor(y / 4) * CW + Math.floor(x / 4)];
+      let roots = 0, inWay = 0; if (Gd) for (let i = 0; i < NC; i++) if (bloom.mat[i] === M.ROOT) { roots++; const x = i % CW; if (x >= bloom.rigStart.cx - 1 && x <= bloom.rigStart.cx + RG.RW) inWay++; }
+      ok('The Bloom ends in the Broodmother\'s garden: a cavern across the Rig\'s path with her four roots in it, one in the open, one from the roof, one shut in the wall, one under the floor', !!Gd && gf === bloom.rigStart.stopCy + WD.NEST_SILL && Gd.bulbs.length === 4 && Gd.bulbs.every(q => at(q.x, q.y) === M.AIR) && Gd.order.slice().sort().join() === '0,1,2,3' && Gd.bulbs[1].y < Gd.y - 60 && Gd.bulbs[3].y > Gd.y + 20 && (Gd.bulbs[2].x < Gd.x0 || Gd.bulbs[2].x > Gd.x1) && roots > 60 && !inWay, Gd ? `${roots} grains of root, ${inWay} in the Rig's way, she feeds in the order ${Gd.order.join('')}` : 'no garden');
+      ok('No other layer has one of those either', !top.garden && !glass.garden && !heart.garden && !WD.createWorld(4242, { layer: 1, last: true, biome: 'fungal' }).garden);
     }
     ok('The Bloom is loam and caverns full of glowing fungus', share(bloom, M.FUNGUS) > 0.015 && share(bloom, M.AIR) > 0.25 && !share(bloom, M.HEART), `${(share(bloom, M.FUNGUS) * 100).toFixed(1)}% fungus`);
     ok('The Glass is slabs seamed with crystal, with geodes shut in the rock', share(glass, M.CRYST) > 0.025 && glass.geodes.length >= 3 && !share(glass, M.FUNGUS), `${(share(glass, M.CRYST) * 100).toFixed(1)}% crystal, ${glass.geodes.length} geodes`);
@@ -869,6 +875,88 @@ try {
     ok('Fed what she wants, she lets go of the Rig and takes only that much', await waitFor(host, () => KR.queen() && KR.queen().st === 7 && KR.rig.held === 0, null, 10000) && await waitFor(f2, n => KR.pack[0] === 14 - (3 + n) && KR.pack[1] === 1, crewN, 8000) && await kr(f2, () => KR.suit > 0.99) && await kr(host, h => KR.rig.hull === h, at2.hull), `${await qs()}, pack ${await kr(f2, () => KR.pack.join())}`);
     ok('She goes back into the rock, the planet likes the crew better for it, and all seven get a skill point', (await Promise.all(all.map(p => waitFor(p, id => !KR.ents.has(id) && document.querySelector('.kr-boss').hidden && KR.todo().includes('drop'), qid2, 30000)))).every(Boolean) && await waitFor(f1, was => KR.run.mood > 0.55 && Object.values(KR.run.sk).map(v => v.p - 2).join() === was && KR.run.diary.some(e => /fed the Queen/.test(e.x)), sk0, 10000), `mood ${await kr(host, () => KR.run.mood.toFixed(2))}`);
     await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; }))); await host.bringToFront();
+  }
+
+  // ---- the Broodmother: the Bloom's guardian. The test's descent has no Bloom, so her garden is grown here, away from the Rig ----
+  {
+    // (her state, or a root's, as this machine has it: the host has the thing itself, everyone else the bits the host sends)
+    await Promise.all(all.map(p => kr(p, () => { window.__st = E => !E ? -1 : KIT.net.host ? E.st : (E.f | 0) & (E.k === 'brood' ? 7 : 3); })));
+    const bs = () => kr(host, () => { const b = KR.brood(); return (b ? `doing ${b.st}, ${b.n} of ${b.max} roots burnt, roots ${b.bulbs.map(q => `${q.i}:${q.st}:${q.hp.toFixed(1)}`).join(' ')}` : 'no Broodmother') + `, held ${KR.rig.held}, mood ${KR.run.mood.toFixed(2)}, diary ${KR.run.diary.length}`; });
+    const hostHas = async p => { const i = await idOf(p), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    const count = k => kr(host, k => [...KR.ents.values()].filter(E => E.k === k).length, k), sweep = (...ks) => kr(host, ks => { for (const E of [...KR.ents.values()]) if (ks.includes(E.k)) KR.ents.delete(E.id); }, ks);
+    const m0 = await kr(host, () => { KR.calm = true; KR.simOff = true; const m = KR.run.mood; KR.moodBy(-0.1 - m); return m; }); await sweep('walker', 'spore', 'eater');
+    const N = await kr(host, () => KR.makeGarden()), bid = await kr(host, () => KR.spawnBrood()), B0 = await kr(host, () => KR.brood()), crewN = all.length, ids = B0.bulbs.map(b => b.id), order = B0.order, d = -N.side; // (d: the way the garden opens from her wall)
+    const sees = (p, bid, ids, want, ms = 15000) => waitFor(p, ([bid, ids, want]) => __st(KR.ents.get(bid)) === want[0] && ids.every((id, i) => __st(KR.ents.get(id)) === want[1][i]), [bid, ids, want], ms);
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean);
+    const want = (open, k = 1) => [0, 1, 2, 3].map(i => order.indexOf(i) < open ? 2 : order.indexOf(i) === open ? k : 0); // (the roots before this one burnt, this one open, the rest shut)
+    const barSays = re => everyone(p => waitFor(p, src => { const el = document.querySelector('.kr-boss'); return !el.hidden && el.querySelector('b').textContent === 'THE BROODMOTHER' && new RegExp(src).test(el.querySelector('small').textContent) && !!KR.boss && KR.boss.k === 'brood'; }, re.source, 10000));
+    ok('The Broodmother sleeps in her garden with her four roots shut, on every machine, and her roots have the Rig: the list says so', bid > 0 && B0.max === 4 && B0.bulbs.every(b => b.max === 10 + 6 * crewN) && await everyone(p => sees(p, bid, ids, [0, [0, 0, 0, 0]])) && await everyone(p => waitFor(p, () => KR.rig.held === 3 && KR.todo().includes('held') && !KR.todo().includes('drop') && document.querySelector('.kr-boss').hidden, null, 10000)), await bs());
+    await host.bringToFront(); await kr(host, () => { const s = KR.station('throttle'); KR.goto(s.x, s.y); });
+    const locked = await waitFor(host, () => /lever is locked: the Broodmother has her roots/.test(document.querySelector('.nk-prompt').textContent) && KR.t > KR.menuT, null, 8000); await host.keyboard.press('KeyE'); await pause(host, 900);
+    ok('The drop lever is locked while her roots are round the hull', locked && await kr(host, () => KR.rig.drop === 0 && KR.rig.held === 3 && !KR.over), await kr(host, () => document.querySelector('.nk-prompt').textContent));
+    // one miner walks in and puts a jackhammer to her
+    const by = { x: N.bx + d * 30, y: N.y }; await caveAt(f1, by);
+    await kr(f1, ([s, d]) => { KR.goto(s.x, s.y - 2); KR.me.face = -d; KR.suit = 1; KR.tank = 1; }, [by, d]); await hostHas(f1);
+    await kr(f1, a => KR.fire('jack', a), d > 0 ? Math.PI : 0);
+    ok('A jackhammer on her bark wakes her angry: she has a bar, it says which root, and every machine sees the same one open', await everyone(p => sees(p, bid, ids, [1, want(0)])) && await barSays(/^Root 1 of 4/), await bs());
+    await f1.bringToFront(); await pause(f1, 500); await f1.screenshot({ path: 'tests/out/brood.png' }); await host.bringToFront();
+    // her own clock, let run for one breath (the rest of this section holds it still): with a root whole she spits spores at whoever is near
+    await kr(host, () => { KR.broodSet({ pt: 0.01, wt: 999 }); KR.simOff = false; });
+    const spat = await everyone(p => waitFor(p, () => [...KR.ents.values()].some(E => E.k === 'spore'), null, 10000));
+    const cloud = await kr(host, () => { KR.simOff = true; const S = [...KR.ents.values()].find(E => E.k === 'spore'); if (!S) return 9999; let near = Math.hypot(KR.me.x - S.x, KR.me.y - 20 - S.y); for (const P of KR.players.values()) if (P.last) near = Math.min(near, Math.hypot(P.last.x - S.x, P.last.y - 20 - S.y)); return Math.round(near); });
+    ok('While a root is whole she spits clouds of spores at the crew, wherever they are standing', spat && cloud < 60, `the cloud is ${cloud} px from the nearest miner`);
+    await sweep('spore'); await Promise.all(all.map(p => kr(p, () => { KR.suit = 1; KR.tank = 1; })));
+    // fire on a root she is not feeding from: the burner, then the cutter, on the last one she will get to
+    const shut = await kr(host, ([i, id]) => { KR.bulbHit(i, 5, 'pick', id); KR.bulbHit(i, 5, 'cut', id); const b = KR.brood(); return { hp: b.bulbs[i].hp, max: b.bulbs[i].max, st: b.bulbs[i].st, n: b.n, spores: [...KR.ents.values()].filter(E => E.k === 'spore').length }; }, [order[3], f1id]);
+    ok('Fire on a root she is not feeding from burns nothing, and gets one cloud of spores in the face', shut.hp === shut.max && shut.st === 0 && shut.n === 0 && shut.spores === 1, JSON.stringify(shut));
+    await sweep('spore');
+    // the four roots in her order: the first to hand that a miner can stand beside gets a real burner, the others the host's hand
+    const opened = [], bar = []; let real = null, deaf = null, dropped = 0;
+    for (let k = 0; k < 4; k++) {
+      const i = order[k], b = B0.bulbs[i];
+      opened.push(await everyone(p => sees(p, bid, ids, [1, want(k)])) && await barSays(new RegExp(`^Root ${k + 1} of 4`)));
+      if (k === 0) deaf = await kr(host, ([i, id]) => { KR.bulbHit(i, 5, 'jack', id); KR.bulbHit(i, 5, 'kick', id); const q = KR.brood().bulbs[i]; return { hp: q.hp, max: q.max, st: q.st }; }, [i, f1id]);
+      if (i === 1 || real) await kr(host, ([i, id, kind]) => KR.bulbHit(i, 999, kind, id), [i, f2id, k % 2 ? 'boom' : 'cut']);
+      else {
+        // the host's hand burns it down to its last, and every machine's bar shows that; then the miner's own burner, held on
+        await kr(host, ([i, id]) => { const q = KR.brood().bulbs[i]; KR.bulbHit(i, q.hp - 4, 'pick', id); }, [i, f1id]);
+        bar.push(await everyone(p => waitFor(p, () => KR.boss && KR.boss.hp > 0 && KR.boss.hp < 0.2, null, 10000)));
+        const s = i === 0 ? { x: b.x - d * 24, y: b.y + 9, f: d } : { x: b.x - 12, y: b.y + 9, f: 1 };
+        await caveAt(f1, s); await kr(f1, s => { KR.goto(s.x, s.y); KR.me.face = s.f; KR.suit = 1; KR.tank = 1; }, s); await hostHas(f1);
+        real = await kr(f1, async ([id, f]) => { const t0 = performance.now(); let n = 0; while (performance.now() - t0 < 12000 && __st(KR.ents.get(id)) === 1) { KIT.net.send({ t: 'dig', a: f > 0 ? 0 : Math.PI, x: KR.me.x, y: KR.me.y }); n++; await new Promise(r => setTimeout(r, 85)); } return { root: 0, st: __st(KR.ents.get(id)), ticks: n, seconds: +((performance.now() - t0) / 1000).toFixed(1), pinned: !!KR.pinned, at: `${Math.round(KR.me.x)},${Math.round(KR.me.y)}` }; }, [ids[i], s.f]);
+        real.root = i; real.spot = `${Math.round(s.x)},${Math.round(s.y)}`;
+      }
+      if (k === 0) { await waitFor(host, () => KR.brood().n === 1, null, 8000); dropped = await count('walker'); }
+    }
+    ok('A jackhammer or a boot on the root she feeds from does nothing: only fire burns it', !!deaf && deaf.hp === deaf.max && deaf.st === 1, JSON.stringify(deaf));
+    ok('A burner held on the open root burns it through, and the bar over her head shows how much of it is left on every machine', !!real && real.st === 2 && bar.every(Boolean) && bar.length === 1, JSON.stringify(real));
+    ok('When a root goes she drops walkers, and the next root opens: each in her order, one at a time, the same on every machine', opened.every(Boolean) && opened.length === 4 && dropped >= 1 && dropped <= 2, `opened ${opened.map(Number).join('')}, ${dropped} walkers after the first root, ${await bs()}`);
+    await sweep('walker');
+    ok('With every root burnt she wilts, and the bar says to put her down: her roots still have the Rig', await everyone(p => sees(p, bid, ids, [2, [2, 2, 2, 2]])) && await barSays(/^Every root is gone/) && await everyone(p => kr(p, () => KR.rig.held === 3)) && await kr(host, () => KR.run.diary.filter(e => /of the Broodmother's roots/.test(e.x)).length === 4), await bs());
+    // a real boot from another miner, and a cloud of her spores hanging about to die with her
+    const sk1 = await kr(host, () => Object.values(KR.run.sk).map(v => v.p).join()), mood1 = await kr(host, ([N, d]) => { KR.ents.get(KR.spawnEnt('spore', N.bx + d * 90, N.y - 30)).life = 20; return KR.run.mood; }, [N, d]);
+    await kr(f2, ([s, d]) => { KR.goto(s.x, s.y - 2); KR.me.face = -d; KR.suit = 1; KR.tank = 1; }, [by, d]); await hostHas(f2);
+    await kr(f2, () => KIT.net.send({ t: 'kick', x: KR.me.x, y: KR.me.y - 10, f: KR.me.face }));
+    // (what one miner's machine has afterwards, for the day one of these misses: the points, the mood, the last of the diary, the list)
+    const after = p => kr(p, () => `points ${Object.values(KR.run.sk).map(v => v.p).join()}, mood ${KR.run.mood.toFixed(2)}, list ${KR.todo().join()}, held ${KR.rig.held}, bar ${document.querySelector('.kr-boss').hidden ? 'hidden' : 'up'}, boss ${JSON.stringify(KR.boss)}, diary: ${KR.run.diary.slice(-3).map(e => e.x).join(' / ')}`);
+    const gone = await everyone(p => waitFor(p, ([bid, ids]) => !KR.ents.has(bid) && !KR.boss && document.querySelector('.kr-boss').hidden && KR.rig.held === 0 && KR.todo().includes('drop') && ids.every(id => __st(KR.ents.get(id)) === 2), [bid, ids], 15000));
+    const paid = await waitFor(f1, was => Object.values(KR.run.sk).map(v => v.p - 1).join() === was && KR.run.diary.some(e => /put the Broodmother down with a boot/.test(e.x)), sk1, 10000) && await kr(host, m => KR.run.mood < m - 0.1, mood1), clouds = await count('spore'); // (the mood is the host's: the others are told when it crosses a step)
+    ok('Wilted, a boot puts her down: the bar goes, the lever is free, her spores die with her, the planet minds, and all seven get a skill point', gone && paid && clouds === 0, `gone ${gone}, paid ${paid} (points were ${sk1}, mood ${mood1.toFixed(2)}), ${clouds} clouds left; one miner has: ${await after(f1)}; the host: ${await bs()}`);
+    // a planet the crew has been kind to has a Broodmother with one rotten root, who only wants it cut out
+    await sweep('walker', 'spore', 'ore', 'shard'); await kr(host, () => KR.moodBy(0.6 - KR.run.mood));
+    const bid2 = await kr(host, () => { const id = KR.spawnBrood(); KR.wakeBrood(false); return id; }), ids2 = (await kr(host, () => KR.brood())).bulbs.map(b => b.id), rot = order[0], rotten = [0, 1, 2, 3].map(i => i === rot ? 3 : 0);
+    ok('On a kind planet she wakes with one rotten root and only wants it cut out: every machine sees which, and her roots keep the Rig until it is', bid2 > 0 && ids2.length === 4 && await everyone(p => sees(p, bid2, ids2, [6, rotten])) && await barSays(/wants the rot cut out/) && await everyone(p => kr(p, () => KR.rig.held === 4 && KR.todo().includes('held') && KR.boss.calm === 1)), await bs());
+    await kr(host, ([i, id]) => KR.bulbHit(i, 3, 'pick', id), [order[2], f1id]);
+    ok('Burn a healthy root instead and it is a fight after all', await everyone(p => sees(p, bid2, ids2, [1, want(0)])) && await barSays(/^Root 1 of 4/) && await everyone(p => waitFor(p, () => KR.rig.held === 3, null, 8000)), await bs());
+    await kr(host, () => { KR.broodSet({ st: 0 }); KR.wakeBrood(false); }); await everyone(p => sees(p, bid2, ids2, [6, rotten]));
+    const sk2 = await kr(host, () => Object.values(KR.run.sk).map(v => v.p).join()), mood2 = await kr(host, () => KR.run.mood);
+    await kr(host, ([i, id]) => { KR.bulbHit(i, 5, 'jack', id); KR.bulbHit(i, 999, 'cut', id); }, [rot, f2id]);
+    const let2 = await everyone(p => waitFor(p, ([bid, id]) => __st(KR.ents.get(bid)) === 7 && __st(KR.ents.get(id)) === 2 && KR.rig.held === 0 && document.querySelector('.kr-boss').hidden && KR.todo().includes('drop'), [bid2, ids2[rot]], 15000));
+    const paid2 = await waitFor(f1, was => Object.values(KR.run.sk).map(v => v.p - 1).join() === was && KR.run.diary.some(e => /cut the rot out of the Broodmother/.test(e.x)), sk2, 10000) && await kr(host, m => KR.run.mood > m + 0.1, mood2);
+    ok('The rot burnt out, she lets the Rig go and stays where she is: the planet likes the crew better for it, and all seven get a skill point', let2 && paid2, `let go ${let2}, paid ${paid2} (points were ${sk2}, mood ${mood2.toFixed(2)}); one miner has: ${await after(f1)}; the host: ${await bs()}`);
+    // put away: nothing of hers is left for the sections below, and the planet feels as it did
+    await sweep('brood', 'bulb', 'walker', 'spore', 'ore', 'shard'); await kr(host, m => { KR.moodBy(m - KR.run.mood); KR.simOff = false; }, m0);
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; KR.tank = 1; }))); await everyone(p => waitFor(p, () => KR.rig.held === 0 && !KR.boss, null, 10000)); await host.bringToFront();
   }
 
   // ---- the floor of the first layer: the drop lever, a camp night, a save, and the layer under it ----

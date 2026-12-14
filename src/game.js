@@ -10,14 +10,14 @@ import { CONFIG, TEST } from './kit/config.js';
 import { Interp } from './kit/net.js';
 import { showResults } from './kit/ui.js';
 import { sfx, loadSound } from './kit/audio.js';
-import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, matPx, setCell, fillDisc, heal } from './kr/world.js';
+import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, matPx, setCell, fillDisc, heal, garden, NEST_SILL, RIG_W } from './kr/world.js';
 import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon } from './kr/art.js';
 import { createBody, stepBody, isBlocked } from './kr/miner.js';
 import * as RIG from './kr/rig.js';
 import { line as poopLine, clean, DEATHS } from './kr/poop.js';
 import { createHub } from './kr/hub.js';
-import { CRITTER, CLOUD, QUEEN, initCritter, stepCritter, director, hear, openSpot } from './kr/critters.js';
+import { CRITTER, CLOUD, QUEEN, BROOD, initCritter, stepCritter, director, hear, openSpot } from './kr/critters.js';
 import * as BUILD from './kr/build.js';
 import { TOOLS, DEFAULT_BELT, fullAmmo, createTools, CUT_REACH, HOOK_RANGE } from './kr/tools.js';
 import { MEALS, TOASTS, mealOf, createCamp, banter } from './kr/camp.js';
@@ -75,6 +75,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   G.spawnEnt = (k, x, y) => spawnEnt(k, x, y).id;
   // the Queen: put her in her nest, see her numbers, set them, hit her as the host's own miner, wake her
   G.spawnQueen = () => { const E = spawnQueen(); return E ? E.id : 0; }; G.queen = () => { const E = queenOf(); return E && { id: E.id, x: E.x, y: E.y, st: E.st, hp: E.hp, max: E.max, calm: E.calm, fed: E.fed, rage: E.rage, guard: E.guard, jack: E.jack, took: E.took, f: E.f }; };
+  // the Broodmother: grow a garden in the world that is here (anywhere: gx is the middle in grains, gy the floor), put her in it, look at her, set her
+  G.makeGarden = (gx, gy) => { const w = G.w, R = G.rig; gx = gx ?? (R.cx > CW / 2 ? 150 : CW - 150); gy = gy ?? R.cy + 20; garden(w, 77, gx, gy, (i, m) => setCell(w, i, m)); const N = w.garden; return { x: N.x, y: N.y, x0: N.x0, x1: N.x1, side: N.side, bx: N.bx, by: N.by, bulbs: N.bulbs, order: N.order }; };
+  G.spawnBrood = () => { const E = spawnBrood(); return E ? E.id : 0; };
+  G.brood = () => { const E = broodOf(); return E && { id: E.id, x: E.x, y: E.y, st: E.st, n: E.n, max: E.max, order: E.order, bulbs: bulbsOf().map(b => ({ id: b.id, i: b.i, st: b.st, hp: b.hp, max: b.max, x: b.x, y: b.y })) }; };
+  G.broodSet = o => { const E = broodOf(); if (E) Object.assign(E, o); sendBoss(); }; G.wakeBrood = angry => wakeBrood(broodOf(), null, !!angry);
+  G.bulbHit = (i, dmg, kind, by) => { const b = i < 0 ? broodOf() : bulbsOf().find(b => b.i === i); if (b) broodHit(b, by ?? net.myId, dmg, kind); };
   G.queenSet = o => { const E = queenOf(); if (E) Object.assign(E, o); sendBoss(); }; G.queenHit = (dmg, kind) => queenHit(queenOf(), net.myId, dmg, kind); G.wakeQueen = angry => wakeQueen(queenOf(), null, !!angry);
   // the host makes a pocket in solid ground with a wall of regolith to its right; a miner goes there to dig
   G.makeSpot = (far = 0) => { // (far: at least that many px from the Rig's bridge)
@@ -571,7 +577,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const posOf = id => { if (id === net.myId) return G.dead ? null : G.me; const P = G.players.get(id); return P && P.last && !P.last.d ? P.last : null; };
 
   // ---------- loose things (host simulates; everyone else draws them from snapshots) ----------
-  const KIND = { boulder: { r: 7, spr: SP.boulder }, ore: { r: 4, spr: SP.ore, slot: 0 }, shard: { r: 4, spr: SP.shard, slot: 2 }, ice: { r: 4, spr: SP.ice, slot: 1 }, eater: { r: CRITTER.eater.r, frames: CR.eater }, mite: { r: CRITTER.mite.r, frames: CR.mite }, crawler: { r: CRITTER.crawler.r, frames: CR.crawler, bare: CR.crawlerBare }, walker: { r: CRITTER.walker.r, frames: CR.walker }, queen: { r: CRITTER.queen.r, frames: CR.queen }, spore: { r: CLOUD.r }, charge: { r: 4, spr: SP.charge[0] }, foam: { r: 3, spr: SP.foam } };
+  const KIND = { boulder: { r: 7, spr: SP.boulder }, ore: { r: 4, spr: SP.ore, slot: 0 }, shard: { r: 4, spr: SP.shard, slot: 2 }, ice: { r: 4, spr: SP.ice, slot: 1 }, eater: { r: CRITTER.eater.r, frames: CR.eater }, mite: { r: CRITTER.mite.r, frames: CR.mite }, crawler: { r: CRITTER.crawler.r, frames: CR.crawler, bare: CR.crawlerBare }, walker: { r: CRITTER.walker.r, frames: CR.walker }, queen: { r: CRITTER.queen.r, frames: CR.queen }, spore: { r: CLOUD.r }, charge: { r: 4, spr: SP.charge[0] }, foam: { r: 3, spr: SP.foam }, brood: { r: 22, frames: CR.brood }, bulb: { r: 9, frames: CR.bulb } };
+  const STILL = { brood: 1, bulb: 1 }; // rooted: nothing moves them, and only broodHit hurts them
   function spawnEnt(k, x, y, vx = 0, vy = 0) { const E = { id: G.entId++, k, x, y, vx, vy, r: KIND[k].r, age: 0 }; if (CRITTER[k]) initCritter(E, G.rig); G.ents.set(E.id, E); return E; }
   function stepEnt(E, dt) {
     // in steps of 3 px at most. A frame's flight can be longer than a deck or a hull is thick (two grains), and a thing that only looked at
@@ -643,6 +650,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     let n = 0;
     for (const E of G.ents.values()) {
       if (E.k === 'spore') { if (kind === 'cut' && segDist(E.x, E.y, ax, ay, bx, by2) < E.r * 0.85) burnCloud(E); continue; }
+      if (STILL[E.k]) { if (segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach) continue; n++; broodHit(E, by, dmg * (modOf(by)['d_' + kind] || 1), kind); continue; }
       if (E.k === 'queen') { if (Math.min(segDist(E.x - 27, E.y, ax, ay, bx, by2), segDist(E.x - 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 27, E.y, ax, ay, bx, by2)) > E.r + reach || hullBlocks(ax, ay, E.x + Math.max(-27, Math.min(27, ax - E.x)), E.y)) continue; n++; } // (80 px of her: anywhere along it)
       else if (!CRITTER[E.k] || segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach || hullBlocks(ax, ay, E.x, E.y)) continue; else n++;
       if (E.k === 'queen') { const sk = modOf(by); queenHit(E, by, dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1), kind); if (sk.mark) E.mark = G.t + 8; continue; }
@@ -672,7 +680,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // ---------- the Queen (host): the first layer's guardian. Her own rules are stepQueen in critters.js; what the crew does to her is here ----------
   const queenOf = () => { for (const E of G.ents.values()) if (E.k === 'queen') return E; return null; };
   function spawnQueen() { const N = G.w.nest; if (!net.host || !N || queenOf()) return null; const E = spawnEnt('queen', N.qx, N.qy); E.hp = E.max = QUEEN.hp(net.players.size); return E; }
-  const sendBoss = () => { const E = queenOf(); G.bossT = 0; net.broadcast(E ? { t: 'boss', id: E.id, st: E.st, hp: +Math.max(0, E.hp / E.max).toFixed(3), calm: E.calm ? 1 : 0, fed: E.fed, want: QUEEN.feed(net.players.size), rage: E.rage } : { t: 'boss' }); };
+  const sendBoss = () => { const E = queenOf(), Bm = E ? null : broodOf(); G.bossT = 0; if (Bm) { const o = bulbsOf().find(b => b.st === 1 || b.st === 3); net.broadcast({ t: 'boss', id: Bm.id, k: 'brood', st: Bm.st, n: Bm.n, max: Bm.max, hp: o ? +Math.max(0, o.hp / o.max).toFixed(3) : 0, calm: Bm.st === 6 ? 1 : 0 }); return; } net.broadcast(E ? { t: 'boss', id: E.id, st: E.st, hp: +Math.max(0, E.hp / E.max).toFixed(3), calm: E.calm ? 1 : 0, fed: E.fed, want: QUEEN.feed(net.players.size), rage: E.rage } : { t: 'boss' }); };
   // she wakes when the hull settles in her nest, when somebody walks into her, or when she is hit (then she is angry whatever the planet's mood).
   // A planet the crew has been kind to has a Queen who only wants feeding
   function wakeQueen(E, by, angry) {
@@ -763,12 +771,117 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
   // every frame: is she holding the Rig, the jackhammer's count wearing off, and the bar's numbers a few times a second
   function hostQueen(dt) {
-    const E = queenOf(), R = G.rig, held = E && E.st !== 7 && R.done && !R.last ? (E.calm ? 2 : 1) : 0;
+    const E = queenOf(), R = G.rig, Bm = hostBrood(dt), land = R.done && !R.last, held = E && E.st !== 7 && land ? (E.calm ? 2 : 1) : Bm && Bm.st !== 7 && land ? (Bm.st === 6 ? 4 : 3) : 0; // (R.held: 1 the Queen, 2 she wants feeding, 3 the Broodmother, 4 she wants pruning)
     if (held !== R.held) { R.held = held; if (held && R.drop > 0) R.drop = 0; sendRig(); }
+    if (!E && Bm) { if ((G.bossT = (G.bossT || 0) + dt) > 1 || Bm.st !== G.bossSt) { G.bossSt = Bm.st; sendBoss(); } return; }
     if (!E) { if (G.bossSt != null) { G.bossSt = null; sendBoss(); } return; } // (gone: the bar goes too)
     if (E.st === 0 && !G.said.nest) for (const [id, bx, by] of critCtx.bodies) if (id != null && Math.abs(bx - E.x) < 230 && Math.abs(by - E.y) < 90) { G.said.nest = true; poop('nest', id, true); break; }
     if (E.jack > 0 && G.t - (E.jackT || 0) > 0.7) E.jack = Math.max(0, E.jack - dt * 6);
     if ((G.bossT = (G.bossT || 0) + dt) > 1 || E.st !== G.bossSt) { G.bossSt = E.st; sendBoss(); }
+  }
+  // ---------- the Broodmother (host): the Bloom's guardian. Rooted in her garden (w.garden), she cannot be hurt: her four roots
+  // come up as four bulbs, she feeds from one at a time, and only that one is open. Fire burns an open bulb through (the burner,
+  // the cutter, a blast); a shut one answers fire with spores in the face. While any root is whole she spits clouds at the crew and
+  // drops walkers, and the lever is locked. With the last one gone she wilts, and any blow puts her down. A planet the crew has
+  // been kind to has a Broodmother with one rotten root who only wants it cut out: burn that one and nothing else ----------
+  const broodOf = () => { for (const E of G.ents.values()) if (E.k === 'brood') return E; return null; };
+  const bulbsOf = () => [...G.ents.values()].filter(E => E.k === 'bulb').sort((a, b) => a.i - b.i);
+  const stillBits = E => E.k === 'brood' ? E.st | (E.f ? 16 : 0) | (E.spitT > G.t ? 32 : 0) : E.st | (E.hot > G.t ? 4 : 0);
+  function spawnBrood() {
+    const N = G.w.garden; if (!net.host || !N || broodOf()) return null;
+    for (const b of bulbsOf()) G.ents.delete(b.id); // (the burnt roots of one that was here before)
+    const E = spawnEnt('brood', N.bx, N.by - 26); Object.assign(E, { st: 0, n: 0, max: N.bulbs.length, f: N.side < 0 ? 0 : 1, order: N.order.slice(), pt: 3, wt: 6, next: 0, spitT: 0 });
+    N.bulbs.forEach((b, i) => { const B = spawnEnt('bulb', b.x, b.y); B.i = i; B.st = 0; B.hp = B.max = BROOD.hp(net.players.size); B.wt = 0; B.hot = 0; });
+    return E;
+  }
+  // she wakes when the Rig lands, when a miner comes close, or when she or a root is touched (then she is angry whatever the planet's mood)
+  function wakeBrood(E, by, angry) {
+    if (!(E.st === 0 || (angry && E.st === 6))) return; const was = E.st, w = G.w;
+    E.st = !angry && moodStep(G.run.mood) >= 3 ? 6 : 1; E.pt = 3; E.wt = 7; E.next = 0;
+    const B = bulbsOf(), first = B.find(b => b.i === E.order[E.n]); for (const b of B) if (b.st !== 2) b.st = 0; if (first) first.st = E.st === 6 ? 3 : 1;
+    net.broadcast({ t: 'fx', k: 'bwake', x: r1(E.x), y: r1(E.y), c: E.st === 6 ? 1 : 0 }); noise(E.x, E.y, 420);
+    if (was === 6) poop('broodMad', by, true);
+    else if (!E.woke) { E.woke = 1; poop(E.st === 6 ? 'broodCalm' : 'brood', by, true); diary(E.st === 6 ? 'The Broodmother woke up, and only asked for something' : 'The Broodmother woke up'); if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'brood', true) : barkNear(E.x, E.y, 620, 'brood', null, true)), 2400); }
+    sendBoss();
+  }
+  // anything the crew does to her or to a bulb. kind: pick (the burner), cut, boom are fire; everything else is not
+  function broodHit(E, by, dmg, kind) {
+    const Q = broodOf(); if (!Q || G.over || !net.host) return; const fire = kind === 'pick' || kind === 'cut' || kind === 'boom';
+    const thunk = (o, k) => { if (G.t > (o.ct || 0)) { o.ct = G.t + 0.45; net.broadcast({ t: 'fx', k: 'bthunk', x: r1(o.x), y: r1(o.y) }); if (k && !G.said[k]) { G.said[k] = true; poop(k, by, true); } } };
+    if (E.k === 'brood') {
+      if (Q.st === 0 || Q.st === 6) return wakeBrood(Q, by, true);   // hurt her while she sleeps or waits, and it is a fight
+      if (Q.st === 2) return killBrood(Q, by, kind);                 // wilted: any blow at all
+      if (Q.st === 1) thunk(Q, 'broodBark');                         // rooted and whole: nothing gets through her
+      return;
+    }
+    if (E.st === 2 || Q.st === 2 || Q.st === 7) return;              // burnt out, or it is over
+    if (Q.st === 0) wakeBrood(Q, by, true);                          // touching a root wakes her
+    if (E.st === 0) {                                                // shut: fire gets spores back
+      if (!fire) return thunk(E);
+      if (Q.st === 6) return wakeBrood(Q, by, true);                 // a healthy root burnt on a kind planet
+      if (G.t > E.wt) { E.wt = G.t + BROOD.wrong; const S = spawnEnt('spore', E.x, E.y - 4); S.life = 9; net.broadcast({ t: 'fx', k: 'puff', x: r1(E.x), y: r1(E.y + 8) }); if (!G.said.wrongRoot) { G.said.wrongRoot = true; poop('wrongRoot', by, true); } }
+      return;
+    }
+    if (!fire) return thunk(E, 'rootFire');                          // open, but only fire burns it
+    E.hp -= dmg; E.hot = G.t + 0.35;
+    if (E.hp <= 1e-6) cutRoot(Q, E, by);
+  }
+  function cutRoot(Q, E, by) {
+    E.st = 2; E.hp = 0; Q.n++; const n = net.players.size;
+    net.broadcast({ t: 'fx', k: 'rootcut', x: r1(E.x), y: r1(E.y), q: [r1(Q.x), r1(Q.y)] }); noise(E.x, E.y, 460);
+    if (Q.st === 6) return pruneBrood(Q, by);
+    diary(`${by != null ? nameOf(by) : 'The crew'} burnt through ${['the first', 'a second', 'a third', 'the last'][Math.min(3, Q.n - 1)]} of the Broodmother's roots`);
+    if (Q.n >= Q.max) { Q.st = 2; Q.t = BROOD.wilt; poop('wilt', by, true); }
+    else { Q.next = G.t + 2.2; Q.pt = Math.min(Q.pt, 1.2); for (let k = 0; k < (n > 3 ? 2 : 1); k++) dropWalker(Q); if (!G.said.rootCut) { G.said.rootCut = true; poop('rootCut', by, true); } }
+    sendBoss();
+  }
+  const paidBrood = () => { G.run.sk = givePoints(G.run.sk, 1); net.broadcast({ t: 'sk', sk: G.run.sk, why: 1 }); }; // a skill point for every one of the seven, as the Queen pays
+  function pruneBrood(Q, by) {
+    Q.st = 7; for (const b of bulbsOf()) if (b.st !== 2) b.st = 0;
+    net.broadcast({ t: 'fx', k: 'bprune', x: r1(Q.x), y: r1(Q.y) }); moodBy(0.12); poop('pruned', by, true);
+    diary(`${by != null ? nameOf(by) : 'The crew'} cut the rot out of the Broodmother, and she let the Rig go`); paidBrood();
+    const w = G.w; if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'broodFed', true) : radio('broodFed')), 2600);
+    sendBoss();
+  }
+  function killBrood(Q, by, kind) {
+    G.ents.delete(Q.id); const n = net.players.size, w = G.w;
+    for (const E of [...G.ents.values()]) { if (E.k === 'spore' && Math.hypot(E.x - Q.x, E.y - Q.y) < 1200) burnCloud(E); else if (E.k === 'bulb') E.st = 2; } // her spores die with her
+    net.broadcast({ t: 'fx', k: 'bdie', x: r1(Q.x), y: r1(Q.y) }); noise(Q.x, Q.y, 460);
+    for (let k = 0; k < 8 + n * 2; k++) spawnEnt(k % 4 === 3 ? 'shard' : 'ore', Q.x + (Math.random() - 0.5) * 40, Q.y - 6, (Math.random() - 0.5) * 260, -120 - Math.random() * 200);
+    if (by != null) { const st = G.stats[by]; st && st.kills++; }
+    moodBy(-0.12); poop(kind === 'kick' ? 'broodKick' : by == null ? 'broodDry' : 'broodDead', by, true);
+    diary(by != null ? `${nameOf(by)} put the Broodmother down${kind === 'kick' ? ' with a boot' : kind === 'boom' ? ' with a charge' : ''}` : 'The Broodmother dried out and died'); paidBrood();
+    if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'broodDead', true) : radio('broodDead')), 2600);
+    sendBoss();
+  }
+  // a walker out of her skirt, on the side she faces, while there are not too many about
+  function dropWalker(Q) {
+    let n = 0; for (const E of G.ents.values()) if (E.k === 'walker' && Math.hypot(E.x - Q.x, E.y - Q.y) < 900) n++; if (n >= BROOD.most(net.players.size)) return;
+    const d = Q.f ? -1 : 1, E = spawnEnt('walker', Q.x + d * (30 + Math.random() * 16), Q.y + 12); net.broadcast({ t: 'fx', k: 'bthunk', x: r1(E.x), y: r1(E.y) });
+  }
+  // a cloud of spores where one of the crew is standing (aboard or not: it gets in through the vents), while there are not too many
+  function spit(Q) {
+    let n = 0; for (const E of G.ents.values()) if (E.k === 'spore' && Math.hypot(E.x - Q.x, E.y - Q.y) < 1200) n++; if (n >= BROOD.clouds(net.players.size)) return;
+    const near = critCtx.bodies.filter(([id, bx, by]) => id != null && Math.hypot(bx - Q.x, by - Q.y) < 900 && !deadNow(id)); if (!near.length) return;
+    const [, bx, by] = near[Math.floor(Math.random() * near.length)], S = spawnEnt('spore', bx + (Math.random() - 0.5) * 50, by - 16 - Math.random() * 16); S.life = BROOD.cloud;
+    Q.spitT = G.t + 0.7; net.broadcast({ t: 'fx', k: 'bspit', x: r1(Q.x), y: r1(Q.y), q: [r1(S.x), r1(S.y)] });
+  }
+  const deadNow = id => id === net.myId ? G.dead > 0 : !!((G.players.get(id) || {}).last || {}).d;
+  // her clocks; answers her, for the lever and the bar (hostQueen)
+  function hostBrood(dt) {
+    const E = broodOf(); if (!E) return E;
+    // (the next root opens a breath after one is cut, whatever else is going on: it is what the crew did, not something she does to them)
+    if (E.st === 1 && E.next && G.t > E.next) { E.next = 0; const b = bulbsOf().find(b => b.i === E.order[E.n]); if (b) { b.st = 1; net.broadcast({ t: 'fx', k: 'rootopen', x: r1(b.x), y: r1(b.y) }); } sendBoss(); }
+    if (G.simOff) return E;
+    if (E.st === 0) {
+      if (G.rig.done) wakeBrood(E, null);
+      else for (const [id, bx, by] of critCtx.bodies) if (id != null && Math.abs(bx - E.x) < 170 && Math.abs(by - E.y) < 110) { wakeBrood(E, id); break; }
+      if (E.st === 0 && !G.said.garden) for (const [id, bx, by] of critCtx.bodies) if (id != null && Math.abs(bx - E.x) < 420 && Math.abs(by - E.y) < 160) { G.said.garden = true; poop('garden', id, true); break; }
+    } else if (E.st === 1) {
+      if ((E.pt -= dt) <= 0) { E.pt = E.n >= 2 ? BROOD.puffRage : BROOD.puff; spit(E); }
+      if ((E.wt -= dt) <= 0) { E.wt = BROOD.walk; dropWalker(E); }
+    } else if (E.st === 2 && (E.t -= dt) <= 0) killBrood(E, null, 'dry');
+    return E;
   }
   // ---------- the Queen (everyone): how she is drawn, her bar, and feeding her ----------
   function drawQueen(E, f) {
@@ -791,10 +904,39 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (!bossEl.hidden) { const p = view.toScreen(E.x, E.y - (st === 3 ? 30 : 44)); bossEl.style.left = p.x + 'px'; bossEl.style.top = p.y + 'px'; G.bossSeen = G.t; }
     if ((f & 128) && st !== 3 && Math.random() < 0.3) part(E.x + (Math.random() - 0.5) * 52, E.y - 18 - Math.random() * 10, 0, -20, [1, 0.9, 0.6], { t: 0.3, gl: true, g: 0 }); // just got up: her plates are shut tight
   }
+  // the Broodmother and her bulbs (everyone). f: her state, the way she faces (16), spitting (32); a bulb's state and whether it is burning (4)
+  const openBulb = () => { for (const E of G.ents.values()) if (E.k === 'bulb') { const q = net.host ? E.st : (E.f | 0) & 3; if (q === 1 || q === 3) return E; } return null; };
+  function drawBrood(E, f) {
+    const K = KIND.brood, st = f & 7, flip = !!(f & 16), t = G.t, up = st === 1 || st === 6;
+    const fr = K.frames[st === 2 ? 3 : (f & 32) ? 2 : Math.floor(t * (up ? 1.8 : 0.7)) & 1];
+    view.sprite(E.x - 48, E.y - 38, fr, flip, st === 0 ? [0.6, 0.64, 0.74] : st === 2 ? [0.85, 0.8, 0.7] : null);
+    if (st !== 0 && st !== 2) view.light(E.x, E.y - 22, 3.4, st === 6 || st === 7 ? [1, 0.9, 0.55] : [0.45, 1, 0.75], 0.5 + 0.2 * Math.sin(t * 2));
+    if (up && Math.random() < 0.3) part(E.x + (Math.random() - 0.5) * 84, E.y - 40 - Math.random() * 8, (Math.random() - 0.5) * 14, -8 - Math.random() * 14, [0.72, 1, 0.6], { t: 1.6, g: -4, gl: true });
+    if (st === 0 && (E.sndT || 0) < t) { E.sndT = t + 3.1; playAt('soft', E.x, E.y, 0.5, 0.3); }
+    // what she feeds on: motes of light from the open bulb to her mouth, through whatever is in between. Follow them
+    const o = up ? openBulb() : null;
+    if (o && (E.moteT || 0) < t) { E.moteT = t + 0.08; const tx = E.x + (flip ? -8 : 8), ty = E.y + 8, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy) || 1, v = 170, u = Math.random(); part(o.x + dx * u * 0.9, o.y + dy * u * 0.9 + (Math.random() - 0.5) * 5, dx / d * v, dy / d * v, st === 6 ? [0.95, 0.85, 0.3] : [0.5, 1, 0.75], { t: Math.min(0.5, d * (1 - u * 0.9) / v), g: 0, gl: true, s: 2 }); }
+    if (!bossEl.hidden) { const p = view.toScreen(E.x, E.y - 48); bossEl.style.left = p.x + 'px'; bossEl.style.top = p.y + 'px'; G.bossSeen = G.t; }
+  }
+  function drawBulb(E, f) {
+    const st = f & 3, t = G.t, beat = 0.8 + 0.3 * Math.sin(t * 5 + E.id);
+    view.sprite(E.x - 10, E.y - 10, KIND.bulb.frames[st], false, st === 1 ? [beat, beat, beat] : null);
+    if (st === 1) view.light(E.x, E.y, 2.4, [0.5, 1, 0.75], 0.55 + 0.3 * Math.sin(t * 5 + E.id)); else if (st === 3) view.light(E.x, E.y, 1.8, [0.95, 0.85, 0.3], 0.45);
+    if (f & 4) { for (let k = 0; k < 2; k++) part(E.x + (Math.random() - 0.5) * 10, E.y + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 120, -40 - Math.random() * 90, k ? [1, 0.6, 0.2] : [1, 0.9, 0.5], { t: 0.4, gl: true }); if ((E.sndT || 0) < t) { E.sndT = t + 0.2; playAt('slime', E.x, E.y, 0.5, 1.6); } }
+    const b = G.boss; if ((st === 1 || st === 3) && b && b.k === 'brood' && b.hp < 0.999) { view.rect(E.x - 11, E.y - 17, 22, 3, [0.04, 0.07, 0.05]); view.rect(E.x - 10, E.y - 16, Math.max(1, Math.round(20 * b.hp)), 1, st === 3 ? [0.95, 0.85, 0.3] : [0.5, 1, 0.75], true); }
+  }
   const bossEl = div('kr-boss'); bossEl.hidden = true; bossEl.innerHTML = '<b>THE QUEEN</b><i><u></u></i><small></small>';
   function gotBoss(m) { G.boss = m.id ? m : null; paintBoss(); }
   function paintBoss() {
     const b = G.boss; if (!b || b.st === 0 || G.over || !G.running) { bossEl.hidden = true; return; }
+    bossEl.querySelector('b').textContent = b.k === 'brood' ? 'THE BROODMOTHER' : 'THE QUEEN';
+    if (b.k === 'brood') { // the bar is the root she is feeding from
+      if (b.st === 7) { bossEl.hidden = true; return; }
+      bossEl.hidden = false; bossEl.className = 'kr-boss' + (b.st === 6 ? ' calm' : b.st === 2 ? ' down' : b.n >= 2 ? ' r1' : '');
+      bossEl.querySelector('u').style.width = Math.round((b.st === 2 ? 0 : b.hp) * 100) + '%';
+      bossEl.querySelector('small').textContent = b.st === 6 ? 'Not angry: she wants the rot cut out. Burn the black root, and no other' : b.st === 2 ? 'Every root is gone. Put her down' : `Root ${Math.min(b.max, b.n + 1)} of ${b.max}: follow the lights to the one she feeds from, and burn it`;
+      return;
+    }
     const fed = !!b.calm && b.st >= 6, left = Math.max(0, b.want - b.fed);
     bossEl.hidden = false; bossEl.className = 'kr-boss' + (fed ? ' calm' : b.st === 3 ? ' down' : b.rage ? ' r' + b.rage : '');
     bossEl.querySelector('u').style.width = Math.round((fed ? Math.min(1, b.fed / b.want) : b.hp) * 100) + '%';
@@ -820,6 +962,25 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     },
     qfeed(m) { sparkle(m.x, m.y - 6, 'ore'); playAt('pop', m.x, m.y, 0.8, 0.7); playAt('slime', m.x, m.y, 0.6, 0.6); },
     qgone(m) { debris(m.x, m.y, M.ROCK, 20, 14); playAt('mine', m.x, m.y, 0.9, 0.5); },
+    // the Broodmother's
+    bwake(m, g) { play(m.c ? 'bell' : 'slime', g * 0.9, m.c ? 0.5 : 0.3); play('field', g * 0.6, 0.35); G.shake = Math.max(G.shake, (m.c ? 0.4 : 1) * g); for (let k = 0; k < 44; k++) part(m.x + (Math.random() - 0.5) * 90, m.y - 30 + (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 70, -20 - Math.random() * 70, m.c ? [1, 0.9, 0.55] : [0.72, 1, 0.6], { t: 1.8, g: -4, gl: true }); if (g > 0.3) input.rumble(0.6, 0.6, 300); },
+    bthunk(m) { playAt('soft', m.x, m.y, 0.7, 0.7); for (let k = 0; k < 5; k++) part(m.x, m.y, (Math.random() - 0.5) * 90, -Math.random() * 70, [0.5, 0.3, 0.45], { t: 0.4 }); },
+    bspit(m, g) { play('pop', g * 0.8, 0.5); play('slime', g * 0.6, 0.5); const [tx, ty] = m.q || [m.x, m.y]; for (let k = 0; k < 28; k++) { const u = k / 28; part(m.x + (tx - m.x) * u, m.y + 8 + (ty - m.y - 8) * u - Math.sin(u * Math.PI) * 46, (Math.random() - 0.5) * 22, (Math.random() - 0.5) * 22, k % 3 ? [0.6, 0.8, 0.32] : [0.9, 1, 0.55], { t: 0.45 + u * 0.5, g: 0, gl: k % 3 === 0, s: 2 }); } },
+    rootopen(m) { playAt('bell', m.x, m.y, 0.6, 1.2); ring(m.x, m.y, 26, [0.5, 1, 0.75], 18); },
+    rootcut(m, g) {
+      play('boom', g * 0.7, 1.3); play('slime', g, 0.4); play('bell', g * 0.5, 0.3); G.shake = Math.max(G.shake, 1.2 * g); if (g > 0.3) input.rumble(1, 0.8, 300);
+      for (let k = 0; k < 60; k++) part(m.x, m.y, (Math.random() - 0.5) * 320, (Math.random() - 0.5) * 320 - 60, k % 3 ? [1, 0.6, 0.2] : [0.5, 1, 0.75], { t: 0.4 + Math.random(), gl: true });
+      const goo = [[0.62, 0.8, 0.2], [0.45, 0.62, 0.12], [0.3, 0.14, 0.26], [0.85, 0.9, 0.7]]; for (let k = 0; k < (G.gore ? 70 : 20); k++) part(m.x, m.y, (Math.random() - 0.5) * 280, -Math.random() * 240, goo[k % goo.length], { s: Math.random() < 0.35 ? 2 : 1, stick: true, t: 18 + Math.random() * 10 });
+      if (m.q) ring(m.q[0], m.q[1] - 20, 80, [0.9, 1, 0.5], 30); // and she feels it
+    },
+    bprune(m, g) { play('bell', g, 0.7); play('bell', g * 0.6, 1.05); for (let k = 0; k < 70; k++) part(m.x + (Math.random() - 0.5) * 96, m.y - 36 + (Math.random() - 0.5) * 34, (Math.random() - 0.5) * 40, -20 - Math.random() * 60, k % 2 ? [1, 0.85, 0.5] : [0.72, 1, 0.6], { t: 2.2, g: -6, gl: true }); },
+    bdie(m, g) {
+      play('boom', g, 0.5); play('slime', g, 0.45); play('slime', g, 0.7); G.shake = Math.max(G.shake, 1.8 * g); if (g > 0.3) input.rumble(1, 1, 600);
+      const goo = [[0.62, 0.8, 0.2], [0.87, 0.91, 0.78], [0.25, 0.68, 0.58], [0.3, 0.14, 0.26], [0.72, 0.78, 0.63]];
+      for (let k = 0; k < (G.gore ? 240 : 60); k++) part(m.x + (Math.random() - 0.5) * 70, m.y - 20 + (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 520, -Math.random() * 420, goo[k % goo.length], { s: Math.random() < 0.35 ? 2 : 1, stick: true, t: 20 + Math.random() * 12 });
+      for (let k = 0; k < 18; k++) part(m.x + (Math.random() - 0.5) * 80, m.y - 40, (Math.random() - 0.5) * 340, -140 - Math.random() * 260, k % 2 ? [0.25, 0.68, 0.58] : [0.17, 0.51, 0.45], { s: 3, stick: true, t: 26 }); // what is left of the cap
+      for (let k = 0; k < 40; k++) part(m.x + (Math.random() - 0.5) * 60, m.y - 30, (Math.random() - 0.5) * 200, -60 - Math.random() * 200, [0.72, 1, 0.6], { gl: true, t: 1 + Math.random() * 1.6, g: -10 });
+    },
   };
   // a sound the crawlers can hear, r px away at most
   function noise(x, y, r) { if (G.over || !isFinite(x) || !isFinite(y)) return; const n = hear(G.ents, x, y, r); if (!n) return; net.broadcast({ t: 'fx', k: 'wake', x: r1(x), y: r1(y) }); if (!G.said.crawler) { G.said.crawler = true; poop('crawler', null, true); } }
@@ -852,6 +1013,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     packOf: id => packOf(id), setPack: (id, p) => setPack(id, p), poop: (k, id, must) => poop(k, id, must), sendRig: () => sendRig(),
     wreck: (x, y, r) => { if (BUILD.wreck(G.things, x, y, r)) sendThings(); },
     combo: (k, a, b, x, y) => combo(k, a, b, x, y), duck: (E, by) => duckMul(E, by), now: () => G.t,
+    broodHit: (E, by, dmg, kind) => broodHit(E, by, dmg, kind), still: E => !!STILL[E.k],
     queenHit: (E, by, dmg, kind) => queenHit(E, by, dmg, kind), queenFoam: E => { if (G.t > (E.foamAt || 0) && E.st !== 3) { E.foam = 1.2; E.foamAt = G.t + 6; E.vx = 0; } }, // (foam holds her a second, and not again for six)
     crack: (E, by) => crack(E, by), clink: (E, by) => { const q = posOf(by); shellHit(E, by, 'shot', q ? q.x : E.x, q ? q.y - 13 : E.y); }, noise: (x, y, r) => noise(x, y, r),
   });
@@ -1020,7 +1182,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       ok = RIG.patch(R, b[0]); if (ok) { R.hull = Math.min(1, R.hull + RIG.TUNE.patch * (modOf(from).patch - 1)); st && st.fixes++; poop('patch', from, true); bark(from, 'fix'); }
     } else {
       if (!RIG.STATIONS[id]) return; const p = RIG.stationPx(R, id); if (!near(p.x, p.y, 50, 34)) return;
-      if (id === 'throttle' && R.done && !R.last) { const k = RIG.dropLever(R); ok = k > 0; if (k === 1) { G.lever = from; poop('lever', from, true); } else if (k === 2) poop('abort', from, true); else if (R.held) poop(R.held === 2 ? 'heldFeed' : 'held', from); } // the drop lever
+      if (id === 'throttle' && R.done && !R.last) { const k = RIG.dropLever(R); ok = k > 0; if (k === 1) { G.lever = from; poop('lever', from, true); } else if (k === 2) poop('abort', from, true); else if (R.held) poop(['held', 'held', 'heldFeed', 'heldBrood', 'heldPrune'][R.held] || 'held', from); } // the drop lever
       else if (id === 'throttle') { ok = RIG.setThrottle(R, (R.thr + 1) % 3); if (ok) poop(['stop', 'go', 'full'][R.thr], from); }
       else if (id === 'chute') { const p = packOf(from), n = p[0] + p[1] + p[2]; if (n) { ok = true; RIG.deposit(R, { ore: p[0] + (modOf(from).chute ? Math.floor(p[0] / 4) : 0), ice: p[1], shard: p[2] }); st && (st.ore += p[0] + p[2] * 3); poop(p[1] > p[0] ? 'ice' : 'haul', from); setPack(from, [0, 0, 0]); bark(from, 'haul'); } }
       else if (id === 'breaker') { ok = RIG.resetBreaker(R); if (ok) { st && st.fixes++; poop('breaker', from, true); bark(from, 'fix'); } }
@@ -1064,7 +1226,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function hostKick(from, m) {
     if (G.over) return; const st = G.stats[from]; st && st.kicks++;
     const kx = m.x + m.f * 12, ky = m.y, R = G.rig;
-    for (const E of G.ents.values()) { if (CRITTER[E.k] || E.k === 'spore') continue; const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder', kf = modOf(from).kick; E.vx = m.f * (heavy ? 250 : 320) * kf + (m.ax || 0) * 60; E.vy = (heavy ? -150 : -200) * (0.5 + kf * 0.5); E.kicked = from; E.stuck = 0; if (heavy) { E.kickBy = from; E.kickT = G.t; } } // (kickBy, kickT: a crewmate who hooks it in the next three seconds has a swing)
+    for (const E of G.ents.values()) { if (CRITTER[E.k] || E.k === 'spore' || STILL[E.k]) continue; const d = Math.hypot(E.x - kx, E.y - ky); if (d > 20 + E.r) continue; const heavy = E.k === 'boulder', kf = modOf(from).kick; E.vx = m.f * (heavy ? 250 : 320) * kf + (m.ax || 0) * 60; E.vy = (heavy ? -150 : -200) * (0.5 + kf * 0.5); E.kicked = from; E.stuck = 0; if (heavy) { E.kickBy = from; E.kickT = G.t; } } // (kickBy, kickT: a crewmate who hooks it in the next three seconds has a swing)
     hitCritters(from, kx - m.f * 8, ky, kx + m.f * 10, ky, 12, 1, m.f * 260, -190, 1.6, 'kick'); noise(kx, ky, 110 * modOf(from).quiet); // a boot sends a mite flying and knocks an eater off the hull
     for (const P of G.players.values()) { if (P.id === from) continue; const s = P.id === net.myId ? { x: G.me.x, y: G.me.y } : P.last; if (!s) continue; if (Math.abs(s.x - kx) < 16 && Math.abs(s.y - 13 - ky) < 20) net.sendTo(P.id, { t: 'shoved', vx: m.f * 260, vy: -190 }); }
     // a jammed drill motor wants a boot
@@ -1105,7 +1267,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function hostSnap() {
     const p = [];
     for (const P of G.players.values()) { if (P.id === net.myId) p.push(myState()); else if (P.last) { const s = P.last; p.push([P.id, s.x, s.y, s.f, s.a, s.n, s.l, s.s, s.d, s.h, s.o, s.w | 0, s.gx | 0, s.gy | 0]); } }
-    const e = []; for (const E of G.ents.values()) e.push(CRITTER[E.k] ? [E.id, E.k, r1(E.x), r1(E.y), critBits(E)] : E.k === 'charge' ? [E.id, E.k, r1(E.x), r1(E.y), Math.ceil(E.fuse * 10)] : E.k === 'spore' ? [E.id, E.k, r1(E.x), r1(E.y), Math.ceil(E.life)] : [E.id, E.k, r1(E.x), r1(E.y)]);
+    const e = []; for (const E of G.ents.values()) e.push(CRITTER[E.k] ? [E.id, E.k, r1(E.x), r1(E.y), critBits(E)] : STILL[E.k] ? [E.id, E.k, r1(E.x), r1(E.y), stillBits(E)] : E.k === 'charge' ? [E.id, E.k, r1(E.x), r1(E.y), Math.ceil(E.fuse * 10)] : E.k === 'spore' ? [E.id, E.k, r1(E.x), r1(E.y), Math.ceil(E.life)] : [E.id, E.k, r1(E.x), r1(E.y)]);
     net.broadcast({ t: 'snap', p, e }, { fast: true, self: false });
   }
   const total = p => { const s = { ...(G.stats[p.id] || newStats()) }, T = G.tally[p.name]; if (T) for (const k in s) s[k] += T[k] || 0; return s; }; // with the layers above
@@ -1278,7 +1440,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots();
     G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
-    if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); spawnQueen(); } }
+    if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); spawnQueen(); spawnBrood(); } }
     view.syncCells(w); syncRoster(); if (net.host) castAll(); G.barkAt = {}; G.barkT = -9; for (const b of G.barks) b.el.remove(); G.barks.length = 0;
     const seat = Math.max(0, [...net.players.keys()].indexOf(net.myId)), s = bridgeSpot(seat);
     G.me = createBody(s.x, s.y); G.suit = 1; G.tank = 1; G.dead = 0; G.lamp = true; G.aim = 0; G.pack = [0, 0, 0]; G.line = null; G.poopT = -9; G.held = 0; G.ammo = fullAmmo(); G.cap = fullAmmo(); refreshMods(); G.heat = 0; G.hot = false; G.batt = 1; G.hook = null; G.rope = null; G.toolT = 0; G.flash.length = 0; G.blind = 0; G.things = new Map(); G.thingId = 1; G.bmode = -1; G.ghost = null; G.thingsDirty = false;
@@ -1428,7 +1590,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const R = G.rig, n = G.pack[0] + G.pack[1] + G.pack[2];
     switch (T.id) {
       case 'queen': { const q = G.boss, left = q ? Math.max(0, q.want - q.fed) : 0; return ['use', G.pack[0] ? `Feed the Queen your ore (${Math.min(G.pack[0], left)}): she wants ${left} more` : `The Queen wants ${left} more ore, and you are carrying none`]; }
-      case 'throttle': if (R.done && !R.last && R.held) return ['use', R.held === 2 ? 'The drop lever is locked: the Queen is sat on the hull' : 'The drop lever is locked: the Queen has hold of the hull'];
+      case 'throttle': if (R.done && !R.last && R.held) return ['use', R.held === 2 ? 'The drop lever is locked: the Queen is sat on the hull' : R.held === 3 ? 'The drop lever is locked: the Broodmother has her roots round the hull' : R.held === 4 ? 'The drop lever is locked: the Broodmother wants the rot cut out of her' : 'The drop lever is locked: the Queen has hold of the hull'];
         if (R.done && !R.last) return ['use', R.drop > 0 ? `Call off the drop (${Math.ceil(R.drop)} s)` : 'Pull the drop lever: down to the next layer'];
         return ['use', `Throttle is ${THR[R.thr]}: set it to ${THR[(R.thr + 1) % 3]}`];
       case 'screen': return ['use', hub.open ? 'Close the hub' : 'Open the hub'];
@@ -1523,7 +1685,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       // boots on rock: a miner at a run can be heard a little way off (a slow walk, or standing still, can't)
       if ((G.stepT = (G.stepT || 0) + dt) > 0.25) { for (const P of G.players.values()) { const q = posOf(P.id); if (!q) continue; const o = P.heard; P.heard = [q.x, q.y]; if (o && !(P.id === net.myId ? G.dead : q.d)) { const v = Math.hypot(q.x - o[0], q.y - o[1]) / G.stepT; if (v > 75 && v < 900) noise(q.x, q.y - 13, 56); } } G.stepT = 0; }
       if ((G.tidyT += dt) > 1) { G.tidyT = 0; if (BUILD.tidy(w, G.things) || G.thingsDirty) { G.thingsDirty = false; sendThings(); } }
-      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
+      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
       hostQueen(dt);
       if (!G.simOff && !G.over && !G.calm) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
       if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
@@ -1651,6 +1813,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (E.k === 'charge') { const fz = net.host ? Math.ceil(E.fuse * 10) : E.f | 0, lit = ((G.t * (fz < 9 ? 14 : 5)) % 1) < 0.5; view.sprite(E.x - 4, E.y - 6, SP.charge[lit ? 1 : 0]); if (lit && (E.bipT || 0) < G.t) { E.bipT = G.t + 0.15; playAt('pop', E.x, E.y, 0.25, fz < 9 ? 2.4 : 1.9); } continue; }
       if (E.k === 'spore') { drawCloud(E, net.host ? E.life : E.f | 0); continue; }
       if (!K.frames) { view.sprite(E.x - K.spr[2] / 2, E.y - K.spr[3] / 2, K.spr); continue; }
+      if (E.k === 'brood') { drawBrood(E, net.host ? stillBits(E) : E.f | 0); continue; }
+      if (E.k === 'bulb') { drawBulb(E, net.host ? stillBits(E) : E.f | 0); continue; }
       if (E.k === 'queen') { drawQueen(E, net.host ? critBits(E) : E.f | 0); continue; }
       // creatures: two frames; an eater works its jaws faster on the hull, and you can hear it coming through the rock
       const f = net.host ? critBits(E) : E.f | 0, stuck = !!(f & 8), st = (f >> 1) & 3, chewing = st === 1 && !stuck;

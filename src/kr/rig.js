@@ -98,7 +98,7 @@ export function createRig(cx, cy, stopCy, last = true) {
     fuel: 0.7, ore: 4, heat: 0.15, cool: 0.7, air: 1, hull: 1,
     jam: 0, brk: 0, scram: 0,           // drill jammed (kicks left); breaker tripped; shut down from overheating
     work: 0, prog: 0, shards: 0, hauled: 0, done: 0, dead: 0,
-    held: 0,                           // the layer's guardian has hold of the hull: no drop until it is dealt with (1 it wants a fight, 2 it wants feeding)
+    held: 0,                           // the layer's guardian has hold of the hull: no drop until it is dealt with (the Queen: 1 a fight, 2 she wants feeding; the Broodmother: 3 a fight, 4 she wants the rot cut out)
     breaches: [],                      // [id, side (-1 left, 1 right), y px from the hull's top]
     gr: {},                            // grains of ore, ice and crystal the drill has ground toward its next chunk
     nid: 1,
@@ -204,7 +204,7 @@ export const breachPx = (R, b) => ({ x: R.cx * CELL + (b[1] < 0 ? 16 : RW * CELL
 export function todo(R) {
   const L = [], add = (id, sev, text, where) => L.push({ id, sev, text, where });
   if (R.dead) return L;
-  if (R.done && !R.last) { if (R.drop) add('drop', 3, R.drop > 0 ? `Dropping in ${Math.ceil(R.drop)}. Get inside` : 'Dropping', 'bridge'); else if (R.held) add('held', 3, R.held === 2 ? 'The Queen is sat on the hull and will not move. She is hungry: feed her ore, or fight her' : 'The Queen has hold of the hull. No drop until she is dead', 'airlock'); else add('drop', 1, 'This layer is done. Get everyone aboard, then pull the drop lever', 'throttle'); for (const b of R.breaches) add('breach' + b[0], 3, 'Hull breach. Patch it', 'breach' + b[0]); return L; }
+  if (R.done && !R.last) { if (R.drop) add('drop', 3, R.drop > 0 ? `Dropping in ${Math.ceil(R.drop)}. Get inside` : 'Dropping', 'bridge'); else if (R.held) add('held', 3, R.held === 2 ? 'The Queen is sat on the hull and will not move. She is hungry: feed her ore, or fight her' : R.held === 3 ? 'The Broodmother has her roots round the hull. Burn the root she feeds from, then the next' : R.held === 4 ? 'The Broodmother has hold of the hull and is not angry. Burn the rot out of her: the black root, and no other' : 'The Queen has hold of the hull. No drop until she is dead', 'airlock'); else add('drop', 1, 'This layer is done. Get everyone aboard, then pull the drop lever', 'throttle'); for (const b of R.breaches) add('breach' + b[0], 3, 'Hull breach. Patch it', 'breach' + b[0]); return L; }
   if (R.done) { add('heart', 1, 'We are through. Go down and kick the heart', 'drill'); return L; }
   if (R.scram) add('scram', 3, 'Overheated: the drill is shut down. Flush the coolant', 'valve');
   if (R.fuel <= 0) add('dark', 3, R.ore > 0 ? 'Reactor is out. Stoke it' : 'Reactor is out and the hopper is empty. Bring ore', R.ore > 0 ? 'reactor' : 'chute');

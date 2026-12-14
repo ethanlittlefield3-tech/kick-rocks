@@ -33,6 +33,12 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
   - **Killing her** frees the lever, leaves ore and shards, sours the planet, and gives every one of the seven a skill point. The last blow can be a boot.
   - **A planet the crew has been kind to has a Queen who only wants feeding.** She sits on the hull, harms nobody and holds the Rig all the same. Stand beside her and use: she takes ore out of your pack (4 alone, 10 for seven). Fed, she lets go, goes back into the rock, the planet likes the crew better, and everyone gets the same skill point. Hurt her while she begs and she is a fight again.
   - Foam holds her for a second, and not again for six. A grapple does not move her. Hush makes her stop and wait a few seconds.
+- **The Broodmother**, the Bloom's guardian. The fungus layer ends in her garden: a cavern grown over with fungus, right across the Rig's path like the Queen's nest. She is rooted at one end of it and nothing gets through her bark. She wakes when the hull settles on her floor (or a miner comes close, or touches her or a root), and **her roots hold the Rig: the drop lever is locked** until she is dealt with.
+  - **Four roots, each ending in a bulb**, and she feeds from one at a time: one out in the open at the far end, one hanging from the roof, one shut in the rock behind her (a vein in the floor runs to it), one under the floor on the other side of the Rig. The one she is feeding from is open and bright, and motes of light run from it to her mouth through whatever is in the way: follow the lights. The order is the planet's seed's.
+  - **Only fire burns a root**: the burner held on it, the plasma cutter, a blast. A jackhammer, a lance or a boot does nothing. Fire on a root she is not feeding from burns nothing and gets a cloud of spores in the face. A root's health goes by the size of the crew (16 alone, 52 for seven), so a crew burns it together. The bar over her head is the open root's, and says which root the crew is on.
+  - **While a root is whole** she spits a cloud of spores at one of the crew every seven seconds, wherever they are (faster once two roots are gone), and drops a spore walker every eleven. Each root that goes drops more walkers, and the next opens two seconds later.
+  - **With the last root burnt she wilts.** Any blow puts her down then, a boot included, and if nobody bothers she dries out and dies in fifteen seconds. Her spores die with her, the lever is free, she leaves ore and shards, the planet sours, and every one of the seven gets a skill point.
+  - **A planet the crew has been kind to has a Broodmother with one rotten root**, black instead of bright, who only wants it cut out. Burn that one and no other: she lets the Rig go and stays where she is, the planet likes the crew better, and everyone gets the same skill point. Burn a healthy root, or hit her, and she is a fight after all.
 - **Tool mastery.** A tool gets better the more a character uses it, for the rest of the descent: three ranks a tool, a named upgrade at each. Only a use that does something counts (rock worked on, something alive hit, a charge thrown, a chunk fired, a hook that caught), so hammering the air teaches nothing. Like skills, mastery belongs to the character, rides down with the Rig, is in the save, and is gone when the descent is. The rank shows in the corner of the tool on the belt, with a thin line for how far the next one is, and the locker lists what each tool has learned and what comes next.
 
   | Tool | I | II | III |
@@ -148,7 +154,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 258 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 273 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -172,10 +178,10 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/mastery.js` | Tool mastery: what each rank of each tool takes and does, and the check on a saved count |
 | `src/kr/combos.js` | Team combos: the six, what each is worth, and the check on a saved count |
 | `src/kr/story.js` | The story's parts: the recordings earlier crews left and which layer holds which, the log book, the planet's mood and what it does, the crew votes at camp, the calls in the middle of a layer, the diary's rules, each character's own moment |
-| `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, and the Queen's own rules and numbers |
+| `src/kr/critters.js` | The creatures' rules (host): rock-eaters, frost mites, glass crawlers (and what they can hear), spore walkers, what the director sends in each layer, the Queen's own rules and numbers, and the Broodmother's numbers |
 | `src/kr/crew.js` | The seven of the crew: roles, starting belts, what each of them says, and their faces (drawn in code) |
 | `src/kr/biome.js` | The kinds of layer: the order a seed puts them in, and each one's name, palettes, light, water and creatures |
-| `src/kr/world.js` | The world of grains: materials, the seeded cave, the burner, bites, cave-ins, falling rubble and water, sending grains |
+| `src/kr/world.js` | The world of grains: materials, the seeded cave and its set pieces (the wreck, the Queen's nest, the Broodmother's garden), the burner, bites, cave-ins, falling rubble and water, sending grains |
 | `src/kr/render.js` | The GPU passes (world, sprites, light, blit) and the CPU light map |
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |
 | `src/kr/miner.js` | A miner's body against the grains: run, jump, climb, ladders, swim, getting buried |

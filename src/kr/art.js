@@ -127,6 +127,15 @@ const gens = (P = {}) => {
     else if (hp(x, y, 79, 128) < 0.03) { c = hx('#a89d86'); h = 0.3; }
     return [c, h, 0];
   },
+  // root: the Broodmother's own. Dark wet wood, its grain running along it, and a thread of her light in the cracks
+  (x, y) => {
+    const n = vnp(x * 0.25, y * 0.25, 83, 32), f = vnp(x * 0.0625, y * 0.5, 84, 8), fib = (y + Math.floor(f * 3)) % 4, { edge } = cells(x, y, 16, 85, 1.5);
+    let c = [0.3 + n * 0.1 + f * 0.06, 0.15 + f * 0.08, 0.26 + n * 0.1], h = 0.4 + f * 0.35, e = 0;
+    if (fib === 0) { c = c.map(v => v * 0.5); h = 0.12; } else if (fib === 1) { c = c.map(v => v * 1.3); h = 0.82; }
+    if (edge < 1) { c = [0.5, 1, 0.72]; e = 0.85; h = 0.5; }
+    else if (hp(x, y, 86, 128) < 0.02) { c = c.map(v => v * 0.4); h = 0.05; }
+    return [c, h, e];
+  },
   ];
 };
 // the materials whose paint changes from layer to layer; the rest are painted once
@@ -141,7 +150,7 @@ export function makeTileAtlas(P) {
 }
 export const rimFor = R => RIM.map((c, m) => (R && R[m]) || c);
 // the colour the top edge of each material gets (dust, frost, rust)
-export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88]];
+export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88], [0.5, 0.95, 0.72]];
 
 // ---------- sprites ----------
 export const SPR_W = 512, SPR_H = 768;
@@ -193,7 +202,9 @@ export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 // creatures: two frames each, drawn facing right
 export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]],
   // the Queen: two steps, jaws wide (chewing, lunging), reared up, and on her back
-  queen: [[0, 404, 80, 48], [84, 404, 80, 48], [168, 404, 80, 48], [252, 404, 80, 48], [336, 404, 80, 48]] };
+  queen: [[0, 404, 80, 48], [84, 404, 80, 48], [168, 404, 80, 48], [252, 404, 80, 48], [336, 404, 80, 48]],
+  // the Broodmother: at rest, a breath in, spitting, wilted. Her bulbs: shut, open, burnt out, rotten
+  brood: [[0, 454, 96, 64], [100, 454, 96, 64], [200, 454, 96, 64], [300, 454, 96, 64]], bulb: [[400, 454, 20, 20], [424, 454, 20, 20], [448, 454, 20, 20], [472, 454, 20, 20]] };
 
 // tools held in the hands: 28 x 28 cells, 16 angles each, the grip in the middle of the cell. Each tool is a shape
 // in its own space (u along the aim, v across it, in px) that answers a colour, a height and a glow, or nothing.
@@ -333,7 +344,7 @@ export function makeSprites(colors) {
   }
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const q = Math.hypot(x - 3.5, y - 3.5); if (q > 4.2) continue; const cage = q > 3.1 || x === 0 || y === 0; put(SP.blamp[0] + x, SP.blamp[1] + y, cage ? hx('#3a2e27') : q < 1.6 ? [1, 1, 0.9] : [1, 0.85, 0.5], cage ? ENC(0.3) : ENC(0, 1)); }
   drawRig(put);
-  drawCritters(put); drawQueen(put);
+  drawCritters(put); drawQueen(put); drawBrood(put);
   return d;
 }
 
@@ -418,6 +429,77 @@ function drawRig(put) {
   }
   const [kx, ky] = RG.beacon;
   { box(kx + 2, ky + 4, 2, 6, '#6d727a', 0.6); box(kx + 1, ky, 4, 4, '#ff5040', 0.5, 0.2); }
+}
+
+// the Broodmother: a mushroom the size of a house, rooted where she stands. A cap freckled with her own light, gills under it,
+// a pale stalk with a face in it (three eyes, a mouth she spits spores from), a skirt of root, and her young growing on her.
+// Wilted, the cap hangs and the lights are out. Her bulbs are knots of the same root round a core of light.
+export function drawBrood(put) {
+  const P = (x, y, c, h = 0.5, e = 0) => put(x, y, typeof c === 'string' ? hx(c) : c, ENC(h, e));
+  CR.brood.forEach(([ox, oy, W, H], f) => {
+    const wilt = f === 3, spit = f === 2, in_ = f === 1, S = (x, y, c, h, e) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && x < W && y >= 0 && y < H) P(ox + x, oy + y, c, h, e); };
+    // the skirt of root she stands in
+    for (let y = 50; y < H; y++) for (let x = 6; x < 90; x++) {
+      const top = 62 - 11 * Math.sqrt(Math.max(0, 1 - ((x - 48) / 43) ** 2)) + ((x * 7) % 5 === 0 ? 1 : 0) + (hash(x >> 2, 3, 90) > 0.6 ? 1 : 0); if (y < top) continue;
+      const ridge = ((x + (y >> 1)) % 6) === 0, vein = ((x * 3 + y) % 23) === 0;
+      S(x, y, vein && !wilt ? '#7dffb8' : ridge ? '#2a1226' : y - top < 1.5 ? '#7a4668' : '#4f2a46', vein ? 0.5 : ridge ? 0.12 : 0.35 + Math.min(0.4, (y - top) * 0.08), vein && !wilt ? 0.8 : 0);
+    }
+    // the stalk: pale, fibred, bellied in the middle; wilted it leans
+    const lean = wilt ? 5 : 0, sy0 = wilt ? 30 : 26;
+    for (let y = sy0; y < 58; y++) {
+      const t = (y - sy0) / (58 - sy0), half = 15 + Math.sin(t * 3.0) * 4 + (in_ ? 1 : 0), cx = 48 + lean * (1 - t);
+      for (let x = Math.ceil(cx - half); x <= Math.floor(cx + half); x++) {
+        const u = (x - cx) / half, edge = Math.abs(u) > 0.88, fib = ((x * 5 + (y >> 2)) % 7) === 0;
+        S(x, y, edge ? '#39483a' : fib ? '#b4c2a0' : wilt ? (u > 0.3 ? '#9a9c78' : '#bcbc94') : u > 0.35 ? '#b9c7a6' : u < -0.5 ? '#f2f7e0' : '#dfe8c8', edge ? 0.15 : 0.45 + (1 - Math.abs(u)) * 0.4, 0);
+      }
+    }
+    // her face, low on the stalk and turned the way she faces: three eyes and the mouth
+    const ex = 52 + lean * 0.5, ey = 38 + (wilt ? 3 : 0);
+    for (const [dx, dy, r] of [[0, 0, 2], [7, -2, 2], [4, 5, 1]]) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      if (i * i + j * j > r * r + 1) continue; const rim = i * i + j * j > (r - 1) * (r - 1) + 0.5 && r > 1;
+      S(ex + dx + i, ey + dy + j, wilt ? (rim ? '#2a2a20' : '#5a5a44') : rim ? '#1a1206' : j < 0 ? '#fff6c0' : '#ffb030', wilt ? 0.2 : rim ? 0.2 : 0.9, wilt || rim ? 0 : 1);
+    }
+    const mw = spit ? 6 : 5, mh = spit ? 5 : wilt ? 1 : 2, mx = 55 + lean * 0.3, my = 49;
+    for (let j = -mh; j <= mh; j++) for (let i = -mw; i <= mw; i++) {
+      const q = (i / mw) ** 2 + (j / mh) ** 2; if (q > 1) continue; const lip = q > 0.6;
+      S(mx + i, my + j, lip ? '#6a2a3a' : spit && q < 0.3 ? '#d8ff70' : '#1a0812', lip ? 0.3 : 0.1, spit && !lip && q < 0.3 ? 1 : 0);
+    }
+    if (!wilt) for (let i = -mw + 1; i < mw; i += 2) S(mx + i, my - mh + (spit ? 1 : 0), '#fffbe8', 0.8, 0.2); // teeth
+    // gills under the cap
+    const gy = wilt ? 31 : 27 - (in_ ? 1 : 0);
+    for (let y = gy; y < gy + 4; y++) for (let x = 7; x < 89; x++) { const k = (x - 48) / 42; if (k * k > 1 - (y - gy) * 0.12) continue; const yy = y + (wilt ? Math.round(Math.max(0, x - 40) * 0.2) : 0); S(x, yy, (x % 3) === 0 ? '#5e7460' : (x % 3) === 1 ? '#dbe8cc' : '#9fb59a', 0.25 + (x % 3) * 0.12, 0); }
+    // the cap: a dome, freckled with her light; wilted it has slid over one eye and gone the colour of old leaves
+    const cy = wilt ? 31 : 28 - (in_ ? 1 : 0), ry = wilt ? 17 : spit ? 23 : in_ ? 26 : 25, rxx = wilt ? 44 : spit ? 47 : 46;
+    for (let y = 0; y < cy; y++) for (let x = 0; x < W; x++) {
+      const dx = (x - 48) / rxx, dy = (y - cy) / ry, q = dx * dx + dy * dy; if (q > 1) continue;
+      const yy = y + (wilt ? Math.round(Math.max(0, x - 40) * 0.2) : 0), edge = q > 0.9 || y === cy - 1, band = dy < -0.62 ? 0 : dy < -0.3 ? 1 : 2;
+      const spot = !edge && hash(x >> 2, y >> 2, 95) > 0.74 && ((x & 3) < 3) && ((y & 3) < 3) && !(((x & 3) === 0 || (x & 3) === 2) && ((y & 3) === 0 || (y & 3) === 2));
+      const c = edge ? '#0f2a26' : spot ? (wilt ? '#8a8a58' : spit ? '#f6ffb4' : '#b8ffd8') : wilt ? ['#8f8a4e', '#77703c', '#5e582e'][band] : ['#56c7a8', '#3fae94', '#2b8372'][band];
+      S(x, yy, c, edge ? 0.1 : 0.5 + (1 - q) * 0.45 - band * 0.06, edge || wilt ? 0 : spot ? (spit ? 1 : 0.75) : 0);
+    }
+    // her young, growing out of the skirt either side
+    for (const [bx, by, r] of [[13, 50, 5], [84, 52, 4], [24, 54, 3]]) {
+      for (let y = -r; y <= 0; y++) for (let x = -r; x <= r; x++) { const q = (x / r) ** 2 + (y / r) ** 2; if (q > 1) continue; S(bx + x, by + y, q > 0.7 ? '#0f2a26' : wilt ? '#77703c' : y < -r / 2 ? '#3fae94' : '#2b8372', q > 0.7 ? 0.1 : 0.7, 0); }
+      for (let y = 1; y <= r; y++) { S(bx, by + y, '#dfe8c8', 0.6, 0); S(bx - 1, by + y, '#39483a', 0.2, 0); }
+      if (!wilt) S(bx - 1, by - r + 2, '#b8ffd8', 0.9, 0.8);
+    }
+  });
+  CR.bulb.forEach(([ox, oy], f) => {
+    for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) {
+      const dx = x - 9.5, dy = y - 9.5, d = Math.hypot(dx, dy); if (d > 9.6) continue;
+      const a = Math.atan2(dy, dx), petal = Math.floor((a + Math.PI) / (Math.PI * 2) * 6 + 0.5) % 6, seam = Math.abs(((a + Math.PI) / (Math.PI * 2) * 6 + 0.5) % 1 - 0.5) > 0.42;
+      const open = f === 1 || f === 3, core = open ? 5.4 : f === 2 ? 3.2 : 1.3;
+      if (d <= core) { // what is inside: her light, an ember, or the rot
+        if (f === 1) P(ox + x, oy + y, d < 2.2 ? '#ffffff' : d < 4 ? '#d8ffc0' : '#7dffb8', 0.9, 1);
+        else if (f === 3) P(ox + x, oy + y, ((x * 3 + y * 5) % 7) === 0 ? '#d8d040' : d < 2.5 ? '#12060f' : '#3a1440', 0.3, ((x * 3 + y * 5) % 7) === 0 ? 0.9 : 0);
+        else if (f === 2) P(ox + x, oy + y, ((x + y * 2) % 5) === 0 ? '#ff7a20' : '#0c0a0a', 0.2, ((x + y * 2) % 5) === 0 ? 0.9 : 0);
+        else P(ox + x, oy + y, '#7dffb8', 0.6, 0.7);
+        continue;
+      }
+      const rim = d > 8.6, c = f === 2 ? (rim ? '#0a0808' : seam ? '#050404' : (petal & 1) ? '#2a2422' : '#1c1816') : rim ? '#1e0c1a' : seam ? '#2a1226' : (petal & 1) ? '#6a3a58' : '#4f2a46';
+      P(ox + x, oy + y, c, rim ? 0.12 : seam ? 0.1 : 0.4 + (9.6 - d) * 0.05 + (open && d < core + 1.5 ? 0.25 : 0), open && d < core + 1.2 && f === 1 ? 0.5 : 0);
+    }
+  });
 }
 
 // the Queen: a rock-eater the size of a room. Six plates lapped down her back like a woodlouse's, a spine of ore on each and a

@@ -10,7 +10,7 @@ export const CELL = 4, TILE = 16, CPT = TILE / CELL;
 export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
 export const W = TW, H = TH; // the world in tiles, for things that think in tiles
 export const WPX = CW * CELL, HPX = CH * CELL;
-export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19 };
+export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19, ROOT: 20 };
 // hard: how much a grain takes before it breaks (0: nothing a miner carries can). snd: the sound a hit makes.
 // rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
@@ -35,6 +35,7 @@ export const MAT = [
   { n: 'fungus', solid: 1, hard: 1, snd: 'soft', rub: 10, rubP: 0.1, heal: 1 }, // the Bloom's glowing growth: mats on the walls and mushrooms the size of trees
   { n: 'flesh', solid: 1, hard: 2, snd: 'flesh', rub: 11, rubP: 0.04, heal: 1 }, // what the planet is under its shell: soft, wet, and it bleeds
   { n: 'bone', solid: 1, hard: 8, snd: 'rock' }, // ribs the size of mountains
+  { n: 'root', solid: 1, hard: 0, snd: 'soft' }, // the Broodmother's own: nothing a miner carries cuts it. She is killed at the bulbs her roots end in
 ];
 export const NMAT = MAT.length;
 export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
@@ -100,7 +101,7 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], site: null, nest: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], site: null, nest: null, garden: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -358,6 +359,7 @@ function generate(w) {
     }
   }
   if (!sealed && !w.last) nest(w, s);
+  if (B === 'fungal' && !w.last) garden(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   // boulders sit on cave floors
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
     const i = y * CW + x;
@@ -395,6 +397,48 @@ function nest(w, s) {
   // boulders to kick at her, three a side
   for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) w.boulders.push({ x: (mid + sd * (RIG_W / 2 + 12 + k * 13 + hash(k, sd + 2, s + 84) * 5)) * CELL, y: fl * CELL - 7 });
   w.nest = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, side, qx: (qc + 0.5) * CELL, qy: fl * CELL - 14 };
+}
+
+// The Broodmother's garden: where the Bloom ends, when there is another layer under it. A cavern across the Rig's path like the
+// Queen's nest, taller and grown over. She is rooted at one end, and her four roots come up again as four bulbs: one on the floor
+// at the far end, one hanging from the roof on her side, one shut in the rock behind her, one under the floor across the Rig.
+// Root is nothing a miner can cut, so it marks the way without being in it: a vein in the floor that runs into the wall, two
+// stubs either side of the soft patch over the one below. Sets w.garden (px: the middle, the floor's top, both ends, where she
+// stands, the bulbs, and the order she feeds from them). `set(i, m)` puts a grain: straight into the arrays while the world is
+// being made, through setCell when a test grows a garden in a world that is already there. hash and vnoise only.
+export function garden(w, s, mid, fl, set) {
+  const { mat } = w, half = RIG_W / 2 + 66, side = hash(s, 5, 91) < 0.5 ? -1 : 1;
+  const x0 = Math.max(30, Math.floor(mid - half)), x1 = Math.min(CW - 31, Math.ceil(mid + half));
+  const roofAt = x => { const d = (x + 0.5 - mid) / half, a = Math.sqrt(Math.max(0, 1 - d * d)); return fl - Math.round(8 + a * (30 + vnoise(x * 0.08, 5.3, s + 91) * 9)); };
+  for (let x = x0 - 20; x <= x1 + 20; x++) {
+    const inX = x >= x0 && x <= x1, top = inX ? roofAt(x) : fl;
+    for (let y = fl - 58; y <= fl + 16; y++) {
+      const i = y * CW + x, m = mat[i];
+      if (inX && y >= top && y < fl) set(i, M.AIR);
+      else if ((inX ? y >= top - 6 : y >= fl - 22) && (!SOLID[m] || FALLS[m] || m === M.FUNGUS)) set(i, M.ROCK); // the shell
+    }
+  }
+  // grown over: a mat on the floor, and growth hanging from the roof (never in the Rig's way)
+  for (let x = x0 + 1; x < x1; x++) {
+    if (vnoise(x * 0.21, 1.7, s + 92) > 0.42) { set(fl * CW + x, M.FUNGUS); if (vnoise(x * 0.33, 2.9, s + 92) > 0.6) set((fl + 1) * CW + x, M.FUNGUS); }
+    if (Math.abs(x - mid) > RIG_W / 2 + 4) { const n = Math.floor(vnoise(x * 0.37, 7.1, s + 93) * 5) - 1, top = roofAt(x); for (let j = 0; j < n; j++) set((top + j) * CW + x, M.FUNGUS); }
+  }
+  const qc = side < 0 ? x0 + 18 : x1 - 18, pocket = (cx, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = cx - 4; x <= cx + 4; x++) set(y * CW + x, M.AIR); };
+  const root = (xa, xb, y) => { for (let x = Math.min(xa, xb); x <= Math.max(xa, xb); x++) { set(y * CW + x, M.ROOT); set((y + 1) * CW + x, M.ROOT); } };
+  // where she stands, and the vein that leaves her for the wall behind
+  const wx = side < 0 ? x0 - 12 : x1 + 12; root(qc - 9, qc + 9, fl); root(qc, wx, fl);
+  // 0: on the floor at the far end, on a stub of root
+  const fx = side < 0 ? x1 - 10 : x0 + 10; root(fx - 2, fx + 2, fl);
+  // 1: hanging from the roof on her side of the Rig, low enough that a jump with the burner on just reaches it
+  const rx = qc - side * 30, by1 = fl - 18; for (let y = roofAt(rx); y <= by1 - 3; y++) { set(y * CW + rx, M.ROOT); set(y * CW + rx + 1, M.ROOT); }
+  // 2: shut in the rock behind her: the vein in the floor runs to it
+  pocket(wx, fl - 9, fl - 1);
+  // 3: under the floor across the Rig: soft growth over it, a stub of root either side
+  const ux = Math.round(mid - side * (RIG_W / 2 + 30)); pocket(ux, fl + 6, fl + 11); for (let x = ux - 3; x <= ux + 3; x++) for (let y = fl; y <= fl + 5; y++) set(y * CW + x, M.FUNGUS);
+  root(ux - 7, ux - 6, fl); root(ux + 6, ux + 7, fl); root(ux - 2, ux + 2, fl + 12);
+  const bulbs = [{ x: (fx + 0.5) * CELL, y: fl * CELL - 9 }, { x: (rx + 1) * CELL, y: by1 * CELL }, { x: (wx + 0.5) * CELL, y: fl * CELL - 9 }, { x: (ux + 0.5) * CELL, y: (fl + 12) * CELL - 9 }];
+  const order = [0, 1, 2, 3]; for (let k = 3; k > 0; k--) { const j = Math.floor(hash(s, k, 94) * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+  w.garden = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, side, bx: (qc + 0.5) * CELL, by: fl * CELL, bulbs, order };
 }
 
 // The ship came down beside the crater, nose first, and broke its back. It lies on the side of the crater with more

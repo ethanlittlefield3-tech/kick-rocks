@@ -87,7 +87,7 @@ export function createTools(c) {
       case 'hook': { // the hook caught a loose thing or a crewmate: it comes to the miner. (Caught in rock, the miner goes to it by themselves: that is only told so that it counts)
         if (m.rock) return true;
         if (m.p != null) { const o = c.pos(m.p); if (!o || m.p === from) return; const dx = cx - o.x, dy = cy - (o.y - 13), d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return; c.shove(m.p, dx / d * 320 * sk.yank, Math.min(-120, dy / d * 320 * sk.yank - 110)); c.fx({ k: 'hook', x: r1(o.x), y: r1(o.y - 13), by: from }); return true; }
-        const E = c.ents.get(m.e); if (!E || E.k === 'queen') return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return;
+        const E = c.ents.get(m.e); if (!E || E.k === 'queen' || c.still(E)) return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return;
         // (combo: a boulder a crewmate kicked no more than three seconds ago comes round faster and hits twice as hard)
         const swing = E.k === 'boulder' && E.kickBy != null && E.kickBy !== from && c.now() - E.kickT < 3 && c.combo('swing', E.kickBy, from, E.x, E.y); if (swing) { E.swing = 1; E.kickBy = null; }
         const sp = (E.k === 'boulder' ? 250 : 340) * sk.yank * (swing ? 1.5 : 1); E.vx = dx / d * sp; E.vy = dy / d * sp - 100; E.stuck = 0; E.kicked = from; if (c.isCrit(E)) { E.st = 2; E.t = 1.2 * sk.yank; }
@@ -124,6 +124,7 @@ export function createTools(c) {
       if (E.k === 'charge') { E.fuse = Math.min(E.fuse, 0.1 + Math.random() * 0.12); E.stuck = 0; } // one sets off the next
       if (E.k === 'spore') { c.burn(E); continue; } // fire is the one thing that clears spores
       if (E.k === 'queen') { c.queenHit(E, by, (d < r * 1.3 ? 6 : 2) * sk.boomDmg, 'boom'); continue; } // (too heavy to throw; her plates take half of it)
+      if (c.still(E)) { c.broodHit(E, by, (d < r * 1.3 ? 6 : 2) * sk.boomDmg, 'boom'); continue; } // (the Broodmother and her bulbs: rooted)
       if (c.isCrit(E)) { if (E.shell > 0 && d >= r * 1.3) c.crack(E, by); else { E.hp -= (d < r * 1.3 ? 6 : 2) * sk.boomDmg * c.duck(E, by); if (E.hp <= 0) { c.kill(E, by, 'boom'); continue; } } E.st = 2; E.t = 1.5 * sk.boomStun; } // (the edge of a blast only takes a glass crawler's shell off)
       E.vx = (E.vx || 0) + dx / q * 420 * k; E.vy = (E.vy || 0) + dy / q * 420 * k - 140 * k;
     }
@@ -179,6 +180,7 @@ export function createTools(c) {
     const hit = (o, r) => along(o, E, r), seen = () => { E.lx = E.x; E.ly = E.y; };
     // (combo: a chunk that hits a charge sets it off there and then; a crewmate's charge, a third wider)
     for (const o of c.ents.values()) if (o.k === 'charge' && hit(o, E.r + 7)) { if (c.combo('skeet', o.by, E.shot, o.x, o.y)) o.wide = 1.33; o.fuse = 0; E.vx *= -0.25; E.vy = -90; spent(E); return; }
+    for (const o of c.ents.values()) if (c.still(o) && hit(o, o.r + E.r + 3)) { E.vx *= -0.25; E.vy = -90; const by = E.shot; spent(E); c.broodHit(o, by, 1, 'shot'); return; }
     for (const o of c.ents.values()) {
       if (!c.isCrit(o) || !hit(o, o.r + E.r + 3)) continue;
       const by = E.shot, dmg = (E.k === 'shard' ? 3 : E.k === 'ore' ? 2 : 1) + (E.plus || 0); E.vx *= -0.25; E.vy = -90; spent(E);
