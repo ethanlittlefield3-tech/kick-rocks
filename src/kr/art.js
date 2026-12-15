@@ -139,6 +139,17 @@ const gens = (P = {}) => {
   },
   // lava: the shader draws it; this is only its colour
   () => [[1, 0.42, 0.08], 0.3, 0.9],
+  // alloy: the first people's plating. Big plates in a grid, green with age and streaked with rust, seams and rivets, and here and
+  // there a thread of their light still running in a seam
+  (x, y) => {
+    const n = vnp(x * 0.25, y * 0.25, 87, 32), big = vnp(x * 0.0625, y * 0.0625, 88, 8), rust = vnp(x * 0.125, y * 0.03125, 89, 16), px = x % 32, py = y % 24;
+    let c = [0.24 + big * 0.06 + n * 0.04, 0.33 + big * 0.06 + n * 0.05, 0.31 + n * 0.04], h = 0.55 + n * 0.15, e = 0;
+    if (rust > 0.66) { const k = (rust - 0.66) * 2.5; c = [c[0] + k * 0.3, c[1] + k * 0.05, c[2] - k * 0.1]; }
+    if (px === 0 || py === 0) { c = c.map(v => v * 0.45); h = 0.1; if (py === 0 && hp(Math.floor(x / 32), Math.floor(y / 24), 90, 64) < 0.18) { c = [0.45, 1, 0.8]; e = 0.8; h = 0.3; } }
+    else if (px === 1 || py === 1) { c = c.map(v => v * 1.25); h = 0.85; }
+    else if ((px === 4 || px === 28) && (py === 4 || py === 20)) { c = [0.5, 0.56, 0.52]; h = 1; }
+    return [c, h, e];
+  },
   ];
 };
 // the materials whose paint changes from layer to layer; the rest are painted once
@@ -153,10 +164,10 @@ export function makeTileAtlas(P) {
 }
 export const rimFor = R => RIM.map((c, m) => (R && R[m]) || c);
 // the colour the top edge of each material gets (dust, frost, rust)
-export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88], [0.5, 0.95, 0.72], [1, 0.55, 0.2]];
+export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88], [0.5, 0.95, 0.72], [1, 0.55, 0.2], [0.45, 0.62, 0.58]];
 
 // ---------- sprites ----------
-export const SPR_W = 512, SPR_H = 768;
+export const SPR_W = 512, SPR_H = 832;
 const BODY = [
   '......kkkkkk......',
   '....kkGGGGGGkk....',
@@ -209,7 +220,11 @@ export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 38
   // the Broodmother: at rest, a breath in, spitting, wilted. Her bulbs: shut, open, burnt out, rotten
   brood: [[0, 454, 96, 64], [100, 454, 96, 64], [200, 454, 96, 64], [300, 454, 96, 64]], bulb: [[400, 454, 20, 20], [424, 454, 20, 20], [448, 454, 20, 20], [472, 454, 20, 20]],
   // the Ferryman: its head (jaws shut, jaws wide, flinching), facing right; a coil of its body seen end on (plain, its lights lit)
-  ferry: [[448, 520, 60, 30], [448, 552, 60, 30], [448, 584, 60, 30]], coil: [[448, 618, 22, 22], [472, 618, 22, 22]] };
+  ferry: [[448, 520, 60, 30], [448, 552, 60, 30], [448, 584, 60, 30]], coil: [[448, 618, 22, 22], [472, 618, 22, 22]],
+  // the first people's machines: a turret on a floor (asleep, awake) and on a roof (asleep, awake); a strider standing asleep, and two strides
+  turret: [[0, 746, 18, 14], [20, 746, 18, 14], [40, 746, 18, 14], [60, 746, 18, 14]], strider: [[84, 746, 16, 20], [104, 746, 16, 20], [124, 746, 16, 20]],
+  // the Warden, facing right: standing, mid-stride, down on its knees with its back open, and a wreck
+  ward: [[0, 770, 72, 60], [76, 770, 72, 60], [152, 770, 72, 60], [228, 770, 72, 60]] };
 
 // tools held in the hands: 28 x 28 cells, 16 angles each, the grip in the middle of the cell. Each tool is a shape
 // in its own space (u along the aim, v across it, in px) that answers a colour, a height and a glow, or nothing.
@@ -673,6 +688,63 @@ function drawCritters(put) {
     for (let k = 0; k < 4; k++) P(ox + 3 - k, oy + 5 + ((k + f) & 1) - (k >> 1), k ? '#ff5a10' : '#ffa030', 0.4, 1 - k * 0.15); // the tail
     const legs = f ? [[5, 1], [7, -1], [13, -1], [15, 1]] : [[5, -1], [7, 1], [13, 1], [15, -1]];
     for (const [x, d] of legs) { P(ox + x, oy + 11, '#3a2018', 0.45); P(ox + x + (d > 0 ? 1 : 0), oy + 12, '#3a2018', 0.4); P(ox + x + d, oy + 13, '#ff7a26', 0.35, 0.6); }
+  });
+  // a turret of the first people's: a low armoured dome on a foot plate, a slot of an eye across its front and a short barrel; asleep
+  // the eye is dark, awake it burns. Frames 2 and 3 are the same hung from a roof
+  CR.turret.forEach(([ox, oy], f) => {
+    const awake = f & 1, roof = f >= 2, Y = y => roof ? 13 - y : y;
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 18; x++) {
+      const plate = y >= 11 && x >= 1 && x <= 16, dome = Math.hypot((x - 8.5) / 7.5, (y - 10.5) / 8) <= 1 && y <= 10;
+      if (!plate && !dome) continue;
+      const eye = dome && y >= 5 && y <= 6 && x >= 4 && x <= 14, rim = dome && Math.hypot((x - 8.5) / 7.5, (y - 10.5) / 8) > 0.86, rivet = plate && (x === 2 || x === 15) && y === 12;
+      P(ox + x, oy + Y(y), eye ? (awake ? (x === 12 || x === 13 ? '#ffe9b0' : '#ff5a3a') : '#141a1a') : rivet ? '#8fa39c' : plate ? '#2a3331' : rim ? '#1b2423' : y < 4 ? '#5d7470' : '#3e524e', eye ? 0.7 : plate ? 0.3 : 0.5 + (10 - y) * 0.03, eye && awake ? 1 : 0);
+    }
+    for (let x = 14; x < 18; x++) { P(ox + x, oy + Y(7), '#26302e', 0.6); P(ox + x, oy + Y(8), '#4a5c58', 0.7); } // the barrel
+    if (awake) P(ox + 17, oy + Y(7), '#ff8a4a', 0.6, 0.9);
+  });
+  // a strider: a boxy body the size of a dog on two long jointed legs, a lamp of an eye. Asleep it squats, legs folded under it
+  CR.strider.forEach(([ox, oy], f) => {
+    const sit = f === 0, by = sit ? 9 : 2;
+    for (let y = by; y < by + 8; y++) for (let x = 2; x < 14; x++) { const edge = y === by || y === by + 7 || x === 2 || x === 13, vent = y === by + 5 && x >= 4 && x <= 9 && (x & 1); P(ox + x, oy + y, edge ? '#1c2524' : vent ? '#10ff9a' : y < by + 3 ? '#61787a' : '#435755', edge ? 0.3 : 0.55 + (by + 7 - y) * 0.02, vent && !sit ? 0.5 : 0); }
+    for (let y = by + 2; y < by + 5; y++) for (let x = 11; x < 15; x++) P(ox + x, oy + y, x >= 13 && y === by + 3 ? (sit ? '#203030' : '#ffef9a') : '#2e3b3a', 0.65, x >= 13 && y === by + 3 && !sit ? 1 : 0); // the head and its eye
+    const legs = sit ? [[4, 0], [10, 0]] : f === 1 ? [[4, -2], [10, 2]] : [[4, 2], [10, -2]];
+    for (const [lx, sw] of legs) { if (sit) { for (let x = lx - 1; x <= lx + 2; x++) P(ox + x, oy + 18, '#2a3533', 0.4); P(ox + lx, oy + 17, '#2a3533', 0.4); continue; } for (let k = 0; k < 10; k++) { const kx = Math.round(lx + (k < 5 ? sw * k / 5 : sw * (10 - k) / 5)); P(ox + kx, oy + 10 + k, k === 5 ? '#7f9a94' : '#2a3533', 0.45); } P(ox + lx - 1, oy + 19, '#1c2524', 0.3); P(ox + lx + 1, oy + 19, '#1c2524', 0.3); }
+  });
+  // the Warden: the first people's guard, twice a miner's height. A hunched gunmetal body on two thick legs, a small head with one
+  // slot of an eye, a gun for a right arm, a lamp slung under its belly, and on its back a pack with the hatch over its core. Its eye
+  // and lamp are dark here: the game lights them. Rust where the plates meet
+  CR.ward.forEach(([ox, oy], f) => {
+    const kneel = f === 2, dead = f === 3, dy = kneel ? 12 : 0, stride = f === 1 ? 3 : 0;
+    const Q = (x, y, c, h, e) => { if (x >= 0 && x < 72 && y >= 0 && y < 60) P(ox + x, oy + y, c, h, e); };
+    const plate = (x0, y0, x1, y1, h, rust) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const edge = y === y0 || y === y1 || x === x0 || x === x1, rivet = !edge && (x === x0 + 2 || x === x1 - 2) && (y === y0 + 2 || y === y1 - 2), r = rust && ((x * 7 + y * 13) % 17 === 0); Q(x, y, edge ? '#151c1b' : rivet ? '#8fa39c' : r ? '#6a3a22' : y < y0 + 3 ? '#62797a' : (x + y) % 9 === 0 ? '#34453f' : '#3e524e', edge ? 0.25 : h + (1 - (y - y0) / Math.max(1, y1 - y0)) * 0.12); } };
+    if (dead) { // a wreck: the body on its side, the legs out straight, the head off by its feet
+      plate(10, 40, 50, 57, 0.45, true); plate(2, 44, 12, 56, 0.4, true);
+      for (let x = 50; x < 70; x++) for (let y = 50; y < 58; y++) Q(x, y, y === 50 || y === 57 ? '#151c1b' : '#2a3331', 0.35);
+      plate(58, 40, 68, 48, 0.4, false); for (let x = 60; x < 66; x++) Q(x, 44, '#141a1a', 0.3);
+      for (let k = 0; k < 9; k++) Q(14 + k * 4, 39 - (k & 1), '#6a3a22', 0.4); return;
+    }
+    // the legs: thigh down to the knee, shin down to a wide foot. On its knees, the shins lie along the floor behind it
+    for (const [hx, sw] of [[24, -stride], [44, stride]]) {
+      if (kneel) { for (let y = 44; y < 54; y++) for (let x = hx - 4; x <= hx + 4; x++) Q(x, y, x === hx - 4 || x === hx + 4 ? '#151c1b' : '#2a3331', 0.4); for (let y = 54; y < 60; y++) for (let x = hx - 14; x <= hx + 4; x++) Q(x, y, y === 54 || y === 59 ? '#151c1b' : '#33423f', 0.35); continue; }
+      for (let y = 34; y < 46; y++) for (let x = hx - 4; x <= hx + 4; x++) Q(x + Math.round(sw * (y - 34) / 12), y, x === hx - 4 || x === hx + 4 ? '#151c1b' : '#2f3d3a', 0.42);
+      for (let y = 46; y < 56; y++) for (let x = hx - 3; x <= hx + 3; x++) Q(x + sw, y, x === hx - 3 || x === hx + 3 ? '#151c1b' : '#3a4b47', 0.45);
+      for (let x = hx - 6; x <= hx + 7; x++) for (let y = 56; y < 60; y++) Q(x + sw, y, y === 56 ? '#5d7470' : '#26302e', 0.35);
+      for (let y = 44; y < 48; y++) for (let x = hx - 2; x <= hx + 2; x++) Q(x + sw, y, '#8a5a32', 0.5); // (the knee joint, worn bright)
+    }
+    // the pack on its back and the hatch over the core
+    plate(3, 9 + dy, 16, 31 + dy, 0.5, true);
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { const q = Math.hypot(x, y); if (q <= 4.2) Q(10 + x, 20 + dy + y, q > 3.2 ? '#151c1b' : '#22302d', 0.3); }
+    // the body: hunched forward, its shoulders above its head
+    plate(14, 6 + dy, 56, 36 + dy, 0.55, true);
+    for (let x = 18; x < 52; x += 6) for (let y = 12 + dy; y < 34 + dy; y++) Q(x, y, '#2a3633', 0.45);
+    // the lamp slung under its belly (the beam comes out of it)
+    for (let y = 37 + dy; y < 42 + dy; y++) for (let x = 40; x < 56; x++) Q(x, y, y === 37 + dy || y === 41 + dy ? '#151c1b' : x > 51 ? '#141a1a' : '#2a3331', 0.4);
+    // the head, low in front of the shoulders, one slot of an eye
+    plate(42, 1 + dy, 58, 12 + dy, 0.6, false); for (let x = 47; x < 57; x++) { Q(x, 5 + dy, '#141a1a', 0.3); Q(x, 6 + dy, '#141a1a', 0.3); }
+    // the gun arm: a shoulder, a forearm and a long barrel
+    plate(50, 14 + dy, 60, 24 + dy, 0.55, false);
+    for (let x = 58; x < 72; x++) for (let y = 18 + dy; y < 23 + dy; y++) Q(x, y, y === 18 + dy ? '#5d7470' : y === 22 + dy ? '#151c1b' : '#26302e', 0.5);
+    for (let y = 18 + dy; y < 23 + dy; y++) Q(71, y, '#0c0f0f', 0.4);
   });
   // the Ferryman's head: long and flat like an eel's, slate black over a pale belly, milky eyes, a jaw of needles, and on a stalk over
   // its brow the lantern it is named for. Frames: jaws shut, jaws wide, and flinching (eyes screwed shut, jaws gaping, lantern dim)

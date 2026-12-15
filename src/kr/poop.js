@@ -123,6 +123,11 @@ export const LINES = {
   gate: ['Bottom of the Kiln, and the bottom is a lid. Under the lid: magma, and it heard the drill. It is coming up through those vents. Run the drill, foam the vents shut, and do not be standing on the floor.', 'That cap under us is all that holds the furnace down, and we are drilling it. Get aboard or get high. Foam on a vent will slow it.'],
   gateRise: ['Magma on the floor. If your boots are on the floor, your boots are on fire.', 'It is rising. Anyone outside: up, in, now.'],
   ventShut: ['Vent sealed. That one is not spitting any more. Do the others.', 'Good, foam the holes. Every one you shut, it comes up slower.'],
+  turret: ['Turret! One of theirs, bolted to the wall, and it is awake. Get behind something, or get a jackhammer on it and rewire the thing.', 'That box just opened its eye at you. Bolts incoming. Stun it and it is ours.'],
+  strider: ['Something old just stood up. On legs. Coming your way.', 'The old machines are walking. Stun one and hold use on it: I bet it can be talked round.'],
+  rewired: ['{n} rewired one of their machines. It is ours now. It is shooting at the things that were shooting at us. I love it.', 'Nice, {n}. One of the first people\'s toys is on our side now.'],
+  rewired2: ['Another one on our side.', 'And that one is ours too.', 'Rewired. Good dog.'],
+  rewireNo: ['It is awake, {n}, it will not hold still for your wiring. Stun it first. Or get Pip.', 'Not while it is awake, {n}. Jackhammer it, then rewire it.'],
   ferry: ['Something just came up out of that pool and it is longer than I am. It is round my hull. It is SQUEEZING my hull. Get it off me: hit it outside, and when it comes in, hit it in the face.', 'Bottom of the Sump, and the bottom has a tenant. Eel. Big eel. Lantern on its head, and it has wrapped itself round me like I owe it money. Kill it.'],
   ferryCalm: ['Something came up out of the water and it is wrapped round me, but loosely. It has a lantern. It is... waiting. I think it wants paying. Ore in the hopper, then the lever.', 'Do not shoot. The big one in the water has hold of me but it is not squeezing. It wants a fare. Feed the hopper and pull the lever.'],
   ferryMad: ['Somebody hurt the thing we were about to pay, and now it is squeezing. Brilliant. Fight it, then.', 'It was waiting politely for its money and somebody stabbed it. It is not waiting now.'],
@@ -136,6 +141,22 @@ export const LINES = {
   ferryDead: ['The Ferryman is dead. {n} did it. It is sinking back into its pool, and I would like to leave before something else comes up. Lever is free.', 'Down it goes. Well done, {n}. My hull has eel teeth in it, but the lever is free.'],
   ferryPaid: ['{n} paid the fare. It is letting go... and sinking back down. No fight. Lever is free.', 'Fare paid. It has unwrapped itself and gone back in the water with its lantern. I did not know that was an option. Lever is free.'],
   ferryBroke: ['It wants its fare and the hopper cannot pay it, {n}. Bring ore. Lots of ore.', 'Not enough in the hopper, {n}. It is not taking an IOU. Go and dig.'],
+  ward: ['That is the Warden. The first people\'s last guard, and it has a clamp on my hull. Its armour eats burner. Jackhammer it, blast it, put it on its knees.', 'It is standing up. All of it. It has my hull in a clamp and a gun for an arm. Knees first, crew: jackhammers and charges.'],
+  wardCalm: ['It is awake, and it is... looking at us. Three plates just lit up in the floor. I think it wants a miner on each one at once. I think it is a test.', 'The Warden is not shooting. It lit plates in its floor. Stand on them, all of them, together. Do not shoot it.'],
+  wardMad: ['{n} shot it. In the middle of its test. Well, now it is a fight.', 'Test over, {n}. You failed it for all of us. Here it comes.'],
+  wardArmor: ['That is not getting through, {n}. Its plates eat burner. Jackhammer it, or blast it.', 'Sparks, {n}, and nothing else. Hit it with something heavy.'],
+  wardKneel: ['It is down on its knees and the hatch on its back is open! Hit the core! If Pip is down here, Pip can rewire the thing.', 'Down it goes! Its back is open: everything hurts it now. Or get Pip on that core.'],
+  wardKneel2: ['On its knees again. Core is open. Go!', 'Down again. Hit the core, or rewire it.'],
+  wardWireUp: ['Not while it is standing, {n}. Knock it to its knees first.', 'It has to be on its knees with its back open, {n}.'],
+  wardWireNo: ['That is engineering, {n}, and you are not the engineer. Hit the core instead.', 'Only Pip knows that wiring, {n}. Hit it!'],
+  wardWired: ['{n} rewired it. The clamp is off. And the Warden is... standing guard over us now. I love the first people.', 'Rewired! Nice, {n}. It let go of the hull and it is on our side. Lever is free.'],
+  wardDead: ['It is down for good. The clamp let go. Lever is free.', 'Scrap. Very old, very angry scrap. The hull is free.'],
+  wardPassed: ['Every plate at once. It bowed. It actually bowed. The clamp is off. Lever is free.', 'Test passed. It is standing aside. Lever is free, and nobody had to die. Nice.'],
+  wardRage: ['It is hurt and it is angry. Faster now. Watch for the beam.', 'Half its plates are hanging off and it is mad about it.'],
+  wardBeam: ['Its belly is lighting up: that is a beam, and it fires along the floor. Roll under it or jump it, when it goes!', 'Beam coming! Roll or jump when it fires!'],
+  wardBay: ['It let something out of the wall. Striders.', 'Its bays are opening. More of them.'],
+  heldWard: ['Lever is locked, {n}. The Warden has a clamp on the hull. Put it down, or get it rewired.', 'Not with that clamp on me, {n}.'],
+  heldWardCalm: ['Lever is locked, {n}. It wants its plates stood on first. All of them, at once.', 'Its test first, {n}. The lit plates. Everybody.'],
   heldFerry: ['Lever is locked, {n}. There is an eel the size of me wrapped round me. Kill it first.', 'We are not dropping anywhere with that thing round the hull, {n}.'],
   gateOut: ['Through! The gate is gone and the furnace is coming up behind it. Aboard, aboard, aboard!', 'We are through and so is the magma. Everybody in. The drop does not wait for barbecue.'],
   plugHalf: ['Halfway through the plug. The roof is not waiting for the other half.', 'Half done. Hull is taking glass. Patch, stoke, keep turning.'],
@@ -152,4 +173,4 @@ const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'h
 export const clean = (text, full) => full ? text : MILD.reduce((s, [a, b]) => s.replace(a, b), text);
 export function line(k, n = '') { const l = LINES[k] || LINES.ore; return l[Math.floor(Math.random() * l.length)].replace(/\{n\}/g, n); }
 // what the death notice says for each way to go
-export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM', queen: 'EATEN BY THE QUEEN', spike: 'SKEWERED', eel: 'TAKEN BY AN EEL', hound: 'MAULED BY A HOUND', ferry: 'TAKEN BY THE FERRYMAN', lava: 'COOKED', burn: 'BURNT TO A CRISP', anti: 'DISSOLVED BY ANTIBODIES' };
+export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM', queen: 'EATEN BY THE QUEEN', spike: 'SKEWERED', eel: 'TAKEN BY AN EEL', hound: 'MAULED BY A HOUND', ferry: 'TAKEN BY THE FERRYMAN', bolt: 'SHOT BY THE OLD ONES', strider: 'KICKED TO DEATH BY A ROBOT', beam: 'SLICED BY THE WARDEN', wstomp: 'STOMPED FLAT', lava: 'COOKED', burn: 'BURNT TO A CRISP', anti: 'DISSOLVED BY ANTIBODIES' };

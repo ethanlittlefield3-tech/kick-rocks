@@ -10,7 +10,7 @@ import { CONFIG, TEST } from './kit/config.js';
 import { Interp } from './kit/net.js';
 import { showResults } from './kit/ui.js';
 import { sfx, loadSound } from './kit/audio.js';
-import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, lavaPx, matPx, setCell, fillDisc, heal, garden, cathedral, furnace, cistern, NEST_SILL, RIG_W } from './kr/world.js';
+import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, lavaPx, matPx, setCell, fillDisc, heal, garden, cathedral, furnace, cistern, armory, NEST_SILL, RIG_W } from './kr/world.js';
 import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon, relicIcon } from './kr/art.js';
 import { RELICS, RELIC_IDS, relicOf, cleanRelics, SPARE_SUIT } from './kr/relics.js';
@@ -21,7 +21,7 @@ import { FIN, ENDINGS, endingsFor, finCall, finCan, KNOT_AT, wallSpots, sheathCe
 import * as RIG from './kr/rig.js';
 import { line as poopLine, clean, DEATHS } from './kr/poop.js';
 import { createHub } from './kr/hub.js';
-import { CRITTER, CLOUD, QUEEN, BROOD, FERRY, initCritter, stepCritter, director, hear, openSpot, ANTI, EEL, HOUND } from './kr/critters.js';
+import { CRITTER, CLOUD, QUEEN, BROOD, FERRY, initCritter, stepCritter, director, hear, openSpot, ANTI, EEL, HOUND, TURRET, STRIDER, WARD, sees } from './kr/critters.js';
 import * as BUILD from './kr/build.js';
 import { TOOLS, DEFAULT_BELT, fullAmmo, createTools, CUT_REACH, HOOK_RANGE } from './kr/tools.js';
 import { MEALS, TOASTS, mealOf, createCamp, banter } from './kr/camp.js';
@@ -61,8 +61,8 @@ const TANK = 80;       // seconds of air in a suit, off the line
 // fights: a blow is a creature's, a spike's, a boulder's or a blast. A miner mid-roll is missed by one, and one that lands
 // may crack the visor (the lamp throws less, the glass is crazed) or nick the air line (the tank empties LEAK times as fast off the line):
 // a chance of WOUND_P for each whole suit the blow takes, at most 0.6. Patched aboard the Rig in PATCH_T seconds, or by Doc holding use for MEND_T
-const BLOWS = new Set(['eaten', 'mites', 'glass', 'queen', 'spike', 'boulder', 'blast', 'anti', 'heave', 'eel', 'hound', 'ferry']);
-const WOUND_P = 2.2, LEAK = 1.8, PATCH_T = 3, MEND_T = 1.5, ROLL_CD = 0.75;
+const BLOWS = new Set(['eaten', 'mites', 'glass', 'queen', 'spike', 'boulder', 'blast', 'anti', 'heave', 'eel', 'hound', 'ferry', 'bolt', 'strider', 'wstomp']);
+const WOUND_P = 2.2, LEAK = 1.8, PATCH_T = 3, MEND_T = 1.5, ROLL_CD = 0.75, REWIRE_T = 2; // (REWIRE_T: seconds holding use to rewire one of the first people's machines; half that for the engineer)
 // a ghost: how fast it flies, how fast the Rig pulls it home once it has let go of the stick for GHOST_IDLE seconds, how far it sees what
 // the living can't, how long the medic holds use to raise one, and how much suit a raised miner gets back
 const GHOST_V = 150, GHOST_HOME = 230, GHOST_IDLE = 1.5, GHOST_SEE = 300, RAISE_T = 2, RAISE_SUIT = 0.5;
@@ -73,7 +73,7 @@ const THR = ['OFF', 'SLOW', 'FULL'];
 const INTRO = /[?&]intro=1/.test(location.search); // tests skip the opening unless they ask for it
 // layers in a descent, for now: the Crust, the Bloom and the Glass in the order the planet's seed picks, then the Heart's.
 // The crew test runs the top and the bottom (?layers=N for any other number)
-const LAYERS = +((/[?&]layers=(\d+)/.exec(location.search) || [])[1]) || (TEST ? 2 : 6);
+const LAYERS = +((/[?&]layers=(\d+)/.exec(location.search) || [])[1]) || (TEST ? 2 : 7);
 // tests: ?draw=N draws the picture on every Nth frame only (seven software-drawn pages on four cores is most of a test machine's work)
 const DRAW = TEST ? Math.max(1, +((/[?&]draw=(\d+)/.exec(location.search) || [])[1]) || 1) : 1;
 // floors, px down from the hull's top: bridge, airlock, reactor and coolant, drill deck
@@ -94,6 +94,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   G.makeGarden = (gx, gy) => { const w = G.w, R = G.rig; gx = gx ?? (R.cx > CW / 2 ? 150 : CW - 150); gy = gy ?? R.cy + 20; garden(w, 77, gx, gy, (i, m) => setCell(w, i, m)); const N = w.garden; return { x: N.x, y: N.y, x0: N.x0, x1: N.x1, side: N.side, bx: N.bx, by: N.by, bulbs: N.bulbs, order: N.order }; };
   G.spawnBrood = () => { const E = spawnBrood(); return E ? E.id : 0; };
   // the Ferryman, for tests (the test descent has no Sump): makeCistern runs on every machine like makeGate; the host leaves the Rig's own box alone
+  G.makeArmory = () => { const w = G.w, R = G.rig; armory(w, 141, R.cx + RIG.RW / 2, R.stopCy + NEST_SILL, net.host ? (i, m) => { const x = i % CW, y = (i / CW) | 0; if (x < R.cx - 1 || x > R.cx + RIG.RW || y < R.cy - 1 || y > R.cy + RIG.RH + RIG.BIT) setCell(w, i, m); } : () => {}); return { ...w.ward }; };
+  G.spawnWard = () => { const E = spawnWard(); return E ? E.id : 0; }; G.wakeWard = angry => { const E = wardOf(); if (E) wakeWard(E, null, !!angry); };
+  G.ward = () => { const E = wardOf(); return E ? { id: E.id, st: E.st, hp: E.hp, max: E.max, at: E.at, jack: E.jack, rage: E.rage, calm: E.calm, ally: E.ally | 0, want: E.want, on: E.on, x: E.x, y: E.y, fc: E.fc } : null; };
+  G.wardSet = o => { const E = wardOf(); if (E) Object.assign(E, o); }; G.wardHit = (dmg, kind, by) => { const E = wardOf(); if (E) wardHit(E, by ?? null, dmg, kind); }; G.wardGone = () => { const E = wardOf(); if (E) G.ents.delete(E.id); sendBoss(); };
   G.makeCistern = () => { const w = G.w, R = G.rig; cistern(w, 131, R.cx + RIG.RW / 2, R.stopCy + NEST_SILL, net.host ? (i, m) => { const x = i % CW, y = (i / CW) | 0; if (x < R.cx - 1 || x > R.cx + RIG.RW || y < R.cy - 1 || y > R.cy + RIG.RH + RIG.BIT) setCell(w, i, m); } : () => {}); return { ...w.ferry }; };
   G.spawnFerry = () => { const E = spawnFerry(); return E ? E.id : 0; }; G.wakeFerry = angry => { const E = ferryOf(); if (E) wakeFerry(E, null, !!angry); };
   G.ferry = () => { const E = ferryOf(); return E && { id: E.id, x: E.x, y: E.y, st: E.st, hp: E.hp, max: E.max, took: E.took, calm: E.calm, rage: E.rage, vis: E.vis, bx: E.bx, q: E.q, t: E.t, pT: E.pT, sT: E.sT, coils: coilsOf().map(c => [c.x, c.y]) }; };
@@ -713,12 +717,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // ---------- loose things (host simulates; everyone else draws them from snapshots) ----------
   const KIND = { boulder: { r: 7, spr: SP.boulder }, ore: { r: 4, spr: SP.ore, slot: 0 }, shard: { r: 4, spr: SP.shard, slot: 2 }, ice: { r: 4, spr: SP.ice, slot: 1 }, eater: { r: CRITTER.eater.r, frames: CR.eater }, mite: { r: CRITTER.mite.r, frames: CR.mite }, crawler: { r: CRITTER.crawler.r, frames: CR.crawler, bare: CR.crawlerBare }, walker: { r: CRITTER.walker.r, frames: CR.walker }, anti: { r: CRITTER.anti.r, frames: CR.anti }, eel: { r: CRITTER.eel.r, frames: CR.eel }, queen: { r: CRITTER.queen.r, frames: CR.queen }, spore: { r: CLOUD.r }, charge: { r: 4, spr: SP.charge[0] }, foam: { r: 3, spr: SP.foam }, brood: { r: 22, frames: CR.brood }, bulb: { r: 9, frames: CR.bulb } };
   KIND.spike = { r: 4, spr: SP.spike };
+  KIND.turret = { r: CRITTER.turret.r, frames: CR.turret }; KIND.strider = { r: CRITTER.strider.r, frames: CR.strider }; KIND.bolt = { r: 2 }; // the first people's machines, and a turret's bolt
   KIND.hound = { r: CRITTER.hound.r, frames: CR.hound }; KIND.ember = { r: 3 }; // a magma hound, and the embers it leaves where it runs
   KIND.relic = { r: 4, spr: SP.relic[0] }; // a relic on its plinth (relics.js), or where someone left it for another // glass falling from the Glass's last hall (stepSpike)
   const onTop = []; // antibodies hanging on a miner, drawn after the miners
   KIND.knot = { r: 8, frames: CR.knot }; KIND.heart = { r: 36 }; // the heart's final fight: a nerve knot on the chamber wall, and the heart itself as a thing to hit
-  KIND.ferry = { r: 13, frames: CR.ferry }; KIND.coil = { r: 11, frames: CR.coil }; // the Ferryman's head, and the coils of its body round the hull (both still: the host puts them where they go)
-  const STILL = { brood: 1, bulb: 1, knot: 1, heart: 1, ferry: 1, coil: 1 }; // rooted: nothing moves them, and only stillHit hurts them
+  KIND.ward = { r: 22, frames: CR.ward }; KIND.ferry = { r: 13, frames: CR.ferry }; KIND.coil = { r: 11, frames: CR.coil }; // the Ferryman's head, and the coils of its body round the hull (both still: the host puts them where they go)
+  const STILL = { brood: 1, bulb: 1, knot: 1, heart: 1, ferry: 1, coil: 1, ward: 1 }; // rooted: nothing moves them, and only stillHit hurts them
   function spawnEnt(k, x, y, vx = 0, vy = 0) { const E = { id: G.entId++, k, x, y, vx, vy, r: KIND[k].r, age: 0 }; if (CRITTER[k]) initCritter(E, G.rig); G.ents.set(E.id, E); return E; }
   function stepEnt(E, dt) {
     // in steps of 3 px at most. A frame's flight can be longer than a deck or a hull is thick (two grains), and a thing that only looked at
@@ -755,6 +760,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     hurt: (id, a, why, kx) => net.sendTo(id, kx ? { t: 'hurt', a, why, kx } : { t: 'hurt', a, why }),
     fx: m => net.broadcast({ t: 'fx', ...m }), wakeQueen: (E, id) => wakeQueen(E, id), crush: E => queenHit(E, null, 3, 'roof'), slam: (E, dir) => queenSlam(E, dir),
     leap: E => net.broadcast({ t: 'fx', k: 'leap', x: r1(E.x), y: r1(E.y) }),
+    inRig: (x, y) => RIG.insideRig(G.rig, x, y), bolt: (E, a) => fireBolt(E, a), strike: (T, dmg) => machineHit(T, dmg),
     // an eater on the hull bites: a new hole where it sits, or more damage through the one it already made
     chew(E) {
       const R = G.rig, p = RIG.rigPx(R), y = E.y - p.y; let b = R.breaches.find(b => b[1] === E.side && Math.abs(b[2] - y) < 30);
@@ -793,7 +799,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function killCritter(E, by, how) {
     if (E.k === 'walker' && how !== 'cut' && how !== 'boom') return burst(E, by); // and the one thing that kills a walker clean
     G.ents.delete(E.id); net.broadcast({ t: 'fx', k: 'splat', x: r1(E.x), y: r1(E.y), c: E.k }); if (E.k === 'anti') sendLatch();
-    if (E.k === 'eater') { for (let n = 0; n < 2; n++) spawnEnt('ore', E.x, E.y, (Math.random() - 0.5) * 120, -80 - Math.random() * 80); } else if (E.k === 'anti') { /* (nothing: it was only ever the planet) */ } else if (E.k === 'hound') { if (how !== 'quench' && how !== 'lava') spawnEnt('ore', E.x, E.y, 0, -90); } else if (E.k === 'crawler') spawnEnt('shard', E.x, E.y, (Math.random() - 0.5) * 120, -90 - Math.random() * 60); else if (Math.random() < 0.35) spawnEnt('ice', E.x, E.y, (Math.random() - 0.5) * 80, -80);
+    if (E.k === 'eater') { for (let n = 0; n < 2; n++) spawnEnt('ore', E.x, E.y, (Math.random() - 0.5) * 120, -80 - Math.random() * 80); } else if (E.k === 'anti') { /* (nothing: it was only ever the planet) */ } else if (E.k === 'hound') { if (how !== 'quench' && how !== 'lava') spawnEnt('ore', E.x, E.y, 0, -90); } else if (E.k === 'crawler') spawnEnt('shard', E.x, E.y, (Math.random() - 0.5) * 120, -90 - Math.random() * 60); else if (E.k === 'turret' || E.k === 'strider') { for (let n = 0; n < 2; n++) spawnEnt('ore', E.x, E.y, (Math.random() - 0.5) * 120, -80 - Math.random() * 80); } else if (Math.random() < 0.35) spawnEnt('ice', E.x, E.y, (Math.random() - 0.5) * 80, -80);
     if (by != null) { const st = G.stats[by]; st && st.kills++; poop('kill', by); bark(by, 'kill'); moodBy(MOOD.kill * modOf(by).sour); firstKill(by, E.k); }
   }
   // a burner's beam along a line, or a boot: what it does to any creature in the way
@@ -805,6 +811,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (E.k === 'queen') { if (Math.min(segDist(E.x - 27, E.y, ax, ay, bx, by2), segDist(E.x - 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 9, E.y - 6, ax, ay, bx, by2), segDist(E.x + 27, E.y, ax, ay, bx, by2)) > E.r + reach || hullBlocks(ax, ay, E.x + Math.max(-27, Math.min(27, ax - E.x)), E.y)) continue; n++; } // (80 px of her: anywhere along it)
       else if (!CRITTER[E.k] || segDist(E.x, E.y, ax, ay, bx, by2) > E.r + reach || hullBlocks(ax, ay, E.x, E.y)) continue; else n++;
       if (E.k === 'queen') { const sk = modOf(by); queenHit(E, by, dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1), kind); if (sk.mark) E.mark = G.t + 8; continue; }
+      if (E.ally) { n--; continue; } // (a machine the crew rewired: their tools pass it by)
       if (E.shell > 0) { shellHit(E, by, kind, ax, ay); continue; }
       const sk = modOf(by); let km = sk.knock * (sk['k_' + kind] || 1), cm = duckMul(E, by);
       // (combos: a boot into something a crewmate has just stunned; a lance into something a crewmate's sonar is showing)
@@ -814,7 +821,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       const S = G.sonar; if (kind === 'lance' && S && S.until > G.t && S.by != null && Math.hypot(E.x - S.x, E.y - S.y) < S.r) { if (E.pingT !== S.until) { E.pingT = S.until; E.pingOk = combo('called', S.by, by, E.x, E.y); } if (E.pingOk) cm *= 2; }
       E.hp -= dmg * (sk['d_' + kind] || 1) * (E.mark > G.t ? 1.33 : 1) * cm; if (sk.mark) E.mark = G.t + 8; if (E.hp < 1e-6) { killCritter(E, by, kind); continue; } // (five hits of 0.4 leave 2e-16 of a crawler, which is no crawler)
       if (E.k === 'anti') { if (E.st === 2) { E.st = 3; E.t = 0.5; E.on = null; sendLatch(); } for (const A of G.ents.values()) if (A.k === 'anti' && Math.hypot(A.x - E.x, A.y - E.y) < 220) A.mad = ANTI.mad; }
-      E.vx = vx * km; E.vy = vy * (0.5 + km * 0.5); if (E.k === 'eater' || E.k === 'crawler') { E.st = 2; E.t = stun * sk.stun * (sk['s_' + kind] || 1); E.stunBy = kind === 'kick' ? null : by; E.stunT = G.t + E.t; } // (stunBy, stunT: who set it up for a boot, and until when)
+      E.vx = vx * km; E.vy = vy * (0.5 + km * 0.5); if (E.k === 'eater' || E.k === 'crawler' || ((E.k === 'turret' || E.k === 'strider') && E.st !== 0)) { E.st = 2; E.t = stun * sk.stun * (sk['s_' + kind] || 1); E.stunBy = kind === 'kick' ? null : by; E.stunT = G.t + E.t; } if (E.k === 'turret') { E.vx = 0; E.vy = 0; } else if (E.k === 'strider' && E.st === 0) E.st = 1; // (a machine wakes when it is hit, and a jackhammer or a boot stuns it like anything else: then it can be rewired) // (stunBy, stunT: who set it up for a boot, and until when)
       net.broadcast({ t: 'fx', k: 'hitc', x: r1(E.x), y: r1(E.y), c: E.k });
     }
     return n;
@@ -834,7 +841,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // ---------- the Queen (host): the first layer's guardian. Her own rules are stepQueen in critters.js; what the crew does to her is here ----------
   const queenOf = () => { for (const E of G.ents.values()) if (E.k === 'queen') return E; return null; };
   function spawnQueen() { const N = G.w.nest; if (!net.host || !N || queenOf()) return null; const E = spawnEnt('queen', N.qx, N.qy); E.hp = E.max = QUEEN.hp(net.players.size); return E; }
-  const sendBoss = () => { const E = queenOf(), Bm = E ? null : broodOf(), Fy = E || Bm ? null : ferryOf(); G.bossT = 0; if (Fy) { net.broadcast({ t: 'boss', id: Fy.id, k: 'ferry', st: Fy.st, hp: +Math.max(0, Fy.hp / Fy.max).toFixed(3), calm: Fy.calm ? 1 : 0, want: FERRY.toll(net.players.size), rage: Fy.rage, spent: Fy.took >= FERRY.coils * Fy.max - 1e-6 ? 1 : 0, paid: Fy.paid ? 1 : 0 }); return; } if (Bm) { const o = bulbsOf().find(b => b.st === 1 || b.st === 3); net.broadcast({ t: 'boss', id: Bm.id, k: 'brood', st: Bm.st, n: Bm.n, max: Bm.max, hp: o ? +Math.max(0, o.hp / o.max).toFixed(3) : 0, calm: Bm.st === 6 ? 1 : 0 }); return; } net.broadcast(E ? { t: 'boss', id: E.id, st: E.st, hp: +Math.max(0, E.hp / E.max).toFixed(3), calm: E.calm ? 1 : 0, fed: E.fed, want: QUEEN.feed(net.players.size), rage: E.rage } : { t: 'boss' }); };
+  const sendBoss = () => { const E = queenOf(), Bm = E ? null : broodOf(), Fy = E || Bm ? null : ferryOf(), Wd = E || Bm || Fy ? null : wardOf(); G.bossT = 0; if (Wd) { net.broadcast({ t: 'boss', id: Wd.id, k: 'ward', st: Wd.st, hp: +Math.max(0, Wd.hp / Wd.max).toFixed(3), calm: Wd.calm ? 1 : 0, rage: Wd.rage, want: Wd.want | 0, on: Wd.on | 0, ally: Wd.ally | 0 }); return; } if (Fy) { net.broadcast({ t: 'boss', id: Fy.id, k: 'ferry', st: Fy.st, hp: +Math.max(0, Fy.hp / Fy.max).toFixed(3), calm: Fy.calm ? 1 : 0, want: FERRY.toll(net.players.size), rage: Fy.rage, spent: Fy.took >= FERRY.coils * Fy.max - 1e-6 ? 1 : 0, paid: Fy.paid ? 1 : 0 }); return; } if (Bm) { const o = bulbsOf().find(b => b.st === 1 || b.st === 3); net.broadcast({ t: 'boss', id: Bm.id, k: 'brood', st: Bm.st, n: Bm.n, max: Bm.max, hp: o ? +Math.max(0, o.hp / o.max).toFixed(3) : 0, calm: Bm.st === 6 ? 1 : 0 }); return; } net.broadcast(E ? { t: 'boss', id: E.id, st: E.st, hp: +Math.max(0, E.hp / E.max).toFixed(3), calm: E.calm ? 1 : 0, fed: E.fed, want: QUEEN.feed(net.players.size), rage: E.rage } : { t: 'boss' }); };
   // she wakes when the hull settles in her nest, when somebody walks into her, or when she is hit (then she is angry whatever the planet's mood).
   // A planet the crew has been kind to has a Queen who only wants feeding
   function wakeQueen(E, by, angry) {
@@ -925,10 +932,11 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
   // every frame: is she holding the Rig, the jackhammer's count wearing off, and the bar's numbers a few times a second
   function hostQueen(dt) {
-    const E = queenOf(), R = G.rig, Bm = hostBrood(dt), Fy = hostFerry(dt), land = R.done && !R.last, held = E && E.st !== 7 && land ? (E.calm ? 2 : 1) : Bm && Bm.st !== 7 && land ? (Bm.st === 6 ? 4 : 3) : Fy && Fy.st !== 7 && Fy.st !== 0 && land ? (Fy.st === 6 ? 6 : 5) : 0; // (R.held: 1 the Queen, 2 she wants feeding, 3 the Broodmother, 4 she wants pruning, 5 the Ferryman, 6 it wants its fare)
+    const E = queenOf(), R = G.rig, Bm = hostBrood(dt), Fy = hostFerry(dt), Wd = hostWard(dt), land = R.done && !R.last, held = E && E.st !== 7 && land ? (E.calm ? 2 : 1) : Bm && Bm.st !== 7 && land ? (Bm.st === 6 ? 4 : 3) : Fy && Fy.st !== 7 && Fy.st !== 0 && land ? (Fy.st === 6 ? 6 : 5) : Wd && Wd.st >= 1 && Wd.st <= 4 && land ? (Wd.st === 4 || Wd.calm ? 8 : 7) : 0; // (R.held: 1 the Queen, 2 she wants feeding, 3 the Broodmother, 4 she wants pruning, 5 the Ferryman, 6 it wants its fare, 7 the Warden, 8 it wants its test passed)
     if (held !== R.held) { R.held = held; if (held && R.drop > 0) R.drop = 0; sendRig(); }
     if (!E && Bm) { if ((G.bossT = (G.bossT || 0) + dt) > 1 || Bm.st !== G.bossSt) { G.bossSt = Bm.st; sendBoss(); } return; }
     if (!E && Fy) { if ((G.bossT = (G.bossT || 0) + dt) > 1 || Fy.st !== G.bossSt) { G.bossSt = Fy.st; sendBoss(); } return; }
+    if (!E && Wd) { if ((G.bossT = (G.bossT || 0) + dt) > 1 || Wd.st !== G.bossSt) { G.bossSt = Wd.st; sendBoss(); } return; }
     if (!E) { if (G.bossSt != null) { G.bossSt = null; sendBoss(); } return; } // (gone: the bar goes too)
     if (E.st === 0 && !G.said.nest) for (const [id, bx, by] of critCtx.bodies) if (id != null && Math.abs(bx - E.x) < 230 && Math.abs(by - E.y) < 90) { G.said.nest = true; poop('nest', id, true); break; }
     if (E.jack > 0 && G.t - (E.jackT || 0) > 0.7) E.jack = Math.max(0, E.jack - dt * 6);
@@ -941,7 +949,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // been kind to has a Broodmother with one rotten root who only wants it cut out: burn that one and nothing else ----------
   const broodOf = () => { for (const E of G.ents.values()) if (E.k === 'brood') return E; return null; };
   const bulbsOf = () => [...G.ents.values()].filter(E => E.k === 'bulb').sort((a, b) => a.i - b.i);
-  const stillBits = E => E.k === 'brood' ? E.st | (E.f ? 16 : 0) | (E.spitT > G.t ? 32 : 0) : E.k === 'ferry' ? E.st | (E.fc ? 8 : 0) | (E.open ? 16 : 0) | (E.hot > G.t ? 32 : 0) | (Math.round(E.q * 15) << 6) | (E.dead ? 1024 : 0) : E.k === 'coil' ? E.i | (E.hot > G.t ? 32 : 0) : E.st | (E.hot > G.t ? 4 : 0);
+  const stillBits = E => E.k === 'brood' ? E.st | (E.f ? 16 : 0) | (E.spitT > G.t ? 32 : 0) : E.k === 'ferry' ? E.st | (E.fc ? 8 : 0) | (E.open ? 16 : 0) | (E.hot > G.t ? 32 : 0) | (Math.round(E.q * 15) << 6) | (E.dead ? 1024 : 0) : E.k === 'coil' ? E.i | (E.hot > G.t ? 32 : 0) : E.k === 'ward' ? E.st | (E.fc ? 8 : 0) | ((E.at | 0) << 4) | (E.rage ? 128 : 0) | (E.hot > G.t ? 256 : 0) | (E.ally ? 512 : 0) : E.st | (E.hot > G.t ? 4 : 0);
   function spawnBrood() {
     const N = G.w.garden; if (!net.host || !N || broodOf()) return null;
     for (const b of bulbsOf()) G.ents.delete(b.id); // (the burnt roots of one that was here before)
@@ -1263,6 +1271,151 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     return E;
   }
+  // ---------- the Warden (host): the Works' guardian, the first people's last machine. It stands at one end of its hall (w.ward)
+  // and clamps the Rig as it lands. Standing, its armour lets little through: a jackhammer kept on it, or blasts, put it on its
+  // knees for a while with the hatch on its back open, and then anything hurts it, and the engineer can rewire its core (it lets the
+  // Rig go and fights for the crew). It walks its end of the hall, fires volleys of bolts, sweeps a beam a ducked miner passes under,
+  // stomps whoever is close, and lets striders out of its bays. A planet the crew has been kind to has a Warden that only tests them:
+  // a miner on every lit plate in the floor at once. A still thing `ward` (r 22, its middle WARD.mid px over the floor) that the host
+  // walks (`hold` stops it choosing anything, for tests); st 0 asleep, 1 getting up, 2 fighting, 3 on its knees, 4 testing, 5 rewired or passed, 6 a wreck. at: 0 none, 1 a volley,
+  // 2 the beam's warning, 3 the beam, 4 winding up a stomp ----------
+  const wardOf = () => { for (const E of G.ents.values()) if (E.k === 'ward') return E; return null; };
+  const wardBeamY = () => G.w.ward.y - WARD.beamY;
+  // where the beam ends: the first solid grain along it from its belly, the same sum on every machine
+  const beamEnd = (E, d) => { const y = wardBeamY(); let x = E.x + d * 30; for (let k = 0; k < 120 && !solidPx(G.w, x, y); k++) x += d * 4; return x; };
+  function spawnWard() {
+    const N = G.w.ward; if (!net.host || !N || wardOf()) return null;
+    const E = spawnEnt('ward', N.hx, N.hy - WARD.mid); Object.assign(E, { st: 0, hp: WARD.hp(net.players.size), rage: 0, calm: 0, t: 0, at: 0, aT: 0, nT: 3, bT: WARD.bay * 0.5, jack: 0, fc: N.side < 0 ? 0 : 1, want: 0, on: 0, pT: 0, k2: 0, hitSet: [] }); E.max = E.hp;
+    return E;
+  }
+  // it gets up when the Rig lands in its hall, or when it is hurt as it stands there (then it fights, whatever the planet's mood)
+  function wakeWard(E, by, angry) {
+    if (!(E.st === 0 || (angry && E.st === 4))) return; const w = G.w;
+    if (E.st === 4) { E.calm = 0; E.st = 2; E.nT = 1; E.want = 0; diary(`${by != null ? nameOf(by) : 'Somebody'} shot at the Warden while it tested the crew`); poop('wardMad', by, true); sendBoss(); return; }
+    E.calm = !angry && moodStep(G.run.mood) >= 3 ? 1 : 0; E.st = 1; E.t = WARD.rise;
+    net.broadcast({ t: 'fx', k: 'wwake', x: r1(E.x), y: r1(E.y), c: E.calm }); noise(E.x, E.y, 600);
+    if (!E.woke) { E.woke = 1; poop(E.calm ? 'wardCalm' : 'ward', by, true); diary(E.calm ? 'The Warden stood up, looked the crew over, and lit three plates in the floor' : 'The Warden stood up and clamped the Rig'); if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'ward', true) : barkNear(E.x, E.y, 600, 'ward', null, true)), 2600); }
+    sendBoss();
+  }
+  // anything that hurts it. Standing, its armour takes most of it, and a jackhammer or a blast counts toward its knees
+  function wardHit(E, by, dmg, kind) {
+    const R = G.rig; if (!net.host || G.over || E.st === 6) return;
+    if (E.st === 0) { if (R.cy >= R.stopCy) wakeWard(E, by, true); return; }
+    if (E.st === 4) wakeWard(E, by, true);
+    if (E.st === 1 || E.st === 5) return; // (getting up, or on the crew's side)
+    if (kind === 'boom' || kind === 'shot') { if (E.boomT === G.t) return; E.boomT = G.t; } // (one blast is one blow)
+    const tell = G.t - (E.fxT || 0) > 0.12; if (tell) E.fxT = G.t;
+    if (E.st === 2) {
+      const heavy = kind === 'boom' || kind === 'shot'; if (kind === 'jack' || heavy) { E.jack += heavy ? WARD.heavy : 1; E.jackT = G.t; }
+      dmg *= WARD.armor; if (tell) net.broadcast({ t: 'fx', k: 'wclank', x: r1(E.x), y: r1(E.y), j: kind === 'jack' || heavy ? 1 : 0 });
+      if (E.jack >= WARD.jack) kneelWard(E, by);
+      else if (by != null && !G.said.wardArmor && kind !== 'jack' && !heavy) { G.said.wardArmor = true; poop('wardArmor', by, true); }
+    } else { dmg *= WARD.open; if (tell) net.broadcast({ t: 'fx', k: 'whit', x: r1(E.x - (E.fc ? -1 : 1) * 16), y: r1(E.y + 6) }); }
+    E.hp -= dmg; E.hot = G.t + 0.15;
+    if (E.hp <= 1e-6) return killWard(E, by, kind);
+    if (!E.rage && E.hp < E.max / 2) { E.rage = 1; net.broadcast({ t: 'fx', k: 'wroar', x: r1(E.x), y: r1(E.y) }); noise(E.x, E.y, 600); poop('wardRage', by, true); }
+    G.bossT = Math.max(G.bossT || 0, 0.8);
+  }
+  function kneelWard(E, by) {
+    E.st = 3; E.t = WARD.kneel; E.at = 0; E.jack = 0; net.broadcast({ t: 'fx', k: 'wkneel', x: r1(E.x), y: r1(E.y) }); noise(E.x, E.y, 500);
+    poop(G.said.wardKneel ? 'wardKneel2' : 'wardKneel', by, !G.said.wardKneel); G.said.wardKneel = true; sendBoss();
+  }
+  function killWard(E, by, kind) {
+    const n = net.players.size, w = G.w; E.st = 6; E.at = 0; E.dead = 1;
+    net.broadcast({ t: 'fx', k: 'wdie', x: r1(E.x), y: r1(E.y) }); noise(E.x, E.y, 700);
+    for (let k = 0; k < 10 + n * 2; k++) spawnEnt(k % 3 === 2 ? 'shard' : 'ore', E.x + (Math.random() - 0.5) * 40, E.y - 6, (Math.random() - 0.5) * 260, -120 - Math.random() * 200);
+    if (by != null) { const st = G.stats[by]; st && st.kills++; }
+    poop('wardDead', by, true); diary(by != null ? `${nameOf(by)} put the Warden down for good` : 'The Warden fell, and stayed down');
+    G.run.sk = givePoints(G.run.sk, 1); net.broadcast({ t: 'sk', sk: G.run.sk, why: 1 }); // a skill point for every one of the seven
+    if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'wardDead', true) : radio('wardDead')), 2600);
+    sendRig(); sendBoss();
+  }
+  // the engineer at its open core: it lets the Rig go, and fights for the crew from then on
+  function wireWard(from, E) {
+    if (E.st !== 3) { poop('wardWireUp', from); return; }
+    if (G.cast[from] !== 'pip') { poop('wardWireNo', from); return; }
+    const w = G.w; E.st = 5; E.ally = 1; E.at = 0; E.nT = 1; E.by = from;
+    net.broadcast({ t: 'fx', k: 'wwired', x: r1(E.x), y: r1(E.y), by: from }); const st = G.stats[from]; st && (st.rewired = (st.rewired || 0) + 1);
+    poop('wardWired', from, true); diary(`${nameOf(from)} rewired the Warden's core, and it let the Rig go`);
+    G.run.sk = givePoints(G.run.sk, 1); net.broadcast({ t: 'sk', sk: G.run.sk, why: 1 });
+    if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && bark(from, 'wardWired', true), 2600);
+    sendRig(); sendBoss();
+  }
+  // a kind planet's Warden: every lit plate stood on at once, and it stands aside
+  function passWard(E) {
+    const w = G.w; E.st = 5; E.passed = 1; E.at = 0; net.broadcast({ t: 'fx', k: 'wpass', x: r1(E.x), y: r1(E.y) });
+    poop('wardPassed', null, true); diary('The crew stood on the Warden\'s plates together, and it let the Rig go');
+    G.run.sk = givePoints(G.run.sk, 1); net.broadcast({ t: 'sk', sk: G.run.sk, why: 1 });
+    if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && radio('wardPassed'), 2600);
+    sendRig(); sendBoss();
+  }
+  // every frame: where it walks, what it does
+  function hostWard(dt) {
+    const E = wardOf(), R = G.rig, N = G.w.ward; if (!E || !N || G.over || G.simOff) return E;
+    if (E.st === 0) { if (R.done && !R.last && R.cy >= R.stopCy) wakeWard(E, null, false); return E; }
+    if (E.st === 6) return E;
+    if (E.st === 1) { if ((E.t -= dt) <= 0) { E.st = E.calm ? 4 : 2; E.nT = 1.5; sendBoss(); } return E; }
+    if (E.st === 3) { if ((E.t -= dt) <= 0) { E.st = 2; E.nT = 1.2; net.broadcast({ t: 'fx', k: 'wup', x: r1(E.x), y: r1(E.y) }); sendBoss(); } return E; }
+    const alive = critCtx.bodies.filter(b => b[0] != null);
+    if (E.st === 4) { // the test: a miner on every lit plate at once, for a moment
+      E.want = Math.max(1, Math.min(N.plates.length, alive.length)); const lit = N.plates.slice(0, E.want);
+      const on = lit.filter(p => alive.some(([, bx, by]) => Math.abs(bx - p.x) < 10 && Math.abs(by - p.y) < 6)).length;
+      if (on >= E.want) { if ((E.pT += dt) >= WARD.plates) passWard(E); } else E.pT = 0;
+      if (on !== E.on) { E.on = on; sendBoss(); }
+      return E;
+    }
+    const d = E.fc ? -1 : 1;
+    if (E.st === 5) { // on the crew's side (rewired): it shoots the creatures that come into its hall
+      if (!E.ally || (E.nT -= dt) > 0) return E;
+      E.nT = 1.4; let best = null, bd = 300; for (const o of G.ents.values()) { if (!CRITTER[o.k] || o.ally || o.k === 'queen') continue; const q = Math.hypot(o.x - E.x, o.y - E.y); if (q < bd && sees(G.w, E.x + d * 30, E.y - 6, o.x, o.y)) { bd = q; best = o; } }
+      if (best) { E.fc = best.x < E.x ? 1 : 0; const dd = E.fc ? -1 : 1; fireBolt({ x: E.x + dd * 30, y: E.y - 6, ally: 1, id: E.id }, Math.atan2(best.y - E.y + 6, best.x - E.x - dd * 30)); }
+      return E;
+    }
+    // st 2: the fight
+    const rate = E.rage ? WARD.rage : 1, rx0 = R.cx * CELL, rx1 = (R.cx + RIG.RW) * CELL, lo = N.side < 0 ? N.x0 + 30 : rx1 + 40, hi = N.side < 0 ? rx0 - 40 : N.x1 - 30;
+    if (E.jack > 0 && G.t - (E.jackT || 0) > 0.8) E.jack = Math.max(0, E.jack - dt * 4);
+    if ((E.bT -= dt) <= 0) { // a strider out of a bay
+      E.bT = WARD.bay * rate;
+      if ([...G.ents.values()].filter(o => o.k === 'strider' && o.bay).length < WARD.bays) { const b = N.bays[Math.random() < 0.5 ? 0 : 1], S = spawnEnt('strider', b.x, b.y); S.st = 1; S.bay = 1; net.broadcast({ t: 'fx', k: 'mwake', x: r1(b.x), y: r1(b.y) }); if (!G.said.wardBay) { G.said.wardBay = true; poop('wardBay', null, true); } }
+    }
+    let tg = null, bd = 1e9; for (const [id, bx, by] of alive) { if (RIG.insideRig(R, bx, by - 13) || bx < N.x0 - 40 || bx > N.x1 + 40 || by < N.y - 220 || by > N.y + 40) continue; const q = Math.abs(bx - E.x) + Math.abs(by - N.y) * 0.5; if (q < bd) { bd = q; tg = [id, bx, by]; } }
+    if (E.at === 0) {
+      if (E.hold) return E;
+      if (tg) E.fc = tg[1] < E.x ? 1 : 0;
+      const goal = Math.max(lo, Math.min(hi, tg ? tg[1] + (tg[1] < E.x ? 80 : -80) : N.hx)), dx = goal - E.x;
+      if (Math.abs(dx) > 4) { E.x += Math.sign(dx) * Math.min(Math.abs(dx), WARD.walk * dt); E.walk = 1; } else E.walk = 0;
+      if (tg && (E.nT -= dt) <= 0) {
+        const near = Math.abs(tg[1] - E.x) < WARD.stompR * 0.6 && tg[2] > N.y - 10;
+        E.at = near ? 4 : (E.k2++ & 1) ? 2 : 1; E.aT = near ? WARD.stompWind : E.at === 2 ? WARD.warn : 0; E.n = 0; E.hitSet = [];
+        if (E.at === 2) { net.broadcast({ t: 'fx', k: 'wwarn', x: r1(E.x), y: r1(wardBeamY()) }); if (!G.said.wardBeam) { G.said.wardBeam = true; poop('wardBeam', null, true); } }
+      }
+      return E;
+    }
+    E.walk = 0;
+    if (E.at === 1) { // a volley: bolts at whoever is nearest, a beat apart
+      if ((E.aT -= dt) <= 0) {
+        if (tg) { E.fc = tg[1] < E.x ? 1 : 0; const dd = E.fc ? -1 : 1; fireBolt({ x: E.x + dd * 30, y: E.y - 6, ally: 0, id: E.id }, Math.atan2(tg[2] - 13 - (E.y - 6), tg[1] - (E.x + dd * 30))); }
+        E.aT = WARD.vGap; if (++E.n >= WARD.volley) { E.at = 0; E.nT = WARD.gap * rate; }
+      }
+      return E;
+    }
+    if (E.at === 2) { if ((E.aT -= dt) <= 0) { E.at = 3; E.aT = WARD.beam; net.broadcast({ t: 'fx', k: 'wbeam', x: r1(E.x), y: r1(wardBeamY()) }); } return E; }
+    if (E.at === 3) { // the beam along the hall at its belly's height, a moment long: whoever stands in it is burnt; rolling under it or in the air over it, it misses
+      const y = wardBeamY(), x2 = beamEnd(E, d), a = Math.min(E.x, x2), b = Math.max(E.x, x2);
+      for (const [id, bx, by] of alive) { if (E.hitSet.includes(id) || bx < a || bx > b) continue; const h = (id === net.myId ? myFlags() & 12 : (posOf(id) || {}).l & 12) ? 16 : 24; if (by - y > 0 && by - y < h) { E.hitSet.push(id); critCtx.hurt(id, WARD.beamDmg, 'beam', d * 160); } }
+      if ((E.aT -= dt) <= 0) { E.at = 0; E.nT = WARD.gap * rate; }
+      return E;
+    }
+    if (E.at === 4) { // a stomp: it rears and brings a foot down, and the floor jumps under anyone near
+      if ((E.aT -= dt) <= 0) {
+        net.broadcast({ t: 'fx', k: 'wstomp', x: r1(E.x + d * 8), y: r1(N.y) }); noise(E.x, N.y, 500);
+        for (const [id, bx, by] of alive) if (Math.abs(bx - E.x) < WARD.stompR && Math.abs(by - N.y) < 6 && !RIG.insideRig(R, bx, by - 13)) critCtx.hurt(id, WARD.stomp, 'wstomp', (bx < E.x ? -1 : 1) * 220);
+        E.at = 0; E.nT = WARD.gap * rate;
+      }
+      return E;
+    }
+    return E;
+  }
   // ---------- the Queen (everyone): how she is drawn, her bar, and feeding her ----------
   function drawQueen(E, f) {
     const K = KIND.queen, st = (f >> 1) & 7, stuck = !!(f & 16), rage = (f >> 5) & 3, t = G.t; let fr = K.frames[0], jx = 0, jy = 0;
@@ -1297,6 +1450,40 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const o = up ? openBulb() : null;
     if (o && (E.moteT || 0) < t) { E.moteT = t + 0.08; const tx = E.x + (flip ? -8 : 8), ty = E.y + 8, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy) || 1, v = 170, u = Math.random(); part(o.x + dx * u * 0.9, o.y + dy * u * 0.9 + (Math.random() - 0.5) * 5, dx / d * v, dy / d * v, st === 6 ? [0.95, 0.85, 0.3] : [0.5, 1, 0.75], { t: Math.min(0.5, d * (1 - u * 0.9) / v), g: 0, gl: true, s: 2 }); }
     if (!bossEl.hidden) { const p = view.toScreen(E.x, E.y - 48); bossEl.style.left = p.x + 'px'; bossEl.style.top = p.y + 'px'; G.bossSeen = G.t; }
+  }
+  // ---------- the Warden (everyone): how it is drawn, its beam and its plates. f: st in three bits, facing 8, what it is doing (at)
+  // in three bits from 16, rage 128, hurt 256, rewired 512 ----------
+  function drawWard(E, f) {
+    const K = KIND.ward, N = G.w.ward, st = f & 7, flip = !!(f & 8), at = (f >> 4) & 7, rage = !!(f & 128), hot = !!(f & 256), ally = !!(f & 512), t = G.t, d = flip ? -1 : 1;
+    const moved = Math.abs(E.x - (E.lx ?? E.x)) > 0.05; E.lx = E.x; if (moved) E.wt = t + 0.2;
+    const fr = st === 6 ? K.frames[3] : st === 3 || st === 0 ? K.frames[st === 3 ? 2 : 0] : (E.wt || 0) > t ? K.frames[Math.floor(t * 4) & 1] : K.frames[0];
+    const jx = at === 4 ? (Math.floor(t * 24) & 1) : 0, fy = N ? N.y : E.y + WARD.mid;
+    const tint = hot ? [1.7, 1.5, 1.4] : st === 0 ? [0.62, 0.66, 0.72] : st === 6 ? [0.7, 0.66, 0.62] : null;
+    view.sprite(E.x - 36 + jx, fy - 60, fr, flip, tint);
+    if (st === 6) { if (Math.random() < 0.05) part(E.x + (Math.random() - 0.5) * 40, fy - 16, 0, -20, [0.5, 0.5, 0.5], { t: 1.2, g: -8 }); return; }
+    // its eye: dark asleep, red fighting, amber testing, green on the crew's side
+    const low = st === 3 ? 12 : 0, eye = st === 0 ? null : ally || (st === 5) ? [0.45, 1, 0.6] : st === 4 || (st === 1 && E.calm) ? [1, 0.8, 0.35] : rage ? [1, 0.25, 0.2] : [1, 0.42, 0.28];
+    if (eye) { const ex = E.x + (flip ? -(47 - 36) - 10 : 47 - 36), ey = fy - 60 + 5 + low; view.rect(ex, ey, 10, 2, eye, true); view.light(E.x + d * 16, ey + 4, 5, eye, 0.75); view.light(E.x - d * 4, fy - 30 + low, 6, [0.75, 0.82, 0.85], 0.32); } // (its eye, and the glow of its own works through the plates, so the crew can see what they are fighting)
+    // the core on its back: shut, a dull glow; open (on its knees), bright and humming
+    const cx = E.x - d * 26, cy = fy - 60 + 20 + low; if (st === 3) { view.rect(cx - 3, cy - 3, 6, 6, [0.6, 0.95, 1], true); view.light(cx, cy, 4, [0.5, 0.9, 1], 0.8 + 0.3 * Math.sin(t * 9)); if (Math.random() < 0.3) part(cx, cy, (Math.random() - 0.5) * 40, -20 - Math.random() * 30, [0.6, 0.95, 1], { t: 0.4, gl: true, g: 0 }); }
+    else if (st !== 0) view.light(cx, cy, 1.6, [0.4, 0.7, 0.9], 0.25);
+    // the beam: a thin red line while it warms up, then a bar of light along the hall at its belly's height
+    if (at === 2 || at === 3) {
+      const y = fy - WARD.beamY, x0 = E.x + d * 18, x2 = beamEnd(E, d), a = Math.min(x0, x2), L = Math.abs(x2 - x0);
+      if (at === 2) { if ((Math.floor(t * 14) & 1) || Math.random() < 0.3) view.rect(a, y, L, 1, [1, 0.25, 0.2], true); view.light(x0, y, 2.4, [1, 0.3, 0.2], 0.7); }
+      else { view.rect(a, y - 1, L, 3, [1, 0.85, 0.7], true); view.rect(a, y - 2, L, 1, [1, 0.35, 0.25], true); view.rect(a, y + 2, L, 1, [1, 0.35, 0.25], true); for (let x = 0; x < L; x += 26) view.light(a + x, y, 3, [1, 0.4, 0.3], 0.55); if (Math.random() < 0.6) sparks(x2, y, 2, [1, 0.7, 0.4]); if ((E.sndT || 0) < t) { E.sndT = t + 0.25; playAt('field', x0, y, 0.5, 2.2); } }
+    }
+    if (st === 0 && (E.sndT || 0) < t) { E.sndT = t + 3.3; playAt('field', E.x, E.y, 0.25, 0.4); }
+    if (st === 2 && (E.wt || 0) > t && (E.stepT || 0) < t) { E.stepT = t + 0.5; playAt('thud', E.x, fy, 0.5, 0.45); part(E.x, fy - 1, (Math.random() - 0.5) * 30, -10, [0.4, 0.42, 0.4], { t: 0.4 }); }
+    if (!bossEl.hidden) { const p = view.toScreen(E.x, fy - 70 + low); bossEl.style.left = p.x + 'px'; bossEl.style.top = p.y + 'px'; G.bossSeen = G.t; }
+  }
+  // the plates in the Warden's floor: dark, lit while it tests the crew, green under a miner
+  function drawPlates() {
+    const N = G.w.ward; if (!N) return; const b = G.boss, test = b && b.k === 'ward' && (b.st === 4 || (b.st === 1 && b.calm)), want = test ? b.want || 0 : 0;
+    N.plates.forEach((p, i) => {
+      const lit = i < want, on = lit && [...G.players.values()].some(P => { const s = P.id === net.myId ? G.me : P.s; return s && !s.d && Math.abs(s.x - p.x) < 10 && Math.abs(s.y - p.y) < 6; });
+      view.rect(p.x - 9, p.y - 1, 18, 1, on ? [0.5, 1, 0.6] : lit ? [1, 0.75, 0.3] : [0.25, 0.3, 0.28], lit); if (lit) view.light(p.x, p.y - 3, 3, on ? [0.5, 1, 0.6] : [1, 0.75, 0.3], 0.5 + (on ? 0.2 : 0.15 * Math.sin(G.t * 4 + i)));
+    });
   }
   // ---------- the Ferryman (everyone): how it is drawn, and its bar ----------
   // its body: rounds of hide every few px along the line from where it sleeps, through its coils, to the back of its head. Coming up
@@ -1362,6 +1549,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function stillHit(E, by, dmg, kind) {
     if (E.k === 'brood' || E.k === 'bulb') return broodHit(E, by, dmg, kind);
     if (E.k === 'ferry' || E.k === 'coil') return ferryHit(E, by, dmg, kind);
+    if (E.k === 'ward') return wardHit(E, by, dmg, kind);
     const F = G.fin; if (!F || !net.host || G.over) return; const fire = kind === 'pick' || kind === 'cut' || kind === 'boom';
     if (E.k === 'knot') {
       E.hp -= dmg * (fire ? FIN.fire : 1); E.hot = G.t + 0.15; if (G.t > (E.ct || 0)) { E.ct = G.t + 0.3; net.broadcast({ t: 'fx', k: 'hitc', x: r1(E.x), y: r1(E.y), c: 'knot' }); }
@@ -1461,6 +1649,15 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       bossEl.querySelector('small').textContent = b.paid ? 'Paid. It is letting go of the Rig' : calm ? `It wants its fare: ${b.want} ore from the hopper. Pull the drop lever to pay` : b.st === 1 ? 'Coming up out of the water' : b.st === 4 ? 'Its head is in the Rig. Hit it!' : b.spent ? 'Its coils are spent: hit its head, inside or out' : 'It has the Rig. Hit it, inside and out';
       return;
     }
+    if (b.k === 'ward') { // the bar is its health, or the plates stood on
+      if (b.st >= 5) { bossEl.hidden = true; return; }
+      const calm = !!b.calm && (b.st === 4 || b.st === 1);
+      bossEl.hidden = false; bossEl.className = 'kr-boss ward' + (calm ? ' calm' : b.st === 3 ? ' down' : b.rage ? ' r1' : '');
+      bossEl.querySelector('b').textContent = 'THE WARDEN';
+      bossEl.querySelector('u').style.width = Math.round((calm ? (b.want ? b.on / b.want : 0) : b.hp) * 100) + '%';
+      bossEl.querySelector('small').textContent = b.st === 1 ? 'Getting up' : calm ? `A test, not a fight: a miner on every lit plate at once (${b.on} of ${b.want})` : b.st === 3 ? 'On its knees, its core open: hit it, or the engineer rewires it' : 'Armoured: jackhammer it or blast it to its knees. Roll under its beam, or jump it';
+      return;
+    }
     bossEl.querySelector('b').textContent = b.k === 'brood' ? 'THE BROODMOTHER' : 'THE QUEEN';
     if (b.k === 'brood') { // the bar is the root she is feeding from
       if (b.st === 7) { bossEl.hidden = true; return; }
@@ -1496,6 +1693,25 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     qgone(m) { debris(m.x, m.y, M.ROCK, 20, 14); playAt('mine', m.x, m.y, 0.9, 0.5); },
     // the Broodmother's
     bwake(m, g) { play(m.c ? 'bell' : 'slime', g * 0.9, m.c ? 0.5 : 0.3); play('field', g * 0.6, 0.35); G.shake = Math.max(G.shake, (m.c ? 0.4 : 1) * g); for (let k = 0; k < 44; k++) part(m.x + (Math.random() - 0.5) * 90, m.y - 30 + (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 70, -20 - Math.random() * 70, m.c ? [1, 0.9, 0.55] : [0.72, 1, 0.6], { t: 1.8, g: -4, gl: true }); if (g > 0.3) input.rumble(0.6, 0.6, 300); },
+    // the first people's machines
+    mwake(m, g) { playAt('field', m.x, m.y, 0.6, 1.6); playAt('metal', m.x, m.y, 0.5, 0.7); for (let k = 0; k < 6; k++) part(m.x, m.y - 4, (Math.random() - 0.5) * 60, -Math.random() * 50, [1, 0.5, 0.3], { t: 0.5, gl: true }); },
+    zap(m) { playAt('field', m.x, m.y, 0.5, 2.6); for (let k = 0; k < 4; k++) part(m.x, m.y, Math.cos(m.a) * 120 + (Math.random() - 0.5) * 60, Math.sin(m.a) * 120 + (Math.random() - 0.5) * 60, [1, 0.7, 0.4], { t: 0.2, gl: true, g: 0 }); },
+    spark(m) { sparks(m.x, m.y, 6, [1, 0.6, 0.35]); playAt('metal', m.x, m.y, 0.35, 2); },
+    kickm(m) { playAt('punch', m.x, m.y, 0.5, 1.3); playAt('metal', m.x, m.y, 0.3, 1.1); },
+    rewire(m) { ring(m.x, m.y, 30, [0.45, 1, 0.6], 24); playAt('field', m.x, m.y, 0.6, 1.2); playAt('pop', m.x, m.y, 0.6, 1.1); },
+    // the Warden's
+    wwake(m, g) { play(m.c ? 'bell' : 'metalH', g * 0.9, m.c ? 0.35 : 0.4); play('field', g * 0.7, 0.3); G.shake = Math.max(G.shake, (m.c ? 0.4 : 1.1) * g); for (let k = 0; k < 20; k++) part(m.x + (Math.random() - 0.5) * 60, m.y + 20, (Math.random() - 0.5) * 100, -Math.random() * 70, [0.45, 0.48, 0.46], { t: 0.9 }); if (g > 0.3) input.rumble(0.7, 0.7, 400); },
+    wclank(m) { sparks(m.x + (Math.random() - 0.5) * 40, m.y + (Math.random() - 0.5) * 30, m.j ? 8 : 4, [1, 0.85, 0.6]); playAt('metal', m.x, m.y, m.j ? 0.7 : 0.5, m.j ? 1 : 1.6); if (m.j) playAt('metalH', m.x, m.y, 0.35, 1.3); },
+    whit(m) { sparks(m.x, m.y, 8, [0.6, 0.95, 1]); playAt('metalH', m.x, m.y, 0.6, 1.1); playAt('field', m.x, m.y, 0.4, 2); },
+    wroar(m, g) { play('field', g, 0.22); play('metalH', g * 0.6, 0.35); G.shake = Math.max(G.shake, 1.1 * g); ring(m.x, m.y, 80, [1, 0.35, 0.25], 30); },
+    wkneel(m, g) { play('thud', g, 0.4); play('metalH', g * 0.8, 0.5); G.shake = Math.max(G.shake, 1.2 * g); for (let k = 0; k < 18; k++) part(m.x + (Math.random() - 0.5) * 60, m.y + 26, (Math.random() - 0.5) * 140, -Math.random() * 80, [0.45, 0.48, 0.46], { t: 0.7 }); if (g > 0.3) input.rumble(0.9, 0.9, 300); },
+    wup(m, g) { play('metalH', g * 0.6, 0.6); play('field', g * 0.5, 0.5); },
+    wdie(m, g) { play('boom', g, 0.4); play('metalH', g, 0.3); play('field', g * 0.6, 0.2); G.shake = Math.max(G.shake, 2 * g); if (g > 0.3) input.rumble(1, 1, 700); sparks(m.x, m.y, 40, [1, 0.8, 0.5]); for (let k = 0; k < 40; k++) part(m.x + (Math.random() - 0.5) * 60, m.y, (Math.random() - 0.5) * 260, -Math.random() * 240, k % 4 ? [0.35, 0.4, 0.38] : [1, 0.6, 0.3], { t: 1.4, gl: !(k % 4) }); G.flash.push({ x: m.x, y: m.y, t: 0.18 }); },
+    wwired(m, g) { ring(m.x, m.y, 60, [0.45, 1, 0.6], 40); play('field', g, 1); play('bell', g * 0.7, 0.6); play('pop', g * 0.6, 0.8); },
+    wpass(m, g) { ring(m.x, m.y, 70, [1, 0.85, 0.45], 40); play('bell', g, 0.5); play('pop', g * 0.6, 0.7); },
+    wwarn(m, g) { playAt('field', m.x, m.y, 0.7, 3); playAt('bell', m.x, m.y, 0.3, 2.2); },
+    wbeam(m, g) { playAt('field', m.x, m.y, 0.8, 0.7); playAt('metalH', m.x, m.y, 0.4, 2.4); },
+    wstomp(m, g) { play('thud', g, 0.35); play('boom', g * 0.6, 0.8); G.shake = Math.max(G.shake, 1.4 * g); if (g > 0.3) input.rumble(1, 1, 250); for (const sd of [-1, 1]) for (let k = 0; k < 14; k++) part(m.x + sd * k * 10, m.y - 2, sd * (60 + Math.random() * 80), -40 - Math.random() * 90, [0.45, 0.48, 0.46], { t: 0.6 }); ring(m.x, m.y - 4, 60, [1, 0.75, 0.5], 24); },
     // the Ferryman's
     fwake(m, g) { play(m.c ? 'bell' : 'slime', g * 0.9, m.c ? 0.3 : 0.22); play('field', g * 0.7, 0.25); G.shake = Math.max(G.shake, (m.c ? 0.5 : 1.3) * g); for (let k = 0; k < 40; k++) part(m.x + (Math.random() - 0.5) * 120, m.y, (Math.random() - 0.5) * 120, -60 - Math.random() * 160, [0.6, 0.75, 0.8], { t: 0.9, g: 260 }); if (g > 0.3) input.rumble(0.9, 0.9, 500); },
     fhiss(m) { playAt('field', m.x, m.y, 0.5, 2.2); playAt('slime', m.x, m.y, 0.4, 1.4); },
@@ -1564,6 +1780,48 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     return got.length;
   }
   // the Kiln starts with a few hounds prowling its tubes, none of them near the Rig
+  // ---------- the first people's machines (host): the Works' turrets and striders (critters.js), their bolts, and rewiring them ----------
+  function seedMachines() {
+    const w = G.w; let n = 0;
+    for (const q of w.machines || []) { let y = q.y; if (q.k === 'strider') for (let k = 0; k < 12 && (solidPx(w, q.x, y + 4) || solidPx(w, q.x, y - 4)); k++) y -= 4; /* (sand poured in at a door: it stands on the heap) */ const E = spawnEnt(q.k, q.x, y); if (q.k === 'turret') { E.up = q.up; E.vx = 0; E.vy = 0; } n++; }
+    return n;
+  }
+  // a turret's bolt: out of the barrel along its aim. It flies straight, in steps of 3 px, and stops at the first rock or the first
+  // one it was fired at: a miner (a blow: a roll goes through it), or, from a rewired turret, a creature
+  function fireBolt(E, a) {
+    const B = spawnEnt('bolt', E.x + Math.cos(a) * 9, E.y + Math.sin(a) * 9, Math.cos(a) * TURRET.bolt, Math.sin(a) * TURRET.bolt); B.life = TURRET.life; B.ally = E.ally ? 1 : 0; B.from = E.id;
+    net.broadcast({ t: 'fx', k: 'zap', x: r1(B.x), y: r1(B.y), a: +a.toFixed(2) }); noise(E.x, E.y, 160);
+  }
+  function stepBolt(E, dt) {
+    if ((E.life -= dt) <= 0) { G.ents.delete(E.id); return; }
+    const n = Math.max(1, Math.ceil(Math.hypot(E.vx, E.vy) * dt / 3)), w = G.w;
+    for (let k = 0; k < n; k++) {
+      E.x += E.vx * dt / n; E.y += E.vy * dt / n;
+      if (solidPx(w, E.x, E.y) || E.x < 8 || E.y < 8 || E.x > WPX - 8 || E.y > HPX - 8) { G.ents.delete(E.id); net.broadcast({ t: 'fx', k: 'spark', x: r1(E.x), y: r1(E.y) }); return; }
+      if (!E.ally) { for (const [id, bx, by] of critCtx.bodies) if (id != null && Math.abs(bx - E.x) < 7 && E.y > by - 24 && E.y < by && !deadNow(id)) { G.ents.delete(E.id); net.sendTo(id, { t: 'hurt', a: TURRET.dmg, why: 'bolt', kx: Math.sign(E.vx) * 90 }); net.broadcast({ t: 'fx', k: 'spark', x: r1(E.x), y: r1(E.y) }); return; } }
+      else for (const o of G.ents.values()) if (CRITTER[o.k] && !o.ally && o.id !== E.from && Math.hypot(o.x - E.x, o.y - E.y) < o.r + 3) { G.ents.delete(E.id); machineHit(o, TURRET.hurt); net.broadcast({ t: 'fx', k: 'spark', x: r1(E.x), y: r1(E.y) }); return; }
+    }
+  }
+  // a rewired machine's blow on a creature
+  function machineHit(T, dmg) {
+    if (!G.ents.has(T.id)) return;
+    if (T.k === 'queen') return queenHit(T, null, dmg, 'shot');
+    if (T.shell > 0) { T.shell -= 1; if (T.shell <= 0) crack(T, null); return; }
+    T.hp -= dmg; net.broadcast({ t: 'fx', k: 'hitc', x: r1(T.x), y: r1(T.y), c: T.k }); if (T.k === 'strider' && T.st === 0) T.st = 1;
+    if (T.hp < 1e-6) killCritter(T, null, 'machine');
+  }
+  // a miner held use beside a machine: asleep or stunned, anyone can rewire it; awake, only the engineer can. Rewired, it fights for the crew
+  function hostRewire(from, m) {
+    const E = G.ents.get(m.id | 0), s = posOf(from); if (E && s && E.k === 'ward') { if (Math.hypot(s.x - (E.x - (E.fc ? -1 : 1) * 26), s.y - 13 - E.y) < 50) wireWard(from, E); return; }
+    if (!E || !s || (E.k !== 'turret' && E.k !== 'strider') || E.ally) return;
+    if (Math.hypot(s.x - E.x, s.y - 13 - E.y) > 40) return;
+    if (E.st === 1 && G.cast[from] !== 'pip') { poop('rewireNo', from); return; }
+    E.ally = 1; E.st = 1; E.by = from; E.ft = TURRET.aim; E.vx = 0;
+    net.broadcast({ t: 'fx', k: 'rewire', x: r1(E.x), y: r1(E.y), by: from });
+    const st = G.stats[from]; st && (st.rewired = (st.rewired || 0) + 1);
+    poop(G.said.rewired ? 'rewired2' : 'rewired', from, !G.said.rewired); G.said.rewired = true;
+    if (!G.said['rw' + from]) { G.said['rw' + from] = true; diary(`${nameOf(from)} rewired one of the first people's ${E.k === 'turret' ? 'turrets' : 'striders'} to fight for the crew`); }
+  }
   function seedHounds() {
     const w = G.w, rp = RIG.rigPx(G.rig), want = 3 + Math.floor(net.players.size / 3); let n = 0;
     for (let tries = 0; tries < 400 && n < want; tries++) { const q = openSpot(w, 80 + Math.random() * (WPX - 160), 120 + Math.random() * (HPX - 240), 0, 60); if (!q || Math.abs(q.x - rp.x - rp.w / 2) < 300) continue; spawnEnt('hound', q.x, q.y - 4); n++; }
@@ -1766,6 +2024,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const near = (x, y, rx, ry) => Math.abs(s.x - x) < rx && Math.abs(s.y - y) < ry;
     let ok = false;
     if (id === 'relic') return hostRelic(from, m);
+    if (id === 'rewire') return hostRewire(from, m);
     if (id === 'queen') { if (!feedQueen(from)) net.sendTo(from, { t: 'fx', k: 'use', s: 'queen', ok: 0, by: from, x: r1(s.x), y: r1(s.y) }); return; }
     if (id.startsWith('breach')) {
       const b = R.breaches.find(b => 'breach' + b[0] === id); if (!b) return; const p = RIG.breachPx(R, b); if (!near(p.x, p.y + 14, 44, 48)) return;
@@ -1773,7 +2032,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     } else {
       if (!RIG.STATIONS[id]) return; const p = RIG.stationPx(R, id); if (!near(p.x, p.y, 50, 34)) return;
       if (id === 'throttle' && R.done && !R.last && R.held === 6) ok = payToll(from); // (a kind planet's Ferryman: the lever pays its fare out of the hopper)
-      else if (id === 'throttle' && R.done && !R.last) { const k = RIG.dropLever(R); ok = k > 0; if (k === 1) { G.lever = from; poop('lever', from, true); } else if (k === 2) poop('abort', from, true); else if (R.held) poop(['held', 'held', 'heldFeed', 'heldBrood', 'heldPrune', 'heldFerry'][R.held] || 'held', from); } // the drop lever
+      else if (id === 'throttle' && R.done && !R.last) { const k = RIG.dropLever(R); ok = k > 0; if (k === 1) { G.lever = from; poop('lever', from, true); } else if (k === 2) poop('abort', from, true); else if (R.held) poop(['held', 'held', 'heldFeed', 'heldBrood', 'heldPrune', 'heldFerry', 'heldFerry', 'heldWard', 'heldWardCalm'][R.held] || 'held', from); } // the drop lever
       else if (id === 'throttle') { ok = RIG.setThrottle(R, (R.thr + 1) % 3); if (ok) poop(['stop', 'go', 'full'][R.thr], from); if (ok && R.thr) tutDo('go', from); }
       else if (id === 'chute') { const p = packOf(from), n = p[0] + p[1] + p[2]; if (n) { ok = true; RIG.deposit(R, { ore: p[0] + (modOf(from).chute ? Math.floor(p[0] / 4) : 0), ice: p[1], shard: p[2] }); st && (st.ore += p[0] + p[2] * 3); poop(p[1] > p[0] ? 'ice' : 'haul', from); setPack(from, [0, 0, 0]); bark(from, 'haul'); tutDo('chute', from); } }
       else if (id === 'breaker') { ok = RIG.resetBreaker(R); if (ok) { st && st.fixes++; poop('breaker', from, true); bark(from, 'fix'); } }
@@ -1855,7 +2114,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (w.changed.size) { if (net.online) { const d = pack(w, w.changed, true); for (let k = 0; k < d.length; k += SYNC_N) net.broadcast({ t: 'cells', d: d.slice(k, k + SYNC_N) }, { self: false }); } view.syncCells(w, w.changed); w.changed.clear(); }
   }
   // facing, what it's doing, foamed, shell gone. The Queen's own: facing, st (three bits), foamed, rage (two bits), just got up, begging
-  const critBits = E => E.k === 'queen' ? (E.f ? 1 : 0) | (E.st << 1) | (E.foam > 0 ? 16 : 0) | (E.rage << 5) | (E.guard > 0 ? 128 : 0) | (E.calm ? 256 : 0) : (E.f ? 1 : 0) | (E.st << 1) | (E.foam > 0 ? 8 : 0) | (E.k === 'crawler' && !(E.shell > 0) ? 16 : 0);
+  const critBits = E => E.k === 'queen' ? (E.f ? 1 : 0) | (E.st << 1) | (E.foam > 0 ? 16 : 0) | (E.rage << 5) | (E.guard > 0 ? 128 : 0) | (E.calm ? 256 : 0) : (E.f ? 1 : 0) | (E.st << 1) | (E.foam > 0 ? 8 : 0) | (E.k === 'crawler' && !(E.shell > 0) ? 16 : 0) | (E.ally ? 32 : 0) | (E.up ? 64 : 0);
   function hostSnap() {
     const p = [];
     for (const P of G.players.values()) { if (P.id === net.myId) p.push(myState()); else if (P.last) { const s = P.last; p.push([P.id, s.x, s.y, s.f, s.a, s.n, s.l, s.s, s.d, s.h, s.o, s.w | 0, s.gx | 0, s.gy | 0]); } }
@@ -2101,7 +2360,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots(); G.pastSpot = w.past ? { past: 1, id: -1, x: w.past.x, y: w.past.y } : null; G.pastHeard = false;
     G.fin = null; G.finC = null; G.hwarn = null; G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.windUsed = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
-    if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); if (w.vault) { const r = relicOf(G.run.seed, layer); if (!Object.values(G.run.rl).includes(r)) spawnEnt('relic', w.vault.x, w.vault.y - 5).rl = r; } for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); if (G.run.traits.includes('drowned') || w.biome === 'flooded') seedEels(); if (w.biome === 'hot') seedHounds(); spawnQueen(); spawnBrood(); spawnFerry(); } }
+    if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); if (w.vault) { const r = relicOf(G.run.seed, layer); if (!Object.values(G.run.rl).includes(r)) spawnEnt('relic', w.vault.x, w.vault.y - 5).rl = r; } for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); if (G.run.traits.includes('drowned') || w.biome === 'flooded') seedEels(); if (w.biome === 'hot') seedHounds(); seedMachines(); spawnQueen(); spawnBrood(); spawnFerry(); spawnWard(); } }
     view.syncCells(w); syncRoster(); if (net.host) castAll(); G.barkAt = {}; G.barkT = -9; for (const b of G.barks) b.el.remove(); G.barks.length = 0;
     const seat = Math.max(0, [...net.players.keys()].indexOf(net.myId)), s = bridgeSpot(seat);
     G.me = createBody(s.x, s.y); G.suit = 1; G.tank = 1; G.dead = 0; G.wound = { crack: 0, leak: 0 }; paintWounds(); G.dodgeT = 0; G.rollCd = 0; G.latched = 0; G.latchN = {}; G.lamp = true; G.aim = 0; G.pack = [0, 0, 0]; G.line = null; G.poopT = -9; G.held = 0; G.ammo = fullAmmo(); G.cap = fullAmmo(); refreshMods(); G.heat = 0; G.hot = false; G.batt = 1; G.hook = null; G.rope = null; G.toolT = 0; G.flash.length = 0; G.blind = 0; G.things = new Map(); G.thingId = 1; G.bmode = -1; G.ghost = null; G.thingsDirty = false;
@@ -2109,7 +2368,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     G.running = true; document.body.classList.add('nk-ingame'); input.wantLock = false; input.showTouch(true); hub.show(true); hub.toggle(false); deadEl.hidden = true; G.lockerOpen = true; openLocker(false); beltEl.hidden = false; paintBelt(); paintBuild();
     if (net.host) { const hello = !layer ? 'start' : G.wentBack ? 'back' : 'arrive'; G.wentBack = false; setTimeout(() => G.running && G.w === w && poop(hello, null, true), 1200); if (layer) setTimeout(() => G.running && G.w === w && !G.over && net.broadcast({ t: 'feed', poop: 1, text: biome(w.biome).say }), 9000); if (!layer) setTimeout(() => G.running && G.w === w && !G.over && poop('locker', null, true), 16000);
       // the crew has something to say about it: one of the miners as the layer starts, and about the look of a new kind of rock; then somebody on the radio
-      const look = { fungal: 'bloom', crystal: 'glass', flooded: 'sump', hot: 'kiln', living: 'living' }[w.biome], any = () => { const ids = [...net.players.keys()]; return ids[Math.floor(Math.random() * ids.length)]; }, later = (ms, f) => setTimeout(() => G.running && G.w === w && !G.over && f(), ms);
+      const look = { fungal: 'bloom', crystal: 'glass', flooded: 'sump', hot: 'kiln', ruins: 'works', living: 'living' }[w.biome], any = () => { const ids = [...net.players.keys()]; return ids[Math.floor(Math.random() * ids.length)]; }, later = (ms, f) => setTimeout(() => G.running && G.w === w && !G.over && f(), ms);
       if (!TEST) { later(G.intro || (!layer && !m.late && w.site) ? 24000 : 4500, () => bark(any(), 'hi', true)); later(layer ? 20000 : 31000, () => radio('hi')); if (look) { later(12500, () => bark(any(), look, true)); later(16500, () => radio(look)); } } }
     G.briefWant = !layer && !TEST && !localStorage.getItem('kr-brief'); // (a browser that has never read POOP's briefing gets it once the opening is over)
     closeLog(); G.intro = !layer && w.site && !m.late && (!TEST || INTRO) ? { t: 0, skip: 0 } : null; if (G.intro) { view.cam.x = w.site.cx - view.vw / 2; view.cam.y = w.site.cy - view.vh / 2 - 20; } capEl.hidden = true;
@@ -2258,6 +2517,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (G.iAm === 'doc' && !G.dead && !ghostsEnd() && !RIG.insideRig(R, B.x, B.y - 13)) for (const P of G.players.values()) { const s = P.s; if (P.id !== net.myId && s && s.d && Math.abs(s.x - B.x) < 26 && Math.abs(s.y - B.y) < 24) return { id: 'raise', pid: P.id, x: s.x, y: s.y - 14, hold: true }; } // (the medic: a crewmate's ghost)
     if (G.iAm === 'doc' && !RIG.insideRig(R, B.x, B.y - 13)) for (const P of G.players.values()) { const s = P.s; if (P.id !== net.myId && s && !s.d && (s.l & 48) && Math.abs(s.x - B.x) < 26 && Math.abs(s.y - B.y) < 20) return { id: 'mend', pid: P.id, l: s.l, x: s.x, y: s.y - 14, hold: true }; } // (the medic: a crewmate's cracked visor or nicked line)
     const q = G.boss; if (q && q.calm && q.st === 6 && !RIG.insideRig(R, B.x, B.y - 13)) { const E = G.ents.get(q.id); if (E && Math.abs(B.x - E.x) < 80 && Math.abs(B.y - 13 - E.y) < 44) return { id: 'queen', x: E.x, y: E.y - 20 }; } // a Queen who wants feeding
+    if (!G.dead && !RIG.insideRig(R, B.x, B.y - 13)) for (const E of G.ents.values()) { if (E.k !== 'ward') continue; const f = net.host ? stillBits(E) : E.f | 0; if ((f & 7) !== 3) continue; const cx = E.x - ((f & 8) ? -1 : 1) * 26; if (Math.hypot(B.x - cx, B.y - 13 - E.y) > 34) continue; return { id: 'rewire', eid: E.id, k: 'ward', st: 3, x: cx, y: E.y - 16, hold: true, ward: 1 }; } // (the Warden on its knees, its core open: the engineer's job)
+    if (!G.dead && !RIG.insideRig(R, B.x, B.y - 13)) for (const E of G.ents.values()) { if (E.k !== 'turret' && E.k !== 'strider') continue; const f = net.host ? critBits(E) : E.f | 0, st = (f >> 1) & 7; if (f & 32 || Math.hypot(B.x - E.x, B.y - 13 - E.y) > 30) continue; return { id: 'rewire', eid: E.id, k: E.k, st, x: E.x, y: E.y - 12, hold: true }; } // (one of the first people's machines: asleep or stunned anyone may rewire; awake, only the engineer, and the host tells anyone else so)
     for (const id in RIG.STATIONS) { const s = RIG.stationPx(R, id), dx = Math.abs(B.x - s.x); if (dx < s.w / 2 + 8 && Math.abs(B.y - s.y) < 14 && dx < bd) { bd = dx; best = { id, x: s.x, y: s.y }; } }
     return best;
   }
@@ -2270,9 +2531,11 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     switch (T.id) {
       case 'queen': { const q = G.boss, left = q ? Math.max(0, q.want - q.fed) : 0; return ['use', G.pack[0] ? `Feed the Queen your ore (${Math.min(G.pack[0], left)}): she wants ${left} more` : `The Queen wants ${left} more ore, and you are carrying none`]; }
       case 'throttle': if (R.done && !R.last && R.held === 6) { const want = G.boss && G.boss.want || 0; return ['use', R.ore >= want ? `Pay the Ferryman its fare: ${want} ore out of the hopper` : `The Ferryman wants ${want} ore and the hopper has ${R.ore}`]; }
-        if (R.done && !R.last && R.held) return ['use', R.held === 5 ? 'The drop lever is locked: the Ferryman is wrapped round the hull' : R.held === 2 ? 'The drop lever is locked: the Queen is sat on the hull' : R.held === 3 ? 'The drop lever is locked: the Broodmother has her roots round the hull' : R.held === 4 ? 'The drop lever is locked: the Broodmother wants the rot cut out of her' : 'The drop lever is locked: the Queen has hold of the hull'];
+        if (R.done && !R.last && R.held) return ['use', R.held === 7 ? 'The drop lever is locked: the Warden has the Rig clamped' : R.held === 8 ? 'The drop lever is locked: the Warden wants its test passed first' : R.held === 5 ? 'The drop lever is locked: the Ferryman is wrapped round the hull' : R.held === 2 ? 'The drop lever is locked: the Queen is sat on the hull' : R.held === 3 ? 'The drop lever is locked: the Broodmother has her roots round the hull' : R.held === 4 ? 'The drop lever is locked: the Broodmother wants the rot cut out of her' : 'The drop lever is locked: the Queen has hold of the hull'];
         if (R.done && !R.last) return ['use', R.drop > 0 ? `Call off the drop (${Math.ceil(R.drop)} s)` : 'Pull the drop lever: down to the next layer'];
         return ['use', `Throttle is ${THR[R.thr]}: set it to ${THR[(R.thr + 1) % 3]}`];
+      case 'rewire': if (T.ward) return ['use', G.iAm !== 'pip' ? 'Its core is open: hit it! Only the engineer can rewire it' : G.holdT > 0 ? `Rewiring its core ${'#'.repeat(Math.ceil(G.holdT / 0.25))}` : 'Hold to rewire the Warden\'s core: it lets the Rig go, and fights for the crew'];
+        return ['use', G.holdT > 0 ? `Rewiring ${'#'.repeat(Math.ceil(G.holdT / 0.25))}` : T.st === 1 && G.iAm !== 'pip' ? `The ${T.k} is awake: stun it first (a jackhammer, a boot), or get the engineer` : `Hold to rewire the ${T.k}${T.st === 1 ? ' while it is awake' : ''}: it will fight for the crew`];
       case 'raise': return ['use', G.holdT > 0 ? `Raising ${'#'.repeat(Math.ceil(G.holdT / 0.25))}` : `Hold to raise ${nameOf(T.pid)} from the dead`];
       case 'mend': return ['use', G.holdT > 0 ? `Patching ${'#'.repeat(Math.ceil(G.holdT / 0.25))}` : `Hold to patch ${nameOf(T.pid)}'s ${(T.l & 48) === 48 ? 'visor and air line' : T.l & 16 ? 'visor' : 'air line'}`];
       case 'screen': return ['use', hub.open ? 'Close the hub' : 'Open the hub'];
@@ -2368,7 +2631,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (input.pressed('kick') && G.kickT <= 0 && !G.over && !G.castOpen) { G.kickT = 0.32; if (G.latched > 0) net.send({ t: 'shake' }); net.send({ t: 'kick', x: r1(B.x), y: r1(B.y - 10), f: B.face, ax: Math.round(Math.cos(G.aim) * 10) / 10 }); play('punch', 0.55, 1.2); }
       // use: the station in reach; a hull breach takes a moment's holding; with nothing in reach, a taut air line unclips
       const T = G.near = G.over ? null : nearThing();
-      if (T && T.hold) { if (input.down('use')) { G.holdT += dt; if (G.holdT >= (T.id === 'mend' ? MEND_T : T.id === 'raise' ? RAISE_T : heldId() === 'cutter' ? 0.5 : 1.2) * G.my.hold) { G.holdT = 0; net.send(T.id === 'mend' ? { t: 'mend', id: T.pid } : T.id === 'raise' ? { t: 'raise', id: T.pid } : { t: 'use', s: T.id }); } } else G.holdT = 0; }
+      if (T && T.hold) { if (input.down('use')) { G.holdT += dt; if (G.holdT >= (T.id === 'mend' ? MEND_T : T.id === 'raise' ? RAISE_T : T.id === 'rewire' ? (T.ward ? WARD.wire : G.iAm === 'pip' ? REWIRE_T / 2 : REWIRE_T) : heldId() === 'cutter' ? 0.5 : 1.2) * G.my.hold) { G.holdT = 0; net.send(T.id === 'mend' ? { t: 'mend', id: T.pid } : T.id === 'raise' ? { t: 'raise', id: T.pid } : T.id === 'rewire' ? { t: 'use', s: 'rewire', id: T.eid } : { t: 'use', s: T.id }); } } else G.holdT = 0; }
       else if (T && T.id === 'reactor' && input.down('use') && !input.pressed('use')) { G.holdT += dt; if (G.holdT > 0.22) { G.holdT = 0; if (R.ore > 0 && R.fuel < 0.98) net.send({ t: 'use', s: 'reactor' }); } }
       else { G.holdT = 0; if (input.pressed('use') && G.t > G.menuT) { if (!logEl.hidden) closeLog(); else if (!T && nearRelic()) net.send({ t: 'use', s: 'relic', id: nearRelic().id }); else if (!T && nearLog()) openLog(nearLog()); else if (!T) { if (G.line && G.taut > 2) unclip(); } else if (T.id === 'screen') { hub.toggle(); sfx('click', 0.4); } else if (T.id === 'locker') openLocker(!G.lockerOpen); else net.send({ t: 'use', s: T.id }); } }
       if (G.lockerOpen && (!T || T.id !== 'locker')) openLocker(false);
@@ -2384,7 +2647,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       // boots on rock: a miner at a run can be heard a little way off (a slow walk, or standing still, can't)
       if ((G.stepT = (G.stepT || 0) + dt) > 0.25) { for (const P of G.players.values()) { const q = posOf(P.id); if (!q) continue; const o = P.heard; P.heard = [q.x, q.y]; if (o && !(P.id === net.myId ? G.dead : q.d)) { const v = Math.hypot(q.x - o[0], q.y - o[1]) / G.stepT; if (v > 75 && v < 900) noise(q.x, q.y - 13, 56); } } G.stepT = 0; }
       if ((G.tidyT += dt) > 1) { G.tidyT = 0; if (BUILD.tidy(w, G.things) || G.thingsDirty) { G.thingsDirty = false; sendThings(); } }
-      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore' || E.k === 'ember') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (E.k === 'spike') stepSpike(E, dt); else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
+      for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore' || E.k === 'ember') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (E.k === 'spike') stepSpike(E, dt); else if (E.k === 'bolt') stepBolt(E, dt); else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
       hostQueen(dt); hostShatter(dt); hostFlood(dt); hostFin(dt); hostPlanet(dt);
       if (!G.simOff && !G.over && !G.calm && !G.fin) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
       if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
@@ -2450,6 +2713,16 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       else if (w.glow[g + 2] >= 6) view.light(px, py, 2.5, [0.6, 0.85, 1], 0.18);
       else if (w.glow[g + 3] >= 3) view.light(px, py, 4.5, [0.3, 1, 0.7], 0.16 + Math.min(0.34, w.glow[g + 3] * 0.03));
     }
+    // the Works: the first people's strip lights along each hall's roof, still on after all this time; some flicker, some are dead
+    for (const h of w.ward ? [...w.ruins, w.ward.box] : w.ruins || []) {
+      if (h.x1 * CELL < camX - 60 || h.x0 * CELL > camX + view.vw + 60 || h.y1 * CELL < camY - 60 || h.y0 * CELL > camY + view.vh + 60) continue;
+      for (let x = h.x0 + 6; x < h.x1 - 4; x += 12) {
+        const r = hash(x, h.y0, 47); if (r < 0.25 || matPx(w, (x + 0.5) * CELL, (h.y0 + 1.5) * CELL) !== M.ALLOY) continue;
+        const fl = r < 0.45 ? (Math.sin(G.t * 23 + x) > 0.2 && Math.sin(G.t * 3.1 + x * 7) > -0.6 ? 1 : 0.15) : 1;
+        view.rect(x * CELL - 6, (h.y0 + 2) * CELL, 16, 2, fl > 0.5 ? [0.85, 1, 0.92] : [0.3, 0.38, 0.34], fl > 0.5); view.light((x + 0.5) * CELL, (h.y0 + 3) * CELL, 4.5, [0.75, 1, 0.9], 0.42 * fl);
+      }
+    }
+    drawPlates();
     // the living layer: the whole place brightens with each beat, and here and there a knot in the wall glows
     if (G.bio.throb) {
       view.amb = G.bio.amb.map(v => v * (0.5 + pulse * 1.1));
@@ -2519,10 +2792,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (E.k === 'ember') { const fl = 0.6 + 0.4 * Math.sin(G.t * 17 + E.id * 3); for (let k = 0; k < 3; k++) view.rect(Math.round(E.x - 3 + k * 2 + ((E.id + k) & 1)), Math.round(E.y - 1 - ((E.id * 7 + k) % 3)), 1, 1, k === 1 ? [1, 0.85, 0.4] : [1, 0.42, 0.1], true); view.light(E.x, E.y - 2, 1.4, [1, 0.45, 0.12], 0.3 * fl); continue; }
       if (E.k === 'relic') { drawRelic(E); continue; }
       if (E.k === 'heart') continue; // (the heart's own grains draw it)
+      if (E.k === 'bolt') { const q = Math.hypot(E.vx || 0, E.vy || 0) || 1, ux = (E.vx || 0) / q, uy = (E.vy || 0) / q; for (let k = 0; k < 4; k++) view.rect(Math.round(E.x - ux * k * 2), Math.round(E.y - uy * k * 2), 1, 1, k ? [1, 0.45, 0.25] : [1, 0.95, 0.75], true); view.light(E.x, E.y, 1.8, [1, 0.5, 0.3], 0.6); continue; } // (a streak of light)
       if (E.k === 'knot') { const f = net.host ? stillBits(E) : E.f | 0, clench = Math.sin(G.t * 6 + E.id) > 0.4; view.sprite(E.x - 9, E.y - 9, K.frames[clench ? 1 : 0], false, f & 4 ? [1.6, 1.3, 1.3] : null); view.light(E.x, E.y, 3, [1, 0.35, 0.3], 0.45 + (clench ? 0.25 : 0)); continue; }
       if (!K.frames) { view.sprite(E.x - K.spr[2] / 2, E.y - K.spr[3] / 2, K.spr); continue; }
       if (E.k === 'brood') { drawBrood(E, net.host ? stillBits(E) : E.f | 0); continue; }
       if (E.k === 'ferry') { drawFerry(E, net.host ? stillBits(E) : E.f | 0); continue; }
+      if (E.k === 'ward') { drawWard(E, net.host ? stillBits(E) : E.f | 0); continue; }
       if (E.k === 'coil') continue; // (drawn with the Ferryman's head)
       if (E.k === 'bulb') { drawBulb(E, net.host ? stillBits(E) : E.f | 0); continue; }
       if (E.k === 'queen') { drawQueen(E, net.host ? critBits(E) : E.f | 0); continue; }
@@ -2540,6 +2815,14 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
         const fr = K.frames[stuck ? 0 : (Math.floor(G.t * 4) + E.id) & 1], bob = stuck ? 0 : Math.round(Math.sin(G.t * 3 + E.id) * 1.5);
         view.sprite(E.x - 7, E.y - 7 + bob, fr, !!(f & 1), stuck ? [0.8, 0.9, 0.6] : null); view.light(E.x, E.y, 2.6, [1, 0.75, 0.8], 0.35);
         if (stuck) view.sprite(E.x - 4, E.y - 2, SP.foam);
+        continue;
+      }
+      if (E.k === 'turret' || E.k === 'strider') { // the first people's machines: dark asleep, eye lit awake, green once the crew has rewired one
+        const ally = !!(f & 32), up = !!(f & 64), awake = st !== 0, tint = stuck ? [0.8, 0.9, 0.6] : ally ? [0.7, 1.25, 0.85] : st === 2 ? [0.75, 0.75, 0.85] : null;
+        if (E.k === 'turret') view.sprite(E.x - 9, E.y - 7, K.frames[(up ? 2 : 0) + (awake ? 1 : 0)], !!(f & 1), tint);
+        else view.sprite(E.x - 8, E.y - 13, K.frames[!awake ? 0 : Math.abs(E.vx || 0) > 5 || !net.host ? 1 + ((Math.floor(G.t * 8) + E.id) & 1) : 1], !!(f & 1), tint);
+        if (awake && st !== 2) view.light(E.x, E.y - 2, 2.2, ally ? [0.45, 1, 0.6] : [1, 0.45, 0.3], 0.45);
+        if (st === 2 && Math.random() < 0.2) sparks(E.x, E.y - 4, 1, [0.6, 0.8, 1]); if (stuck) view.sprite(E.x - 4, E.y - 4, SP.foam);
         continue;
       }
       if (E.k === 'hound') { // it lopes, or runs flat out after someone; foamed, it is a lump of cold rock

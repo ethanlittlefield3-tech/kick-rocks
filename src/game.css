@@ -234,6 +234,7 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-boss.glass u { background: linear-gradient(#bff4ff, #4ab0d8); } .kr-boss.glass i { border-color: #2a6a8a; } .kr-boss.glass b { color: #bff4ff; }
 .kr-boss.glass.gate u { background: linear-gradient(#ffd07a, #e0501a); } .kr-boss.glass.gate i { border-color: #8a3a1a; } .kr-boss.glass.gate b { color: #ffc07a; }
 .kr-boss.ferry u { background: linear-gradient(#a8ffb8, #3a9a78); } .kr-boss.ferry i { border-color: #2a5a50; } .kr-boss.ferry b { color: #c8ffd8; } .kr-boss.ferry.calm u { background: linear-gradient(#ffe39a, #e0a040); } .kr-boss.ferry.r1 u { background: linear-gradient(#e0ff8a, #7a9a2a); }
+.kr-boss.ward u { background: linear-gradient(#ff9a7a, #a03a2a); } .kr-boss.ward i { border-color: #4a3a34; } .kr-boss.ward b { color: #ffd0c0; } .kr-boss.ward.calm u { background: linear-gradient(#ffe39a, #e0a040); } .kr-boss.ward.down u { background: linear-gradient(#a8f0ff, #3a8aa8); } .kr-boss.ward.r1 u { background: linear-gradient(#ff6a5a, #8a1a14); }
 .kr-boss small { display: block; font-size: 12px; color: #d9c6d0; }
 @media (max-height: 480px) { .kr-boss { font-size: 12px; width: min(260px, 34vw); } .kr-boss small { font-size: 10px; } .kr-boss i { height: 7px; } }
 /* a combo's callout, where it happened */

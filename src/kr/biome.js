@@ -9,7 +9,7 @@
 
 const h = (a, b) => { let x = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 
-export const POOL = ['fungal', 'crystal', 'flooded', 'hot'];
+export const POOL = ['fungal', 'crystal', 'flooded', 'hot', 'ruins'];
 export function biomeOf(seed, layer, layers) {
   if (layer <= 0) return 'crust';
   if (layer >= layers - 1) return 'living';
@@ -83,6 +83,21 @@ export const BIOMES = {
     },
     rim: { 1: [0.75, 0.5, 0.42], 2: [0.85, 0.42, 0.2], 3: [0.3, 0.12, 0.06], 4: [1, 0.55, 0.3], 10: [0.7, 0.5, 0.42], 11: [0.8, 0.45, 0.3] },
     crit: { eater: 1, hound: 2 },
+  },
+  ruins: {
+    name: 'The Works', say: 'Somebody built down here before us. Somebody with better kit than ours, and they left it switched on.',
+    amb: [0.04, 0.05, 0.05], wall: [0.38, 0.44, 0.42], water: [0.08, 0.24, 0.28], waterTop: [0.5, 0.9, 0.85],
+    pal: {
+      dirt: ['#3d3631', '#473f39', '#352f2b', '#514841', '#423a35'],  // old dust and rust
+      rock: ['#3a3d3c', '#444847', '#323534', '#4e5251'],             // grey stone, cut once and buried
+      bed: ['#141716', '#191c1b', '#101211'],
+      sand: ['#6a5c4e', '#786858', '#5c4f43', '#867563'],             // rust drift
+      ore: ['#3d403f', '#464a49', '#353837'],
+      soil: ['#4a403a', '#554a43', '#3f3631', '#60544c'],
+      gravel: ['#4c4f4d', '#575b59', '#434644', '#626664'],
+    },
+    rim: { 1: [0.6, 0.48, 0.38], 2: [0.55, 0.62, 0.6], 3: [0.18, 0.2, 0.2], 4: [0.75, 0.6, 0.45], 10: [0.6, 0.5, 0.42], 11: [0.6, 0.64, 0.62] },
+    crit: { eater: 1, strider: 2 },
   },
   living: {
     name: 'The Heart', say: 'That is not rock. Rock does not flinch.',

@@ -7,7 +7,7 @@
 import { CELL, WPX, HPX, M, FALLS, solidPx, matPx, fillDisc, caveIn } from './world.js';
 import * as RIG from './rig.js';
 
-export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, eel: { r: 5, hp: 2 }, hound: { r: 6, hp: 4 }, queen: { r: 13, hp: 36 } };
+export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, eel: { r: 5, hp: 2 }, hound: { r: 6, hp: 4 }, turret: { r: 7, hp: 6 }, strider: { r: 6, hp: 5 }, queen: { r: 13, hp: 36 } };
 // the Queen's numbers. hp: by the size of the crew. feed: lumps of ore a kind planet's Queen wants before she moves, by the size of the crew
 // jack: hits of a jackhammer on her plates that tip her over. most: the share of her health she can lose in one spell on her back
 export const QUEEN = { hp: n => 20 + 16 * Math.max(1, n), feed: n => 3 + Math.max(1, n), bite: 0.3, lunge: 0.42, stun: 3.2, guard: 4, chew: 3.4, most: 0.34, jack: 10 };
@@ -50,6 +50,7 @@ export function initCritter(E, R) {
   else if (E.k === 'walker') { E.t = 0.4 + Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; }
   else if (E.k === 'anti') { E.t = Math.random(); E.wa = Math.random() * 6.283; E.on = null; E.mad = 0; }
   else if (E.k === 'hound') { E.t = Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; E.tr = 0; }
+  else if (E.k === 'turret' || E.k === 'strider') { E.dir = Math.random() < 0.5 ? -1 : 1; E.ft = 0; E.ally = 0; E.up = 0; E.a = 0; }
   else if (E.k === 'eel') { E.t = Math.random(); E.ha = Math.random() * 6.283; E.dry = 0; E.leapT = 0; }
   else if (E.k === 'queen') { E.max = E.hp; E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.f = E.side < 0 ? 0 : 1; E.rage = 0; E.guard = 0; E.n = 0; E.lt = 3; E.fed = 0; E.took = 0; E.jack = 0; E.bury = 0; E.eatT = 0; E.rest = 0; E.calm = 0; E.hit = {}; }
   else { E.life = 70; E.t = 0.3 + Math.random() * 0.5; }
@@ -83,7 +84,7 @@ export function director(D, dt, ctx) {
   D.t -= dt * (RIG.drilling(R) ? 1 : 0.3);                 // it's the noise that brings them
   if (D.t > 0) return;
   D.t = (60 + Math.random() * 45) / (0.75 + 0.1 * crew);
-  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler', 'anti', 'eel', 'hound'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
+  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler', 'anti', 'eel', 'hound', 'strider'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
   for (const k of fams) { roll -= mix[k]; if (roll <= 0) { fam = k; break; } }
   const alive = k => { let n = 0; for (const E of ents.values()) if (E.k === k) n++; return n; };
   const p = RIG.rigPx(R);
@@ -97,6 +98,12 @@ export function director(D, dt, ctx) {
     const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 200, 440); if (!q) return;
     for (let n = 0, want = ANTI.group(ctx.mood || 0); n < want; n++) ctx.spawn('anti', q.x + (Math.random() - 0.5) * 16, q.y - 10 - Math.random() * 12);
     ctx.say('anti'); return;
+  }
+  if (fam === 'strider') { // the drill has woken a few of the old machines somewhere off to one side, and they come to see
+    if (alive('strider') >= 4 + Math.floor(crew / 2)) return;
+    const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 200, 440); if (!q) return;
+    for (let n = 0, want = 1 + (crew >= 3 ? 1 : 0); n < want; n++) { const S = ctx.spawn('strider', q.x + (n - 0.5) * 14, q.y - 4); S.st = 1; }
+    ctx.say('strider'); return;
   }
   if (fam === 'hound') { // a pack comes up out of the deep tubes, off to one side, and goes for whoever is out
     if (alive('hound') >= 4 + Math.floor(crew / 2)) return;
@@ -131,7 +138,7 @@ export function stepCritter(E, dt, ctx) {
   const m = matPx(ctx.w, E.x, E.y);
   if (m === M.LAVA && E.k !== 'hound' && E.k !== 'queen') { ctx.die(E, 'lava'); return; }
   if (m === M.WATER && E.k === 'hound') { ctx.die(E, 'quench'); return; }
-  if (E.k === 'hound') stepHound(E, dt, ctx); else if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else if (E.k === 'anti') stepAnti(E, dt, ctx); else if (E.k === 'eel') stepEel(E, dt, ctx); else stepMite(E, dt, ctx);
+  if (E.k === 'turret') stepTurret(E, dt, ctx); else if (E.k === 'strider') stepStrider(E, dt, ctx); else if (E.k === 'hound') stepHound(E, dt, ctx); else if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else if (E.k === 'anti') stepAnti(E, dt, ctx); else if (E.k === 'eel') stepEel(E, dt, ctx); else stepMite(E, dt, ctx);
 }
 
 function stepEater(E, dt, ctx) {
@@ -227,6 +234,52 @@ function stepWalker(E, dt, ctx) {
   }
 }
 
+// ---------- the first people's machines (the Works' own) ----------
+// A turret is bolted to a hall's roof or floor (E.up) and never moves. Asleep (st 0) it is dark; a miner it can see within TURRET.wake
+// wakes it (st 1): it turns on the nearest miner it can see and fires a bolt every TURRET.every (the first after TURRET.aim). A
+// strider stands asleep in its hall until a miner comes near or something loud goes off; awake, it walks the floors to whoever is
+// nearest and kicks. st 2 is stunned, as for other creatures. A miner holding use beside one rewires it (game.js: hostRewire): asleep
+// or stunned for anyone, awake too for the engineer. Rewired (E.ally), it fights for the crew: it goes for the nearest creature it
+// can see instead, a strider follows the crew about, and the crew's tools pass it by
+export const TURRET = { wake: 170, sense: 260, every: 1.9, aim: 0.7, bolt: 330, dmg: 0.08, life: 1.4, hurt: 1.2 };
+// The Warden: the Works' guardian, the first people's last machine. Its rules are the host's (hostWard in game.js); its numbers:
+// hp: by the crew; armor: what gets through it standing; open: what its open core takes on its knees; jack: jackhammer hits (a blast
+// is heavy hits) that put it on its knees for kneel seconds; rise: seconds getting up; walk: px/s; gap: seconds between attacks
+// (rage: x that once under half health); a volley of bolts vGap apart; the beam's warn then beam seconds, beamY px off the floor
+// (a rolling or ducked miner is under it, a jumping one over it), beamDmg a touch; a stomp's harm and reach after stompWind; a strider out of a bay every bay
+// seconds, bays alive at most; wire: seconds the engineer holds use at its core; plates: seconds every lit plate must be stood on
+export const WARD = { hp: n => 50 + 30 * n, armor: 0.3, open: 1.6, jack: 12, heavy: 4, kneel: 7, rise: 2.5, walk: 22, gap: 2.6, rage: 0.7, volley: 3, vGap: 0.28, warn: 1.1, beam: 0.35, beamY: 20, beamDmg: 0.18, stomp: 0.14, stompR: 170, stompWind: 0.8, bay: 16, bays: 2, wire: 3, plates: 2, mid: 28 };
+export const STRIDER = { wake: 110, sense: 240, walk: 64, kick: 0.15, every: 1.1, follow: 70, far: 420, punch: 1.5 };
+export const sees = (w, ax, ay, bx, by) => { const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / 4); for (let k = 2; k < n - 1; k++) if (solidPx(w, ax + (bx - ax) * k / n, ay + (by - ay) * k / n)) return false; return true; };
+// the nearest miner it could go for (x, y their middle), or for a rewired one the nearest creature that is not the crew's
+function foeOf(E, ctx, r, look) {
+  let best = null, bd = r;
+  if (!E.ally) { for (const b of ctx.bodies) { if (b[0] == null || ctx.inRig(b[1], b[2] - 13)) continue; const x = b[1], y = b[2] - 13, d = Math.hypot(x - E.x, y - E.y); if (d < bd && (!look || sees(ctx.w, E.x, E.y, x, y))) { bd = d; best = { id: b[0], x, y, d }; } } return best; }
+  for (const o of ctx.ents.values()) { if (o === E || !CRITTER[o.k] || o.ally || o.k === 'queen') continue; const d = Math.hypot(o.x - E.x, o.y - E.y); if (d < bd && (!look || sees(ctx.w, E.x, E.y, o.x, o.y))) { bd = d; best = { E: o, x: o.x, y: o.y, d }; } }
+  return best;
+}
+function stepTurret(E, dt, ctx) {
+  E.vx = 0; E.vy = 0; // (bolted down)
+  if (E.st === 2) { if (E.t <= 0) E.st = 1; return; }
+  const T = foeOf(E, ctx, E.st ? TURRET.sense : TURRET.wake, true);
+  if (E.st === 0) { if (T) { E.st = 1; E.ft = TURRET.aim; ctx.fx({ k: 'mwake', x: Math.round(E.x), y: Math.round(E.y) }); ctx.say('turret'); } return; }
+  if (!T) { E.ft = Math.max(E.ft, TURRET.aim * 0.5); return; }
+  E.a = Math.atan2(T.y - E.y, T.x - E.x); E.f = T.x < E.x ? 1 : 0;
+  if ((E.ft -= dt) <= 0) { E.ft = TURRET.every; ctx.bolt(E, E.a); }
+}
+function stepStrider(E, dt, ctx) {
+  const { w } = ctx, r = CRITTER.strider.r; ctx.fall(E, dt);
+  if (E.st === 0) { E.vx = 0; if (foeOf(E, ctx, STRIDER.wake, false)) { E.st = 1; ctx.fx({ k: 'mwake', x: Math.round(E.x), y: Math.round(E.y) }); ctx.say('strider'); } return; }
+  if (E.st === 2) { if (E.t <= 0) E.st = 1; else return; }
+  const T = foeOf(E, ctx, STRIDER.sense, E.ally);
+  if (T && T.d < 16 && E.bt <= 0) { E.bt = STRIDER.every; ctx.fx({ k: 'kickm', x: Math.round(E.x), y: Math.round(E.y) }); if (E.ally) ctx.strike(T.E, STRIDER.punch); else ctx.hurt(T.id, STRIDER.kick, 'strider', (T.x < E.x ? -1 : 1) * 200); }
+  let goal = T; if (!goal && E.ally) { let bd = STRIDER.far; for (const b of ctx.bodies) { if (b[0] == null) continue; const d = Math.hypot(b[1] - E.x, b[2] - 13 - E.y); if (d < bd) { bd = d; goal = { x: b[1], y: b[2] - 13, d }; } } if (goal && goal.d < STRIDER.follow) goal = null; }
+  if (!onFloor(w, E, r) || E.vy < 0) return;
+  if (!goal || Math.abs(goal.x - E.x) < 6) { E.vx = 0; return; }
+  const d = Math.sign(goal.x - E.x) || 1, wall = solidPx(w, E.x + d * (r + 3), E.y - 1), high = solidPx(w, E.x + d * (r + 3), E.y - 16); E.dir = d; E.f = d < 0 ? 1 : 0;
+  E.vx = d * STRIDER.walk; if (wall) E.vy = high ? -300 : -190;
+}
+
 // ---------- magma hounds (the Kiln's own) ----------
 // Low, fast and hot: one prowls the tube floors until it sees a miner, then runs them down faster than a miner runs, hops what is
 // in its way, leaps at one above it, bites (a blow: a roll goes through it) and backs off to come again. While it runs it leaves
@@ -292,6 +345,7 @@ function stepEel(E, dt, ctx) {
 export function hear(ents, x, y, r) {
   let woke = 0;
   for (const E of ents.values()) {
+    if (E.k === 'strider' && E.st === 0 && !E.ally && Math.hypot(E.x - x, E.y - y) < r * 0.6) { E.st = 1; woke++; continue; } // (the old machines wake to a loud enough noise near them)
     if (E.k !== 'crawler' || Math.hypot(E.x - x, E.y - y) > r) continue;
     E.hx = x; E.hy = y; E.alert = 7; E.best = 1e9; E.bestT = 0; E.follow = 0;
     if (E.st === 0) { woke++; E.st = 3; E.t = 0.5; } else if (E.st === 3 && E.t > 0.5) E.t = 0.25; // a beat to turn its head, then it comes

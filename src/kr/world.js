@@ -11,7 +11,7 @@ export const CELL = 4, TILE = 16, CPT = TILE / CELL;
 export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
 export const W = TW, H = TH; // the world in tiles, for things that think in tiles
 export const WPX = CW * CELL, HPX = CH * CELL;
-export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19, ROOT: 20, LAVA: 21 };
+export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19, ROOT: 20, LAVA: 21, ALLOY: 22 };
 // hard: how much a grain takes before it breaks (0: nothing a miner carries can). snd: the sound a hit makes.
 // rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
@@ -38,6 +38,7 @@ export const MAT = [
   { n: 'bone', solid: 1, hard: 8, snd: 'rock' }, // ribs the size of mountains
   { n: 'root', solid: 1, hard: 0, snd: 'soft' }, // the Broodmother's own: nothing a miner carries cuts it. She is killed at the bulbs her roots end in
   { n: 'lava', liquid: 1 }, // the Kiln's: flows slowly, cooks a suit, and sets to rock where it meets water or foam
+  { n: 'alloy', solid: 1, hard: 12, snd: 'metal' }, // the first people's plating, in the Works: a burner gets through it in its own time, a charge or the cutter far sooner
 ];
 export const NMAT = MAT.length;
 export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
@@ -103,7 +104,7 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], vault: null, past: null, gate: null, ferry: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], vault: null, past: null, gate: null, ferry: null, ward: null, ruins: [], machines: [], site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -146,7 +147,7 @@ function placeLogs(w) {
 // recordings, after the settle and with a dice of its own; well above the layer's floor, where the set pieces are.
 function vault(w) {
   const { mat, back } = w, R = rng((w.seed ^ 0x7f4a7c15) >>> 0), mid = w.rigStart.cx + RIG_W / 2, floorY = w.rigStart.stopCy + NEST_SILL;
-  const ok = m => m !== M.AIR && m !== M.WATER && m !== M.LAVA && m !== M.SAND && m !== M.GRAVEL && m !== M.BED && m !== M.METAL && m !== M.HEART && m !== M.SCRAP && m !== M.DOOR;
+  const ok = m => m !== M.AIR && m !== M.WATER && m !== M.LAVA && m !== M.SAND && m !== M.GRAVEL && m !== M.BED && m !== M.METAL && m !== M.HEART && m !== M.SCRAP && m !== M.DOOR && m !== M.ALLOY;
   for (let k = 0; k < 2500 && !w.vault; k++) {
     const x = 30 + Math.floor(R() * (CW - 60)), y = 40 + Math.floor(R() * (CH - 100)), d = R() < 0.5 ? -1 : 1;
     if (mat[y * CW + x] !== M.AIR || !back[y * CW + x] || Math.abs(x - mid) < RIG_W / 2 + 34) continue;
@@ -187,7 +188,7 @@ const OLD_RIG = [
 function oldRig(w) {
   const { mat, back } = w, R = rng((w.seed ^ 0x2545f491) >>> 0), W = Math.max(...OLD_RIG.map(r => r.length)), H = OLD_RIG.length;
   const mid = w.rigStart.cx + RIG_W / 2, floorY = w.rigStart.stopCy + NEST_SILL;
-  const bad = m => m === M.WATER || m === M.LAVA || m === M.SAND || m === M.GRAVEL || m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR || m === M.BONE || m === M.SCRAP || m === M.ROOT;
+  const bad = m => m === M.WATER || m === M.LAVA || m === M.SAND || m === M.GRAVEL || m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR || m === M.BONE || m === M.SCRAP || m === M.ROOT || m === M.ALLOY;
   for (let k = 0; k < 3000 && !w.past; k++) {
     const x = 40 + Math.floor(R() * (CW - 80)), y = 40 + Math.floor(R() * (CH - 100));
     if (mat[y * CW + x] !== M.AIR || !back[y * CW + x]) continue;
@@ -301,6 +302,14 @@ function generate(w) {
       else if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.72 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
       const tube = Math.abs(vnoise(u * 0.045, v * 0.03, s + 6) - 0.5), wide = 0.035 + vnoise(u * 0.09, v * 0.09, s + 45) * 0.04;
       if (tube < wide * (hol ? 1.4 : 1) || fbm(u * 0.05, v * 0.07, s + 46) > 0.7 - hol) m = M.AIR;
+    }
+    else if (B === 'ruins') {
+      // the Works: grey stone and old rust, broad low caves; the first people's halls are built into it (below)
+      m = b = vnoise(u * 0.07, v * 0.09, s + 2) > 0.72 ? M.DIRT : M.ROCK;
+      if (vnoise(u * 0.11, v * 0.13, s + 3) > 0.82) m = M.SAND;
+      else if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.75 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
+      const cave = fbm(u * 0.055, v * 0.07, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
+      if (cave > 0.63 - hol) m = M.AIR;
     }
     else if (B === 'living') {
       // the Heart's layer: the planet's shell thins out into meat, with vessels winding through it and a few wide chambers
@@ -426,6 +435,33 @@ function generate(w) {
   // what grows in a layer once its caves are there. Nothing grows where the Rig is going to come down
   const clearOfRig = x => x < rigCx - 8 || x > rigCx + RIG_W + 8;
   const floorUnder = (x, y) => { while (y < CH - 10 && !SOLID[mat[(y + 1) * CW + x]] && !LIQUID[mat[(y + 1) * CW + x]]) y++; return y; };
+  // the Works: halls the first people built, walled in their alloy and half buried, a doorway in each end wall at the floor, the roof
+  // fallen in here and there. Their machines still stand inside, asleep: a turret on the roof or the floor, a strider or two. Never
+  // in the Rig's way down, never two halls touching. w.ruins: each hall's box in grains; w.machines: what stands where (px)
+  if (B === 'ruins') {
+    const RR = rng((w.seed ^ 0x2c1b3c6d) >>> 0);
+    for (let tries = 0; tries < 400 && w.ruins.length < 10; tries++) {
+      const wd = 30 + Math.floor(RR() * 32), ht = 16 + Math.floor(RR() * 7), x0 = 14 + Math.floor(RR() * (CW - 28 - wd)), y0 = 26 + Math.floor(RR() * (CH - 80 - ht)), x1 = x0 + wd, y1 = y0 + ht;
+      if (!(x1 < rigCx - 16 || x0 > rigCx + RIG_W + 16) || !w.ruins.every(q => x1 + 8 < q.x0 || x0 - 8 > q.x1 || y1 + 8 < q.y0 || y0 - 8 > q.y1)) continue;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * CW + x, edge = x < x0 + 2 || x > x1 - 2 || y < y0 + 2 || y > y1 - 2; mat[i] = edge ? M.ALLOY : M.AIR; back[i] = M.ALLOY; }
+      for (const dx of [x0, x0 + 1, x1 - 1, x1]) for (let y = y1 - 8; y <= y1 - 2; y++) mat[y * CW + dx] = M.AIR; // (doorways, often straight into rock: burn through)
+      const fell = []; // (the roof's holes: nothing stands under one, the rubble heaps there)
+      for (let k = 0, n = Math.floor(RR() * 3); k < n; k++) { // the roof fallen in, the rubble under the hole
+        const rx = x0 + 5 + Math.floor(RR() * (wd - 12)), rw = 2 + Math.floor(RR() * 4); fell.push([rx, rx + rw]);
+        for (let x = rx; x < rx + rw; x++) { mat[y0 * CW + x] = M.GRAVEL; mat[(y0 + 1) * CW + x] = M.GRAVEL; for (let y = y1 - 3; y <= y1 - 2; y++) mat[y * CW + x] = M.GRAVEL; }
+      }
+      const free = gx => fell.every(([a, b]) => gx < a - 3 || gx > b + 2), kit = [];
+      for (let k = 0; k < 2; k++) { const x = x0 + 4 + Math.floor(RR() * (wd - 8)); if (mat[(y1 - 2) * CW + x] === M.AIR) { mat[(y1 - 2) * CW + x] = M.SCRAP; kit.push(x); } } // (bits of their kit)
+      const fl = (y1 - 1) * CELL, roof = (y0 + 2) * CELL, up = RR() < 0.6;
+      // a machine's column, near where it was meant to be, clear of the holes and the kit (one that finds none stays asleep for good)
+      const at = f => { const g = x0 + 3 + Math.floor(f * (wd - 6)); for (let d = 0; d < wd; d++) for (const q of [g + d, g - d]) if (q > x0 + 3 && q < x1 - 3 && free(q) && kit.every(x => Math.abs(x - q) > 2)) return (q + 0.5) * CELL; return -1; };
+      const put = (k, x, y, o) => { if (x >= 0 && w.machines.every(m => Math.abs(m.x - x) > 18 || Math.abs(m.y - y) > 18)) w.machines.push({ k, x, y, ...o }); };
+      put('turret', at(0.35 + RR() * 0.3), up ? roof + 7 : fl - 7, { up: up ? 1 : 0 });
+      for (let k = 0, n = 1 + (RR() < 0.5 ? 1 : 0); k < n; k++) put('strider', at(k ? 0.8 : 0.18), fl - 7);
+      w.loot.push({ k: 'ore', x: at(0.5), y: fl - 5 }); if (RR() < 0.5) w.loot.push({ k: 'shard', x: at(0.6), y: fl - 5 });
+      w.ruins.push({ x0, y0, x1, y1 });
+    }
+  }
   if (B === 'fungal') {
     // mushrooms the size of trees: a stem rooted in the cave floor and a cap a miner can stand on. Chop the stem and it all comes down
     for (let k = 0; k < 150; k++) {
@@ -465,6 +501,7 @@ function generate(w) {
   }
   if (!sealed && !w.last) nest(w, s);
   if (B === 'fungal' && !w.last) garden(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
+  if (B === 'ruins' && !w.last) armory(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ALLOY; });
   if (B === 'flooded' && !w.last) cistern(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   if (B === 'hot' && !w.last) furnace(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   if (B === 'crystal' && !w.last) cathedral(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
@@ -572,6 +609,37 @@ export function cistern(w, s, mid, fl, set) {
   }
   const H = pools.find(P => P.sd === side), hx = side < 0 ? H.a + 18 : H.b - 18;
   w.ferry = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, side, fl, pools: pools.map(P => ({ sd: P.sd, x0: P.a * CELL, x1: (P.b + 1) * CELL, lvl: (fl + 3) * CELL })), hx: (hx + 0.5) * CELL, hy: (fl + H.deep - 6) * CELL };
+}
+
+// The Warden's hall: where the Works ends, when there is another layer under it. The first people's last and biggest room, across the
+// Rig's path: lined in alloy (all but the floor under the Rig, which is rock, or the drill would be at it all night), a bay in each
+// end wall where their striders were kept, three plates let into the floor, and the Warden standing at one end where it always has.
+// Any of the Works' halls in the way is gone, and its machines with it. Sets w.ward (px: the hall, its floor row and the box in
+// grains for its lights, the side the Warden stands, where it stands, the bays and the plates)
+export function armory(w, s, mid, fl, set) {
+  const { mat } = w, half = RIG_W / 2 + 92, rx0 = w.rigStart.cx, rx1 = w.rigStart.cx + RIG_W - 1, side = hash(s, 8, 141) < 0.5 ? -1 : 1, H = 30;
+  const x0 = Math.max(30, Math.floor(mid - half)), x1 = Math.min(CW - 31, Math.ceil(mid + half)), y0 = fl - H;
+  const gone = h => !(h.x1 < x0 - 14 || h.x0 > x1 + 14 || h.y1 < y0 - 14 || h.y0 > fl + 12);
+  w.machines = w.machines.filter(q => !w.ruins.some(h => gone(h) && q.x >= h.x0 * CELL && q.x <= (h.x1 + 1) * CELL && q.y >= h.y0 * CELL && q.y <= (h.y1 + 1) * CELL) && !(q.x > (x0 - 14) * CELL && q.x < (x1 + 14) * CELL && q.y > (y0 - 14) * CELL && q.y < (fl + 12) * CELL));
+  w.ruins = w.ruins.filter(h => !gone(h));
+  const roofAt = x => y0 + Math.max(0, 6 - Math.min(x - x0, x1 - x)); // (a flat roof, its corners cut)
+  for (let x = x0 - 8; x <= x1 + 8; x++) {
+    const inX = x >= x0 && x <= x1, top = inX ? roofAt(x) : fl, under = x >= rx0 - 1 && x <= rx1 + 1;
+    for (let y = y0 - 10; y <= fl + 6; y++) {
+      const i = y * CW + x, m = mat[i], shaft = under && y < fl + 2;
+      if (inX && y >= top && y < fl) set(i, M.AIR);
+      else if (shaft) continue; // (the Rig's own way down, and its box)
+      else if (inX && (y >= top - 2 && y < top) || (inX && y >= fl && y < fl + 2 && !under) || (!inX && Math.abs(x - (x < x0 ? x0 : x1)) <= 2 && y >= y0 - 2 && y < fl + 2)) set(i, M.ALLOY); // the lining
+      else if ((inX ? y >= top - 8 : y >= y0 - 8) && (!SOLID[m] || FALLS[m] || m === M.WATER)) set(i, M.ROCK); // the shell, and nothing runs in through it
+    }
+  }
+  // the Rig's way down over the hall is solid for a stretch, so nothing runs down it before the Rig does
+  for (let x = rx0 - 1; x <= rx1 + 1; x++) for (let y = Math.max(10, fl - 120); y < y0; y++) { const i = y * CW + x; if (!SOLID[mat[i]] || FALLS[mat[i]] || mat[i] === M.WATER) set(i, M.ROCK); }
+  // a bay in each end wall: a low room into the lining, where a strider would wait
+  const bays = [-1, 1].map(sd => { const bx = sd < 0 ? x0 - 1 : x1 + 1; for (let x = bx - 6; x <= bx + 6; x++) for (let y = fl - 9; y < fl; y++) if (sd < 0 ? x <= bx : x >= bx) set(y * CW + x, M.AIR); return { x: (bx + sd * 3 + 0.5) * CELL, y: fl * CELL - 7 }; });
+  const hx = side < 0 ? x0 + 18 : x1 - 18, far = side < 0 ? x1 - 16 : x0 + 16;
+  const plates = [rx0 - 22, rx1 + 22, far].map(x => ({ x: (x + 0.5) * CELL, y: fl * CELL }));
+  w.ward = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, fl, box: { x0, y0, x1, y1: fl + 1 }, side, hx: (hx + 0.5) * CELL, hy: fl * CELL, bays, plates };
 }
 
 // The Furnace Gate: where the Kiln ends, when there is another layer under it. A long low basalt chamber across the Rig's path,
