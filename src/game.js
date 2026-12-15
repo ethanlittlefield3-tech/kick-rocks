@@ -105,13 +105,15 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   G.queenSet = o => { const E = queenOf(); if (E) Object.assign(E, o); sendBoss(); }; G.queenHit = (dmg, kind) => queenHit(queenOf(), net.myId, dmg, kind); G.wakeQueen = angry => wakeQueen(queenOf(), null, !!angry);
   // the host makes a pocket in solid ground with a wall of regolith to its right; a miner goes there to dig
   // (tests may fill a lot of rock round a spot: never near a set piece another check will want as the planet made it)
+  // (nor where a tool run from the spot would bore into water: a lance's hole that reaches a pool floods the miner. CI's miss on fe6b1d1, planet 943158280)
+  const wetNear = (cx, cy) => { const m = G.w.mat; for (let y = Math.max(1, cy - 30); y < Math.min(CH - 1, cy + 24); y += 2) for (let x = Math.max(1, cx - 24); x < Math.min(CW - 1, cx + 80); x += 2) if (m[y * CW + x] === M.WATER) return true; return false; };
   const nearPiece = (x, y) => { const w = G.w; return [w.vault, w.past, w.site && { x: w.site.cx, y: w.site.cy }].some(q => q && Math.hypot(q.x - x, q.y - y) < 320); };
   G.makeSpot = (far = 0) => { // (far: at least that many px from the Rig's bridge)
     const w = G.w, okAt = i => { const m = w.mat[i]; return m === M.DIRT || m === M.ROCK || m === M.FLESH; }, rx = G.rig.cx, br = far ? bridgeSpot(3) : null;
     for (let cy = 170; cy < CH - 30; cy += 6) for (let cx = 40; cx < CW - 60; cx += 6) {
       if (cx > rx - 60 && cx < rx + RIG.RW + 30) continue; // not in the Rig's way
       if (br && Math.hypot(cx * CELL - br.x, cy * CELL - br.y) < far) continue;
-      if (nearPiece(cx * CELL, cy * CELL)) continue;
+      if (nearPiece(cx * CELL, cy * CELL) || wetNear(cx, cy)) continue;
       let ok = true; for (let y = cy - 14; y <= cy + 6 && ok; y += 2) for (let x = cx - 4; x <= cx + 30; x += 2) if (!okAt(y * CW + x)) { ok = false; break; }
       if (!ok) continue;
       for (let y = cy - 12; y <= cy + 4; y++) for (let x = cx; x <= cx + 26; x++) setCell(w, y * CW + x, x >= cx + 2 && x <= cx + 8 && y >= cy - 9 && y < cy ? M.AIR : M.DIRT);
