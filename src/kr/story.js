@@ -128,7 +128,7 @@ export const tally = (n, fore, idle = 0) => n[0] === n[1] ? (fore === 0 || fore 
 
 // ---- the crew's diary: what happened on this descent, in the order it happened. The host writes it; camp nights quote it ----
 export const DIARY_MAX = 40;
-export const HOW = { eel: 'was taken by an eel', hound: 'was mauled by a magma hound', lava: 'walked into lava', burn: 'burned in the embers', fall: 'fell a long way', sand: 'was buried alive', boulder: 'was flattened by a boulder', drown: 'drowned', air: 'ran out of air', drill: 'went under the drill', eaten: 'was eaten', queen: 'was eaten by the Queen', mites: 'was nibbled to death by mites', blast: 'was blown to bits', glass: 'was cut to ribbons', left: 'was left behind at the drop', spores: 'breathed in a mushroom', spike: 'was skewered by falling glass' };
+export const HOW = { eel: 'was taken by an eel', hound: 'was mauled by a magma hound', ferry: 'was taken by the Ferryman', lava: 'walked into lava', burn: 'burned in the embers', fall: 'fell a long way', sand: 'was buried alive', boulder: 'was flattened by a boulder', drown: 'drowned', air: 'ran out of air', drill: 'went under the drill', eaten: 'was eaten', queen: 'was eaten by the Queen', mites: 'was nibbled to death by mites', blast: 'was blown to bits', glass: 'was cut to ribbons', left: 'was left behind at the drop', spores: 'breathed in a mushroom', spike: 'was skewered by falling glass' };
 export const cleanDiary = a => Array.isArray(a) ? a.filter(e => e && typeof e === 'object' && typeof e.x === 'string').slice(-DIARY_MAX).map(e => ({ l: lim(e.l, 0, 15) | 0, d: Math.round(lim(e.d, 0, 99999)), x: e.x.slice(0, 140) })) : [];
 
 // ---- personal moments: each of the seven has one thing of their own on a descent. When the conditions line up (the

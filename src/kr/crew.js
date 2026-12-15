@@ -18,7 +18,7 @@ export const crewById = id => CREW.find(c => c.id === id) || CREW[0];
 // kill: killed something. hurt: took a knock. back: out of the medbay. mate: a crewmate went down. blast: a charge went off.
 // fix: mended something on the Rig. bloom / glass / sump / kiln / living: the first look at that layer. spores: inside a cloud.
 // heart: the first look at the heart. log: a recording an earlier crew left, just played.
-// queen: the Queen is awake. queenDead: she is dead. queenFed: she was fed and went. brood, broodDead, broodFed: the same three for the Broodmother (broodFed: the rot cut out of her). shatter: the Glass's last hall starts coming apart. gate: the Furnace Gate's magma starts coming up.
+// queen: the Queen is awake. queenDead: she is dead. queenFed: she was fed and went. brood, broodDead, broodFed: the same three for the Broodmother (broodFed: the rot cut out of her). shatter: the Glass's last hall starts coming apart. gate: the Furnace Gate's magma starts coming up. ferry: the Ferryman comes up round the hull. ferryDead: it is dead. ferryPaid: it was paid its fare and went.
 // own: what the crew hears after that character's personal moment (story.js), one line for each of its two choices; '' is a choice kept quiet.
 export const BARKS = {
   dutch: {
@@ -35,6 +35,7 @@ export const BARKS = {
     queen: ['Nobody told me about a big one! Who was on watch?!', 'That thing is NOT eating my drill. Get on it!'], queenDead: ['That is how it is done. Somebody write that down.'], queenFed: ['We do not feed the wildlife! ...Fine. It worked. Nobody tell anyone.'], brood: ['A tree. We are being held up by a TREE. Burn it down!', 'Roots first! Follow the lights and burn what they come from!'], broodDead: ['Timber. Everybody aboard.'], broodFed: ['We are gardeners now? ...It let go. I will take it.'],
     shatter: ['Everybody under something! The whole roof is glass!', 'Keep that drill running and keep your heads down. That is two orders.'],
     gate: ['Everybody off the floor! Up, in, anywhere but the floor!', 'Foam guns on those vents. Everyone else, keep this tub cool.'],
+    ferry: ['Get that thing OFF my ship! Inside and out, everybody hit something!', 'Nobody gets eaten. That is an order. Hit its face when it comes in.'], ferryDead: ['Ferryman, my arse. Swim home.'], ferryPaid: ['We PAID it? I paid a fish. Write that in nobody\'s diary.'],
     spores: ['Cannot see a damn thing! Who is laughing?!'], heart: ['There it is. That thing owes us a ship.'], log: ['Another crew. Same hole. Nobody tell the others what that means.', 'Dead men\'s diaries. We are not them. Keep digging.'], own: ['Listen up. The helm never failed. Something took the stick off me. I lied to you.', ''],
   },
   mo: {
@@ -51,6 +52,7 @@ export const BARKS = {
     queen: ['...big.', 'She wants the drill. No.'], queenDead: ['Hm. Hush now, girl. She is gone.'], queenFed: ['...she was only hungry.'], brood: ['...roots. Deep ones.', 'Fire. Not the drill.'], broodDead: ['Hm. She fell soft.'], broodFed: ['...better. She breathes easy now.'],
     shatter: ['Plug is hard. Drill is harder.', '...hear that? The hall. Keep her turning.'],
     gate: ['She will cut the lid. She just will not like the bath.', 'Keep her turning. Ignore the smell. That smell is us.'],
+    ferry: ['Get its head when it comes through, I will hold the drill steady.', 'It is crushing my lady. Kill it gently. No, kill it hard.'], ferryDead: ['And she is still in one piece. Mostly.'], ferryPaid: ['Cheaper than a new hull. I will take it.'],
     spores: ['...'], heart: ['She has stopped humming.'], log: ['...they had a drill too.', 'Somebody loved that rig.'], own: ['...she says slow down. She says it does not like the teeth.', 'Quiet, girl. Just dig.'],
   },
   pip: {
@@ -67,6 +69,7 @@ export const BARKS = {
     queen: ['That is eating my welds! MY welds!', 'I knew it. I said there would be a big one. Nobody listens.'], queenDead: ['Good. Now somebody help me patch what she chewed.'], queenFed: ['We are feeding it now? Fine. Cheaper than hull plate.'], brood: ['Those roots are on my hull. On. My. Hull.', 'Spores in the vents. Do you know what spores do to a filter?!'], broodDead: ['Good. Now somebody help me get mushroom out of the intakes.'], broodFed: ['It let go without a scratch on the plate. More of that, please.'],
     shatter: ['That was my hull! Glass! On my hull!', 'Foam the roof over the doors, I am not patching this all night.'],
     gate: ['Hull temperature is climbing. Somebody flush the coolant before we are soup.', 'Magma on my hull. Magma. On my hull.'],
+    ferry: ['Hull integrity dropping! Something is SQUEEZING us!', 'Patch the breach on its neck! On its NECK!'], ferryDead: ['I am going to be pulling teeth out of these plates for a week.'], ferryPaid: ['It took the ore and left. Can we do that with everything?'],
     spores: ['My filters! I just cleaned these!'], heart: ['That is no reactor. I know reactors.'], log: ['That recorder still runs? Who built that? I want one.', 'They wrote it all down and nobody came. Great. Good. Fine.'], own: ['This one was my sister. Nobody say anything.', 'Give me a minute. I am closing this one up.'],
   },
   juno: {
@@ -83,6 +86,7 @@ export const BARKS = {
     queen: ['Oh, she is HUGE. Dibs!', 'Okay. Okay! New plan: do not get eaten.'], queenDead: ['Did everybody see that?! Tell me somebody saw that!'], queenFed: ['Aw. She likes me. Can we keep her?'], brood: ['She has a FACE. Why does she have a face?!', 'I see the lights! This way! No, wait, they go through the wall.'], broodDead: ['Biggest mushroom anybody ever killed. Me. I was there.'], broodFed: ['She hummed at me! Did you hear that? She hummed!'],
     shatter: ['It is SINGING. The whole place is singing! Is that bad? That is bad.', 'Glass from the ceiling, nice, love that, very normal.'],
     gate: ['The floor is lava. The FLOOR is LAVA. This is not a game!', 'I am on the roof of the Rig and I am staying on the roof of the Rig.'],
+    ferry: ['That is a FISH. That is the biggest fish. Why does it have a lamp?!', 'I am not going in the water. I am never going in the water again.'], ferryDead: ['Fish fry! Everybody gets a bit!'], ferryPaid: ['Bye, lamp fish. Do not come back.'],
     spores: ['Who turned the lights off?!'], heart: ['Big. Red. Angry. I love it.'], log: ['Found another one! This planet is full of dead people\'s homework.', 'Ooh. Creepy. Play it again.'], own: ['Hey. Look at my map. Tell me that is not veins. Tell me we are not inside something.', ''],
   },
   doc: {
@@ -99,6 +103,7 @@ export const BARKS = {
     queen: ['Large female, armoured, in a foul mood. Prognosis: ours is poor.', 'Try not to go in the mouth end.'], queenDead: ['Time of death: about bloody time.'], queenFed: ['First patient today to leave on her own legs.'], brood: ['Do not breathe that. Any of it. I mean it.', 'One large fungus, rooted, hostile. Treatment: fire.'], broodDead: ['Cause of death: us. Again.'], broodFed: ['Debridement of one necrotic root. Patient tolerated it better than you lot do.'],
     shatter: ['Falling glass. Stay under cover or I will be stitching your face.', 'Helmets do not stop that. Braces do. Build some.'],
     gate: ['Burns are my second favourite injury. Do not give me a favourite.', 'Anyone who goes in that comes back as a lesson.'],
+    ferry: ['Bites inside the hull. Stay away from the breaches unless you are hitting it.', 'Teeth like needles. I can stitch that. Try not to make me.'], ferryDead: ['Cause of death: the crew. Next.'], ferryPaid: ['Nobody bled. I have nothing to do. I love it.'],
     spores: ['Breathe shallow. Or do not breathe.'], heart: ['Four chambers. I would know that anywhere.'], log: ['Cause of death: this planet. Same as the last one.', 'I have read worse charts. Not many.'], own: ['The rock is healing behind us. Like skin. I would stake my licence on it, if I still had one.', 'Hold still, you big bastard. This will only hurt a lot.'],
   },
   boom: {
@@ -115,6 +120,7 @@ export const BARKS = {
     queen: ['Finally! Something worth a whole satchel!', 'Plates? I have got something for plates.'], queenDead: ['Again! Is there another one? Tell me there is another one.'], queenFed: ['We could have blown her up. I am just saying.'], brood: ['Fire, you say? I can do fire.', 'Four roots, four satchels. I have done the sums.'], broodDead: ['That went up beautifully. Did you see the cap go?'], broodFed: ['One little burn? That is all she wanted? ...What a waste of a mushroom.'],
     shatter: ['I did not do this one. For once. Write that down.', 'A whole cathedral coming down and I did not even light anything. Shame.'],
     gate: ['A whole furnace and I am not allowed to throw anything in it. Rude.', 'Charges in magma do nothing. I checked. Do not ask how.'],
+    ferry: ['Open your mouth, big fella. I have something for you.', 'Charges on the coils! No, wait, it is round the hull. Small charges on the coils!'], ferryDead: ['Calamari. Big calamari.'], ferryPaid: ['We paid it. I had a charge ready and we PAID it.'],
     spores: ['Light it! Somebody light it!'], heart: ['Biggest target I ever saw.'], log: ['Did they try blowing it up? They never say if they tried blowing it up.', 'Boring. Not one explosion in the whole thing.'], own: ['', 'Dutch. Take this off me before I use it. Do not ask where I kept it.'],
   },
   ada: {
@@ -131,6 +137,7 @@ export const BARKS = {
     queen: ['She is a mother. Look at her. She is only keeping us out.', 'The rock is afraid for her. Can you not hear it?'], queenDead: ['She was guarding it. We killed something that was guarding it.'], queenFed: ['There. You see? It never wanted any of this.'], brood: ['She is so old. Older than the Bloom. Do we have to?', 'She is not angry. She is holding on. There is a difference.'], broodDead: ['The whole garden went quiet. Listen. It is all gone quiet.'], broodFed: ['She was sick, and she asked, and we helped. Remember that this happened.'],
     shatter: ['It is not angry. The hall is just old, and we are loud.', 'The plug is the last of the Glass. Once we are through, it all lets go.'],
     gate: ['It is not attacking us. It is a wound, and we just opened it.', 'Seal the vents. The pressure goes somewhere, but slower.'],
+    ferry: ['It has carried things down before. The bones in the pool are not all animals.', 'The light on its head is the same green as the recordings. I do not like that.'], ferryDead: ['It was old. Older than any crew down here.'], ferryPaid: ['It takes a fare and lets you pass. Somebody taught it that.'],
     spores: ['It does not want us to see this part.'], heart: ['Hello. I am sorry about the others.'], log: ['It is all the same story. Every one of them. Listen to it.', 'It kept their voices. It kept every one of them.'], own: ['It knows we are here. It is not angry. Please stop hitting it for a minute.', ''],
   },
 };

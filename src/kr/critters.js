@@ -11,7 +11,17 @@ export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { 
 // the Queen's numbers. hp: by the size of the crew. feed: lumps of ore a kind planet's Queen wants before she moves, by the size of the crew
 // jack: hits of a jackhammer on her plates that tip her over. most: the share of her health she can lose in one spell on her back
 export const QUEEN = { hp: n => 20 + 16 * Math.max(1, n), feed: n => 3 + Math.max(1, n), bite: 0.3, lunge: 0.42, stun: 3.2, guard: 4, chew: 3.4, most: 0.34, jack: 10 };
-export const CLOUD = { r: 54, life: 16 }; // what a spore walker leaves behind
+export const CLOUD = { r: 54, life: 16 };
+// the Ferryman (the Sump's guardian; its rules are in game.js: it does not walk, it lies round the hull). hp: what it takes (a burner
+// lands about four a second). coils: how much of that its coils can take, outside; the rest has to come off its head. fire: what fire
+// does to its wet hide. head, inside: what a blow to its head does, outside and when it is in through the hull. squeeze: hull a second
+// while it holds the Rig, never below floor. strike: seconds between snaps at a miner outside near its head (wind: the warning, reach:
+// how far, bite: what one takes). punch: seconds between bites through the hull (knock: the warning thumps), inT: how long the head
+// stays in, nip: a bite in there, every: seconds between those, flinch: harm to its head in one visit that sends it back out. rage:
+// with half its health gone, everything comes that much sooner. toll: ore from the hopper that a kind planet's Ferryman wants.
+// rise: seconds to come up out of the water and round the hull
+export const FERRY = { hp: n => 40 + 30 * Math.max(1, n), coils: 0.55, fire: 0.5, head: 1.5, inside: 3, squeeze: 0.003, floor: 0.3, strike: 3.4, wind: 0.6, reach: 130, bite: 0.25, punch: 13, knock: 1.4, inT: 6, nip: 0.2, every: 1.6, flinch: 0.12, rage: 0.65, toll: n => 8 + 2 * Math.max(1, n), rise: 3 };
+ // what a spore walker leaves behind
 // the Broodmother (the Bloom's guardian; her rules are in game.js, she does not move). hp: what one of her root bulbs takes from fire
 // (a burner lands four a second). puff, puffRage: seconds between the clouds she spits, and with two roots gone. cloud: how long one
 // hangs. clouds, most: how many clouds and walkers at once. walk: seconds between walkers. wrong: seconds between the spores a shut

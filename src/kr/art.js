@@ -207,7 +207,9 @@ export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 38
   // the Queen: two steps, jaws wide (chewing, lunging), reared up, and on her back
   queen: [[0, 404, 80, 48], [84, 404, 80, 48], [168, 404, 80, 48], [252, 404, 80, 48], [336, 404, 80, 48]],
   // the Broodmother: at rest, a breath in, spitting, wilted. Her bulbs: shut, open, burnt out, rotten
-  brood: [[0, 454, 96, 64], [100, 454, 96, 64], [200, 454, 96, 64], [300, 454, 96, 64]], bulb: [[400, 454, 20, 20], [424, 454, 20, 20], [448, 454, 20, 20], [472, 454, 20, 20]] };
+  brood: [[0, 454, 96, 64], [100, 454, 96, 64], [200, 454, 96, 64], [300, 454, 96, 64]], bulb: [[400, 454, 20, 20], [424, 454, 20, 20], [448, 454, 20, 20], [472, 454, 20, 20]],
+  // the Ferryman: its head (jaws shut, jaws wide, flinching), facing right; a coil of its body seen end on (plain, its lights lit)
+  ferry: [[448, 520, 60, 30], [448, 552, 60, 30], [448, 584, 60, 30]], coil: [[448, 618, 22, 22], [472, 618, 22, 22]] };
 
 // tools held in the hands: 28 x 28 cells, 16 angles each, the grip in the middle of the cell. Each tool is a shape
 // in its own space (u along the aim, v across it, in px) that answers a colour, a height and a glow, or nothing.
@@ -671,6 +673,37 @@ function drawCritters(put) {
     for (let k = 0; k < 4; k++) P(ox + 3 - k, oy + 5 + ((k + f) & 1) - (k >> 1), k ? '#ff5a10' : '#ffa030', 0.4, 1 - k * 0.15); // the tail
     const legs = f ? [[5, 1], [7, -1], [13, -1], [15, 1]] : [[5, -1], [7, 1], [13, 1], [15, -1]];
     for (const [x, d] of legs) { P(ox + x, oy + 11, '#3a2018', 0.45); P(ox + x + (d > 0 ? 1 : 0), oy + 12, '#3a2018', 0.4); P(ox + x + d, oy + 13, '#ff7a26', 0.35, 0.6); }
+  });
+  // the Ferryman's head: long and flat like an eel's, slate black over a pale belly, milky eyes, a jaw of needles, and on a stalk over
+  // its brow the lantern it is named for. Frames: jaws shut, jaws wide, and flinching (eyes screwed shut, jaws gaping, lantern dim)
+  CR.ferry.forEach(([ox, oy], f) => {
+    const gape = f === 0 ? 0 : f === 1 ? 6 : 4;
+    for (let y = 0; y < 30; y++) for (let x = 0; x < 52; x++) {
+      const t = x / 51, top = 13 - 7 * Math.sin(Math.min(1, t * 1.35) * Math.PI / 2) + t * 3, bot = 17 + 6 * Math.sin(Math.min(1, t * 1.35) * Math.PI / 2) - t * 4.5; // (the skull: wide behind, tapering to the snout)
+      const jawTop = 16 - gape * t * 0.5, jawBot = 16 + gape * t * 0.6, upper = y >= top && y < jawTop, lower = y > jawBot && y <= bot;
+      if (!upper && !lower) { if (gape && y >= jawTop && y <= jawBot && x > 18 && x < 50 && y > top && y < bot) P(ox + x, oy + y, y === Math.round(jawTop) || y === Math.round(jawBot) ? '#c84a5a' : '#2a0a12', 0.15, 0); continue; }
+      const edge = y <= top + 1 || y >= bot - 1, belly = lower || (upper && y > jawTop - 2), spot = ((x * 7 + y * 3) % 11 === 0) && !edge && !belly;
+      P(ox + x, oy + y, edge ? '#0b1416' : belly ? (lower ? '#9fb5a8' : '#5c7468') : spot ? '#3f6a64' : (x + y) & 1 ? '#1d2e30' : '#18282a', edge ? 0.25 : belly ? 0.45 : 0.6 + (1 - Math.abs(y - (top + 3)) / 10) * 0.2, spot ? 0.25 : 0);
+    }
+    // the teeth: needles along both jaws, longest at the front
+    for (let x = 22; x < 50; x += 3) { const t = x / 51, jt = Math.round(16 - gape * t * 0.5), jb = Math.round(16 + gape * t * 0.6), n = 1 + (x > 40 ? 1 : 0); for (let k = 0; k < n; k++) { P(ox + x, oy + jt + k, '#f2f0e0', 0.8, 0.1); P(ox + x + 1, oy + jb - k, '#e6e2d0', 0.8, 0.1); } }
+    // the eyes: big, milky and blind, or screwed shut
+    for (const [ex, ey] of [[28, 11]]) for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { if (x * x + y * y > 5) continue; P(ox + ex + x, oy + ey + y, f === 2 ? (y === 0 ? '#0b1416' : '#1d2e30') : x * x + y * y < 2 ? '#f4fff8' : '#a8d8c8', 0.7, f === 2 ? 0 : 0.55); }
+    // the stalk and the lantern on it, hanging forward over the snout
+    for (let k = 0; k < 14; k++) { const x = 22 + k * 1.6, y = 7 - Math.sin(k / 13 * Math.PI) * 6; P(ox + Math.round(x), oy + Math.round(y), '#2c4440', 0.5, 0.05); }
+    const lx = 45, ly = 9, lit = f === 2 ? 0.35 : 1;
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const q = Math.hypot(x, y); if (q > 3.2) continue; P(ox + lx + x, oy + ly + y, q < 1.4 ? '#fffbe0' : q < 2.4 ? (f === 2 ? '#7a8a60' : '#d8ffb0') : '#4a7a50', 0.8, q < 2.4 ? lit * (1 - q * 0.15) : 0.2 * lit); }
+    // the gill slits and a fin along the back of the head
+    for (let k = 0; k < 3; k++) for (let y = 13; y < 21; y++) P(ox + 8 + k * 3, oy + y, '#0b1416', 0.3);
+    for (let x = 0; x < 16; x++) { const h = 2 + ((x + f) % 4 === 0 ? 1 : 0); for (let y = 0; y < h; y++) P(ox + x, oy + Math.round(9 - x * 0.2) - y, '#24403c', 0.45, 0.05); }
+  });
+  // a coil of the Ferryman's body, end on: a thick round of slate-black hide over a pale belly, with a row of lights down its flank
+  CR.coil.forEach(([ox, oy], f) => {
+    for (let y = 0; y < 22; y++) for (let x = 0; x < 22; x++) {
+      const dx = x - 10.5, dy = y - 10.5, q = Math.hypot(dx, dy) / 10.4; if (q > 1) continue;
+      const edge = q > 0.86, belly = dy > 3.5, light = Math.abs(dy - 1) < 1.2 && ((x + 2) % 4 === 0) && !edge, spot = ((x * 5 + y * 7) % 13 === 0) && !edge && !belly;
+      P(ox + x, oy + y, edge ? (dy < -6 ? '#4a7a70' : '#0a1214') : light ? (f ? '#d8ffb0' : '#6aa080') : belly ? '#7e9488' : spot ? '#3a625c' : (x + y) & 1 ? '#22383a' : '#1c3032', edge ? 0.2 : 0.4 + (1 - q) * 0.4, light ? (f ? 0.95 : 0.55) : spot ? 0.2 : edge && dy < -6 ? 0.15 : 0);
+    }
   });
   // nerve knot: a swollen, veined lump grown out of the chamber wall, its core glowing; the second frame is it clenched on a beat
   CR.knot.forEach(([ox, oy], f) => {

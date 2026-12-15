@@ -103,7 +103,7 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], vault: null, past: null, gate: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], vault: null, past: null, gate: null, ferry: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -465,6 +465,7 @@ function generate(w) {
   }
   if (!sealed && !w.last) nest(w, s);
   if (B === 'fungal' && !w.last) garden(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
+  if (B === 'flooded' && !w.last) cistern(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   if (B === 'hot' && !w.last) furnace(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   if (B === 'crystal' && !w.last) cathedral(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   // boulders sit on cave floors
@@ -539,6 +540,38 @@ export function cathedral(w, s, mid, fl, set) {
   // down the shaft: the roof over the Rig is the shaft it came down, and the glass round its mouth comes down onto the hull
   const shaft = [0.15, 0.4, 0.62, 0.86].map(f => ({ x: (rx0 + Math.round(f * (RIG_W - 1)) + 0.5) * CELL, y: (fl - 62) * CELL }));
   w.cath = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, spikes: spikes.map(({ cx, ...q }) => q), shaft };
+}
+
+// The Ferryman's cistern: where the Sump ends, when there is another layer under it. A tall drowned hall across the Rig's path: a
+// ledge of rock outside each side door, then a deep pool either side, and a shelf at each far wall. The Ferryman sleeps at the
+// bottom of one pool (its home: deeper, with a hole at the bottom) and comes up round the hull when the Rig lands (game.js).
+// The vault over the Rig is high enough for its coils to go over the roof. Sets w.ferry (px: the middle, the floor's top, both
+// ends, its home side, the pools, where it sleeps). `set` as for the garden. hash and vnoise only.
+export const FERRY_LEDGE = 12, FERRY_DEEP = 22; // grains of floor outside a side door, and how deep a pool is under the floor
+export function cistern(w, s, mid, fl, set) {
+  const { mat } = w, half = RIG_W / 2 + 84, rx0 = w.rigStart.cx, rx1 = w.rigStart.cx + RIG_W - 1, side = hash(s, 6, 131) < 0.5 ? -1 : 1;
+  const x0 = Math.max(30, Math.floor(mid - half)), x1 = Math.min(CW - 31, Math.ceil(mid + half));
+  const roofAt = x => { const out = Math.max(0, Math.abs(x + 0.5 - mid) - RIG_W / 2), end = Math.min(x - x0, x1 - x), vault = 64 - Math.min(26, out * 0.5); return fl - Math.round(Math.min(vault, 16 + end * 1.5) + vnoise(x * 0.08, 7.3, s + 132) * 5); };
+  // a pool's edges, in grains: from past the door's ledge to the shelf at the far wall
+  const pools = [-1, 1].map(sd => { const a = sd < 0 ? x0 + 14 : rx1 + 1 + FERRY_LEDGE, b = sd < 0 ? rx0 - 1 - FERRY_LEDGE : x1 - 14; return { sd, a, b, deep: FERRY_DEEP + (sd === side ? 6 : 0) }; });
+  const bottom = x => { for (const P of pools) if (x >= P.a && x <= P.b) { const e = Math.min(x - P.a, P.b - x); return fl + Math.min(P.deep, 4 + e * 2) + Math.round(vnoise(x * 0.2, 7.9, s + 133) * 2); } return fl; };
+  for (let x = x0 - 12; x <= x1 + 12; x++) {
+    const inX = x >= x0 && x <= x1, top = inX ? roofAt(x) : fl, bot = inX ? bottom(x) : fl;
+    for (let y = fl - 92; y <= fl + FERRY_DEEP + 14; y++) {
+      const i = y * CW + x, m = mat[i], shaft = x >= rx0 - 1 && x <= rx1 + 1 && y < fl + 40; // (never fill the Rig's own way down, or its box)
+      if (inX && y >= top && y < bot) set(i, y >= fl + 3 ? M.WATER : M.AIR); // (the water stands three grains under the floor)
+      else if (!shaft && (inX ? y >= top - 7 : y >= fl - 40) && (!SOLID[m] || FALLS[m] || m === M.WATER)) set(i, M.ROCK); // the shell, and nothing drains in through it
+    }
+  }
+  // the Rig's way down over the hall is solid slate for a stretch, so no silt or water runs down it before the Rig does
+  for (let x = rx0 - 1; x <= rx1 + 1; x++) for (let y = Math.max(10, fl - 132); y < roofAt(x); y++) { const i = y * CW + x; if (!SOLID[mat[i]] || FALLS[mat[i]] || mat[i] === M.WATER) set(i, M.ROCK); }
+  // what it has dragged down there: bones on the shelves and the pool floors
+  for (let k = 0; k < 10; k++) {
+    const P = pools[k & 1], x = P.a + 3 + Math.floor(hash(k, 7, s + 134) * (P.b - P.a - 6)), y = bottom(x) - 1;
+    for (let j = 0; j < 2 + (k % 3); j++) if (mat[y * CW + x + j] === M.WATER) set(y * CW + x + j, hash(k, j, s + 135) < 0.8 ? M.BONE : M.SCRAP);
+  }
+  const H = pools.find(P => P.sd === side), hx = side < 0 ? H.a + 18 : H.b - 18;
+  w.ferry = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, side, fl, pools: pools.map(P => ({ sd: P.sd, x0: P.a * CELL, x1: (P.b + 1) * CELL, lvl: (fl + 3) * CELL })), hx: (hx + 0.5) * CELL, hy: (fl + H.deep - 6) * CELL };
 }
 
 // The Furnace Gate: where the Kiln ends, when there is another layer under it. A long low basalt chamber across the Rig's path,

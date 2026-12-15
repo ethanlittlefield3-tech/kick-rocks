@@ -78,7 +78,10 @@ try {
     ok('The Heart\'s layer is flesh with ribs of bone through it, and the heart at the bottom', share(heart, M.FLESH) > 0.35 && share(heart, M.BONE) > 0.02 && share(heart, M.HEART) > 0, `${(share(heart, M.FLESH) * 100).toFixed(0)}% flesh, ${(share(heart, M.BONE) * 100).toFixed(1)}% bone`);
     { const crust0 = WD.createWorld(4242, { layer: 3, last: false, biome: 'crust' }), wet = share(sump, M.WATER), dry = share(crust0, M.WATER);
       ok('The Sump is wet slate and silt, with far more water standing in it than the Crust', wet > dry * 3 && wet > 0.03 && !share(sump, M.FUNGUS) && !share(sump, M.HEART), `${(wet * 100).toFixed(1)}% water against ${(dry * 100).toFixed(1)}%`);
-      ok('Eels are the Sump\'s own creature', BIO.biome('flooded').crit.eel > 0 && !BIO.biome('crust').crit.eel); }
+      ok('Eels are the Sump\'s own creature', BIO.biome('flooded').crit.eel > 0 && !BIO.biome('crust').crit.eel);
+      const Fy = sump.ferry, at = (x, y) => sump.mat[y * 800 + x]; let open = 0, cols = 0, wetP = 0, dryAbove = 0; if (Fy) { for (let x = Math.floor(Fy.x0 / 4) + 2; x < Math.floor(Fy.x1 / 4) - 2; x++) { cols++; const m = at(x, Fy.fl - 3); if (m === M.AIR || m === M.METAL) open++; } for (const P of Fy.pools) { const x = Math.floor((P.x0 + P.x1) / 8); if (at(x, Fy.fl + 8) === M.WATER && at(x, Fy.fl + 18) === M.WATER) wetP++; if (at(x, Fy.fl + 1) === M.AIR) dryAbove++; } }
+      ok('The Sump ends in the Ferryman\'s cistern: a hall across the Rig\'s path, a deep pool either side with its water under the door sills, and the Ferryman asleep at the bottom of one', !!Fy && Fy.fl === sump.rigStart.stopCy + WD.NEST_SILL && open > cols * 0.85 && wetP === 2 && dryAbove === 2 && at(Math.floor(Fy.hx / 4), Math.floor(Fy.hy / 4)) === M.WATER, Fy ? `${open} of ${cols} columns open, ${wetP} pools wet, ${dryAbove} with air over the water` : 'no cistern');
+      ok('No other layer ends in one', !bloom.ferry && !glass.ferry && !kiln.ferry && !heart.ferry && !WD.createWorld(4242, { layer: 4, last: true, biome: 'flooded' }).ferry); }
     { const RG = await import('../src/kr/rig.js'), lava = share(kiln, M.LAVA), c0 = kiln.rigStart.cx - 8, c1 = kiln.rigStart.cx + RG.RW + 8; let inWay = 0;
       for (let y = kiln.rigStart.cy; y < 900; y++) for (let x = c0; x <= c1; x++) if (kiln.mat[y * 800 + x] === M.LAVA) inWay++;
       ok('The Kiln is basalt and ash with lava lying in its tubes, none of it in the Rig\'s way down and no water anywhere', lava > 0.004 && !share(kiln, M.WATER) && !share(kiln, M.FUNGUS) && inWay === 0, `${(lava * 100).toFixed(2)}% lava, ${inWay} grains in the Rig's way`);
@@ -1084,6 +1087,76 @@ try {
     await kr(host, () => { KR.simOff = true; KR.rigSet({ drop: 0, plug: 0, done: 1, thr: 0, jam: 0, brk: 0, scram: 0, heat: 0, hull: 1, breaches: [] }); KR.floodOff(); const g = KR.w.gate; for (let y = g.top - 4; y < g.fl + 8; y++) for (let x = Math.floor(g.x0 / 4) - 2; x <= Math.floor(g.x1 / 4) + 2; x++) if (KR.w.mat[y * 800 + x] === 21) KR.setCell(x, y, y >= g.fl ? 2 : 0); KR.simOff = false; });
     await Promise.all(all.map(p => kr(p, () => { KR.w.gate = null; })));
     await everyone(p => waitFor(p, () => KR.rig.drop === 0 && KR.rig.plug === 0, null, 10000));
+  }
+
+  // ---- the Ferryman: the Sump's guardian, wrapped round the hull. The test's descent has no Sump, so the cistern is made here ----
+  {
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), crewN = all.length;
+    const hostHas = async p => { const i = await kr(p, () => KIT.net.myId), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    const fs = () => kr(host, () => { const F = KR.ferry(); return `${F ? JSON.stringify({ ...F, coils: F.coils.length }) : 'no ferryman'} hull ${KR.rig.hull.toFixed(3)} held ${KR.rig.held} breaches ${JSON.stringify(KR.rig.breaches)} mood ${KR.run.mood.toFixed(2)}`; });
+    const barSays = (re, ms = 10000) => everyone(p => waitFor(p, src => { const el = document.querySelector('.kr-boss'); return !el.hidden && el.classList.contains('ferry') && new RegExp(src).test(el.textContent); }, re.source, ms));
+    const mood0 = await kr(host, () => KR.run.mood); await kr(host, () => { KR.calm = true; KR.run.mood = 0; });
+    await Promise.all(all.filter(p => p !== host).map(p => kr(p, () => KR.makeCistern())));
+    const N = await kr(host, () => { const N = KR.makeCistern(); KR.rigSet({ hull: 1, breaches: [], done: 1, drop: 0, plug: 0, thr: 0 }); return N; });
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; KR.tank = 1; })));
+    ok('The Sump ends in a drowned cistern: a deep pool either side of the Rig on every machine, its water under the door sills', N.pools.length === 2 && await everyone(p => waitFor(p, N => N.pools.every(P => KR.w.mat[Math.floor((P.lvl + 8) / 4) * 800 + Math.floor((P.x0 + P.x1) / 8)] === 12 && KR.w.mat[Math.floor((N.fl * 4 - 6) / 4) * 800 + Math.floor((P.x0 + P.x1) / 8)] === 0), N, 10000)), JSON.stringify(N.pools));
+    const fid = await kr(host, () => KR.spawnFerry());
+    ok('The Ferryman comes up out of its pool when the Rig lands and wraps itself round the hull: the lever is locked on every machine, and it has a bar', fid > 0 && await waitFor(host, () => { const F = KR.ferry(); return F && F.st === 2 && F.coils.length === 12; }, null, 10000) && await everyone(p => waitFor(p, () => KR.rig.held === 5 && KR.todo()[0] === 'held' && [...KR.ents.values()].filter(E => E.k === 'coil').length === 12, null, 10000)) && await barSays(/THE FERRYMAN.*inside and out/), await fs());
+    await kr(host, () => KR.ferrySet({ sT: 999, pT: 999 }));
+    await host.bringToFront(); await kr(host, () => { const s = KR.station('throttle'); KR.goto(s.x, s.y); });
+    const locked = await waitFor(host, () => /lever is locked: the Ferryman/.test(document.querySelector('.nk-prompt').textContent) && KR.t > KR.menuT, null, 8000); await host.keyboard.press('KeyE'); await pause(host, 900);
+    ok('The drop lever is locked while it is wrapped round the hull', locked && await kr(host, () => KR.rig.drop === 0 && KR.rig.held === 5 && !KR.over), await kr(host, () => document.querySelector('.nk-prompt').textContent));
+    const h0 = await kr(host, () => KR.rig.hull); await pause(host, 3000);
+    ok('While it holds the Rig it squeezes the hull', await kr(host, h => KR.rig.hull < h - 0.006, h0), `${h0.toFixed(3)} then ${await fs()}`);
+    // outside: a real jackhammer on a coil beside the door
+    const F0 = await kr(host, () => KR.ferry()), side = N.side, edge = await kr(host, sd => sd < 0 ? KR.rig.cx * 4 : (KR.rig.cx + 52) * 4, side), spot = { x: edge + side * 30, y: N.fl * 4 };
+    const c = F0.coils.map((q, i) => ({ x: q[0], y: q[1], i, d: Math.hypot(q[0] - spot.x, q[1] - spot.y + 13) })).sort((a, b) => a.d - b.d)[0];
+    await caveAt(f1, spot); await kr(f1, s => { KR.goto(s.x, s.y - 2); KR.suit = 1; KR.tank = 1; }, spot); await hostHas(f1);
+    const aim = Math.atan2(c.y - (spot.y - 13), c.x - spot.x);
+    for (let k = 0; k < 3; k++) { await kr(f1, a => KR.fire('jack', a), aim); await pause(f1, 400); }
+    ok('A miner outside hurts it with a tool on its coils', await waitFor(host, () => KR.ferry().took > 0, null, 5000), `coil ${JSON.stringify(c)}, miner at ${JSON.stringify(spot)}: ${await fs()}`);
+    const spent = await kr(host, () => { KR.ferryHit(2, 9999, 'kick'); const a = KR.ferry(); KR.ferryHit(3, 9999, 'boom'); const b = KR.ferry(); return { a: a.hp, b: b.hp, took: b.took, max: b.max }; });
+    ok('Its coils take only so much: past that, only its head can be hurt, and the bar says so', Math.abs(spent.took - 0.55 * spent.max) < 0.01 && spent.a === spent.b && Math.abs(spent.b - 0.45 * spent.max) < 0.01 && await barSays(/coils are spent/), JSON.stringify(spent));
+    // its head snaps at whoever is outside near it
+    const rest = await kr(host, () => { const F = KR.ferry(); return { x: F.x, y: F.y }; }), sp2 = { x: rest.x + (rest.x > N.x ? -14 : 14), y: N.fl * 4 };
+    await caveAt(f2, sp2); await kr(f2, s => { KR.goto(s.x, s.y - 2); KR.suit = 1; KR.tank = 1; }, sp2); await hostHas(f2); await kr(host, () => KR.ferrySet({ sT: 0.01 }));
+    ok('Its head snaps at a miner outside within its reach: a bite', await waitFor(f2, () => KR.suit < 0.9, null, 8000), `miner at ${JSON.stringify(sp2)}, suit ${(await kr(f2, () => KR.suit)).toFixed(2)}: ${await fs()}`);
+    await kr(f2, () => { KR.home(); KR.suit = 1; }); await kr(host, () => KR.ferrySet({ sT: 999 }));
+    // it knocks, bites through the hull and puts its head in, where a miner inside is
+    const wallSide = await kr(host, () => Math.sign(KR.ferry().x - (KR.rig.cx + 26) * 4));
+    const inside = await kr(f3, sd => { const s = KR.station('throttle'), R = KR.rig; const x = sd < 0 ? R.cx * 4 + 46 : (R.cx + 52) * 4 - 46; KR.goto(x, s.y); KR.suit = 1; KR.tank = 1; return { x, y: s.y }; }, wallSide); await hostHas(f3);
+    await kr(host, () => KR.ferrySet({ pT: 0.01 }));
+    const went = await waitFor(host, () => KR.ferry().st === 4, null, 8000);
+    ok('It knocks on the hull and bites through it: a breach on every machine, and its head comes in through it', went && await everyone(p => waitFor(p, sd => KR.rig.breaches.length === 1 && KR.rig.breaches[0][1] === sd, wallSide, 10000)) && await barSays(/head is in the Rig/), await fs());
+    ok('In the Rig its head bites whoever is near the breach', await waitFor(f3, () => KR.suit < 0.95, null, 6000), `miner at ${JSON.stringify(inside)}, suit ${(await kr(f3, () => KR.suit)).toFixed(2)}: ${await fs()}`);
+    await kr(f3, () => { KR.suit = 1; });
+    const hd = await kr(host, () => { const F = KR.ferry(); return { x: F.x, y: F.y, hp: F.hp }; }), aim3 = await kr(f3, h => Math.atan2(h.y - (KR.me.y - 13), h.x - KR.me.x), hd);
+    for (let k = 0; k < 3; k++) { await kr(f3, a => KR.fire('jack', a), aim3); await pause(f3, 300); }
+    const hit3 = await kr(host, () => KR.ferry());
+    ok('A miner inside hurts its head, and a head in the Rig takes three times the harm', hit3.vis > 0 && hit3.hp < hd.hp, `head at ${JSON.stringify(hd)}: ${await fs()}`);
+    await kr(host, () => { const F = KR.ferry(); KR.ferryHit(-1, F.max * 0.13 / 3 + 0.5, 'kick'); });
+    ok('Hurt enough while it is in, it pulls its head back out', await waitFor(host, () => KR.ferry().st === 2, null, 3000), await fs());
+    // patched shut round its neck
+    await kr(host, () => KR.ferrySet({ pT: 0.01 })); await waitFor(host, () => KR.ferry().st === 4, null, 8000);
+    const hp4 = await kr(host, () => KR.ferry().hp); await kr(host, () => KR.rigSet({ breaches: [] }));
+    ok('Patch the breach while its head is in it and it gets its neck caught: it hurts, and out it goes', await waitFor(host, h => KR.ferry().st === 2 && KR.ferry().hp < h, hp4, 3000), await fs());
+    // dead: it sinks, leaves ore, the lever is free
+    const sk0 = await kr(host, () => KR.run.sk.dutch.p);
+    await kr(host, id => { KR.ferrySet({ pT: 999 }); KR.ferryHit(-1, 9999, 'pick', id); }, f1id);
+    ok('Killed, it sinks back into its pool: the lever is free on every machine, it leaves ore, and every one of the seven gets a skill point', await everyone(p => waitFor(p, () => KR.rig.held === 0 && ![...KR.ents.values()].some(E => E.k === 'ferry' || E.k === 'coil'), null, 10000)) && await kr(host, s => KR.run.sk.dutch.p === s + 1 && KR.run.diary.some(e => /killed the Ferryman/.test(e.x)) && [...KR.ents.values()].some(E => E.k === 'ore'), sk0), await fs());
+    // a planet the crew has been kind to: it only wants its fare, out of the hopper, at the lever
+    await kr(host, () => { KR.run.mood = 0.4; KR.rigSet({ hull: 1, breaches: [], ore: 2 }); KR.spawnFerry(); });
+    const calm = await waitFor(host, () => { const F = KR.ferry(); return F && F.st === 6; }, null, 10000);
+    const toll = 8 + 2 * crewN, hc = await kr(host, () => KR.rig.hull); await pause(host, 2000);
+    ok('On a planet the crew has been kind to, it comes up and only wants its fare: no squeeze, the list and the bar say what it wants', calm && await kr(host, h => KR.rig.hull === h && KR.rig.held === 6, hc) && await everyone(p => waitFor(p, () => KR.rig.held === 6, null, 10000)) && await barSays(new RegExp(`fare: ${toll} ore`)), await fs());
+    await kr(host, () => { const s = KR.station('throttle'); KR.goto(s.x, s.y); }); await pause(host, 400); await host.keyboard.press('KeyE'); await pause(host, 900);
+    const broke = await kr(host, () => KR.ferry() && KR.ferry().st === 6 && KR.rig.ore === 2);
+    await kr(host, t => KR.rigSet({ ore: t + 3 }), toll); await pause(host, 600); await host.keyboard.press('KeyE');
+    ok('The lever pays its fare out of the hopper (and will not with too little in it): it lets go and the planet likes the crew better', broke && await waitFor(host, () => { const F = KR.ferry(); return (!F || F.st === 7) && KR.rig.ore === 3 && KR.run.mood > 0.4; }, null, 5000) && await everyone(p => waitFor(p, () => KR.rig.held === 0, null, 10000)) && await kr(host, () => KR.run.diary.some(e => /paid the Ferryman/.test(e.x))), await fs());
+    // put away: no Ferryman, no water by the doors, the hull as it was
+    await kr(host, m => { KR.ferryGone(); KR.run.mood = m; KR.rigSet({ hull: 1, breaches: [], ore: 4, drop: 0 }); const F = KR.w.ferry; for (const P of F.pools) for (let y = F.fl; y < F.fl + 40; y++) for (let x = Math.floor(P.x0 / 4); x < Math.ceil(P.x1 / 4); x++) if (KR.w.mat[y * 800 + x] === 12) KR.setCell(x, y, 2); }, mood0);
+    await Promise.all(all.map(p => kr(p, () => { KR.w.ferry = null; KR.home(); KR.suit = 1; KR.tank = 1; })));
+    await everyone(p => waitFor(p, () => KR.rig.held === 0, null, 10000));
   }
 
   // ---- the team tutorial: POOP's briefing, and the first shift's list that the whole crew works through ----
