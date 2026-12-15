@@ -287,3 +287,14 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-wall-cards figure { margin: 0; flex: none; }
 .kr-wall-cards img { display: block; width: 256px; height: 88px; image-rendering: pixelated; border: 2px solid #3a2e22; border-radius: 3px; }
 .kr-wall-cards figcaption { font-size: 10px; opacity: .6; margin-top: 2px; }
+#nk-hud { transition: opacity 1.5s; } #nk-hud.kr-quiet { opacity: .35; }
+/* the end: the ending, the crew, THE END */
+.kr-epi { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(6, 4, 3, .97); opacity: 0; transition: opacity 1.6s; text-align: center; padding: 24px; font-family: KPixel, monospace; }
+.kr-epi.on { opacity: 1; }
+.kr-epi > div { max-width: 720px; }
+.kr-epi .e { color: #ffd23f; font-size: clamp(20px, 3vw, 30px); margin: 0 0 10px; letter-spacing: 1px; }
+.kr-epi .l { color: #f4ecd8; font: clamp(15px, 2vw, 19px)/1.5 ui-monospace, monospace; margin: 0 0 22px; }
+.kr-epi .c { color: #b9f5cf; font-size: clamp(14px, 1.8vw, 18px); margin: 0 0 26px; line-height: 1.6; } .kr-epi .c small { color: #5f8f73; font-size: .8em; }
+.kr-epi h2 { color: #ff7a2f; font-size: clamp(34px, 6vw, 64px); margin: 0 0 18px; font-weight: normal; letter-spacing: 4px; }
+.kr-epi .m { color: #6f6a5f; font-size: 13px; line-height: 1.5; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .kr-epi { transition: none; } }

@@ -176,7 +176,7 @@ export function stepRig(w, R, dt, env) {
     }
     else if (row >= R.stopCy + RH + BIT || row >= CH - 9) { R.done = 1; R.thr = 0; ev.push(['done']); }
     else {
-      let need = 0, hard = 0, n = 0; for (let x = 0; x < RW; x++) { const h = HARD[w.mat[row * CW + R.cx + x]]; need += h; if (h) { n++; if (h > hard) hard = h; } }
+      let need = 0, hard = 0; for (let x = 0; x < RW; x++) { const h = HARD[w.mat[row * CW + R.cx + x]]; need += h; if (h > hard) hard = h; }
       if (!need) { R.prog += T.lower * dt; }
       else {
         R.work += T.work[R.thr] * dt * (S.rigWork || 1) * (oc ? 1.5 : 1); heat += T.heatDrill[R.thr] * (0.55 + 0.45 * Math.min(1, need / (RW * 3))) * (S.rigHeat || 1) * (oc ? 0.5 : 1);

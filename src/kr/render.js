@@ -6,7 +6,7 @@
 //    one value per tile, with shadows), cuts the light into bands with a dither, and adds glow.
 // 4. a blit scales the small picture up to the screen with hard pixel edges.
 import * as THREE from 'three';
-import { TW, TH, CW, CH, TILE, CELL, NMAT, M, solidTile } from './world.js';
+import { TW, TH, CW, CH, TILE, CELL, NMAT, M } from './world.js';
 import { ATLAS_W, ATLAS_H, SPR_W, SPR_H, makeTileAtlas, makeSprites, RIM, rimFor } from './art.js';
 import { biome } from './biome.js';
 

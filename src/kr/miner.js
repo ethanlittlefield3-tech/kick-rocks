@@ -1,7 +1,7 @@
 // ---------- a miner's body: run, jump, climb walls with the suit's claws, ladders, swim, and fall too far ----------
 // Each player moves their own miner at once, on their own copy of the grains, and tells the host where it is.
 // Positions are world px; x is the middle of the miner, y is the soles of its boots.
-import { CELL, CW, CH, BODY, M, waterPx, bodyPx, FULL } from './world.js';
+import { CELL, CW, CH, BODY, waterPx, bodyPx, FULL } from './world.js';
 
 // The body is a box of whole grains: 24 px standing (six grains: a gap that looks like it fits, fits), 16 ducked.
 // STEP: how high a bump the boots walk up without a jump (three grains). A miner never needs a button to get past
