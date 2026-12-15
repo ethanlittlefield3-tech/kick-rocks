@@ -15,6 +15,7 @@ import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon, relicIcon } from './kr/art.js';
 import { RELICS, RELIC_IDS, relicOf, cleanRelics, SPARE_SUIT } from './kr/relics.js';
 import { createBody, stepBody, isBlocked, ROLL_T } from './kr/miner.js';
+import { readWall, addToWall, bestMoment } from './kr/wall.js';
 import { TRAITS, TR, traitsOf, cleanTraits, planetName, planetLine } from './kr/planet.js';
 import { FIN, ENDINGS, endingsFor, finCall, finCan, KNOT_AT, wallSpots, sheathCells } from './kr/finale.js';
 import * as RIG from './kr/rig.js';
@@ -1920,13 +1921,23 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     G.saved = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); net.started = true;
     net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod, diary: S.diary, flags: S.flags, sk: S.sk, ms: S.ms, combos: S.combos });
   }
+  // the Wall of Crews (wall.js): every crew this browser went down with, newest first
+  const wallEl = div('kr-wall'); wallEl.hidden = true;
+  function openWall(on) {
+    wallEl.hidden = !on; if (!on) return;
+    const W = readWall();
+    wallEl.innerHTML = `<div class="kr-wall-box"><b>THE WALL OF CREWS</b><small>Every crew that went down from this browser</small><div class="kr-wall-list">${W.length ? W.map(e => `<div class="kr-wall-row${e.won ? '' : ' lost'}"><div class="kr-wall-top"><span>${esc(e.end)}</span><em>${e.depth} m · layer ${e.layer + 1} of ${e.layers}${e.at ? ' · ' + esc(e.at) : ''}</em></div><div class="kr-wall-planet">${esc(e.planet)}</div><div class="kr-wall-crew">${e.crew.map(c => esc(c.who ? `${c.who} (${c.name})` : c.name)).join(', ')}</div>${e.best ? `<i>"${esc(e.best)}"</i>` : ''}</div>`).join('') : '<p>No crew has gone down yet. Kick some rocks.</p>'}</div><button class="kr-wall-close">Close</button></div>`;
+    wallEl.querySelector('.kr-wall-close').onclick = () => openWall(false);
+  }
+  G.readWall = readWall; G.openWall = openWall; // (test hooks)
   // the front page and the room: carry on with the descent this browser has saved, or load one from a file
   G.onLobby = () => {
     const start = document.getElementById('nk-start'), solo = document.getElementById('nk-solo'); if (!start || !solo) return;
     const mk = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
-    const cont = mk('button', 'kr-continue'), csolo = mk('button', 'kr-continue'), load = mk('button', 'kr-loadsave', 'Load a save file'), file = mk('input', ''), row = mk('div', 'nk-row kr-saves');
+    const cont = mk('button', 'kr-continue'), csolo = mk('button', 'kr-continue'), load = mk('button', 'kr-loadsave', 'Load a save file'), wallB = mk('button', 'kr-loadsave', 'The Wall of Crews'), file = mk('input', ''), row = mk('div', 'nk-row kr-saves');
+    wallB.id = 'kr-wallbtn'; wallB.onclick = () => openWall(true);
     file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true; cont.id = 'kr-continue'; csolo.id = 'kr-continue-solo';
-    start.parentNode.after(cont); row.append(csolo, load, file); solo.closest('.nk-row').after(row);
+    start.parentNode.after(cont); row.append(csolo, load, wallB, file); solo.closest('.nk-row').after(row);
     const paint = () => { const S = readSave(), what = S ? `<small>${esc(describe(S))}</small>` : ''; cont.hidden = !S || !net.host; csolo.hidden = !S; cont.innerHTML = 'Continue the descent' + what; csolo.innerHTML = 'Continue solo' + what; };
     cont.onclick = () => { const S = readSave(); if (S && net.host) resume(S); };
     csolo.onclick = () => { const S = readSave(); if (!S) return; G.pending = S; solo.click(); };
@@ -1938,6 +1949,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
   async function endDig(m) {
     if (G.ended === G.w.seed) return; G.ended = G.w.seed; G.over = true; hub.toggle(false);
+    // this crew goes up on the Wall of Crews, in every crewmate's own browser
+    { const E0 = ENDINGS[m.e] || ENDINGS.crack; addToWall({ at: new Date().toISOString().slice(0, 10), planet: planetLine(G.run.seed, G.run.traits), crew: [...G.players.values()].map(P => ({ name: P.name, who: G.cast[P.id] ? whoOf(P.id).name : '' })), depth: depthNow(), layer: G.run.layer, layers: G.run.layers, end: m.lost ? 'The Rig was lost' : E0.name, won: !m.lost, best: bestMoment(G.run.diary) }); }
     play('boom', 1); G.shake = 2;
     if (!m.lost) {
       // the last kicker says it

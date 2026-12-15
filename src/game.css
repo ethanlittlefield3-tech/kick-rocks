@@ -263,3 +263,19 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 /* the dodge roll on a phone: the lamp becomes a flat bar under HUB and BUILD, and ROLL sits beside KICK */
 #nk-touch .tb[data-act="lamp"] { grid-column: span 2; width: auto; height: 30px; border-radius: 15px; }
 #nk-touch .tb[data-act="roll"] { order: 7; } #nk-touch .tb[data-act="dig"] { order: 8; } #nk-touch .tb[data-act="jump"] { order: 9; }
+
+/* the Wall of Crews */
+.kr-wall { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(6, 8, 10, .78); }
+.kr-wall[hidden] { display: none; }
+.kr-wall-box { width: min(620px, 94vw); max-height: 86vh; display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; background: #101614; border: 2px solid #3a5a48; border-radius: 10px; color: #f4ecd8; }
+.kr-wall-box > b { font: 22px KPixel, monospace; letter-spacing: 3px; color: #ffb347; }
+.kr-wall-box > small { opacity: .7; margin-top: -6px; }
+.kr-wall-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.kr-wall-row { padding: 8px 10px; border-left: 3px solid #ffb347; background: rgba(255, 255, 255, .04); border-radius: 4px; font-size: 13px; }
+.kr-wall-row.lost { border-left-color: #ff6a5a; opacity: .85; }
+.kr-wall-top { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+.kr-wall-top em { font-weight: 400; font-style: normal; opacity: .7; white-space: nowrap; }
+.kr-wall-planet { color: #9fdcff; font-size: 12px; }
+.kr-wall-crew { opacity: .85; }
+.kr-wall-row i { display: block; margin-top: 3px; opacity: .75; }
+.kr-wall-close { align-self: flex-end; }

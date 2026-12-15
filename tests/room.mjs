@@ -1237,9 +1237,11 @@ try {
   ok('When the count runs out the whole crew is at the camp night table', atCamp.every(Boolean), atCamp.map(Number).join(''));
   ok('The miner left outside is dead, and POOP brings it up at the table', await waitFor(f1, () => /LEFT BEHIND/.test(document.querySelector('.kr-dead').textContent), null, 10000) && await kr(f2, () => KR.camp.state.lines.some(l => /Miner1/.test(l))) && await waitFor(host, n => KR.tally[n] && KR.tally[n].deaths >= 1, 'Miner1', 8000));
   ok('The descent is saved in the host\'s browser, with what the Rig is carrying', await kr(host, () => { const S = KR.readSave(); return !!S && S.layer === 1 && S.layers === 2 && S.rig.ore === 23 && KR.camp.state.saved; }) && await kr(f2, () => !KR.readSave()));
-  await f2.bringToFront(); await f2.click('.kr-meals button:nth-child(2)', CLICK); await f3.click('.kr-meals button:nth-child(2)', CLICK); await f1.click('.kr-meals button:nth-child(1)', CLICK);
+  // the camp table is painted again on every message that changes it, so a button found and then clicked a moment later may be one that was just replaced: press it inside one step of the page, and say what the page had if it never showed
+  const tapCamp = async (p, sel) => { const r = await p.evaluate(async q => { const t0 = performance.now(); while (performance.now() - t0 < 20000) { const b = document.querySelector(q), R = b && b.getBoundingClientRect(); if (b && R.width > 0 && R.height > 0) { b.click(); return 'ok'; } await new Promise(f => setTimeout(f, 100)); } const b = document.querySelector(q), c = document.querySelector('.kr-camp'); return `no ${q}: found ${!!b}, box ${b ? JSON.stringify(b.getBoundingClientRect()) : '-'}, camp ${!!c} ${c ? getComputedStyle(c).display : ''}, cv ${(document.querySelector('.kr-cv') || {}).innerHTML?.length}`; }, sel); if (r !== 'ok') throw new Error(r); };
+  await f2.bringToFront(); await tapCamp(f2, '.kr-meals button:nth-child(2)'); await tapCamp(f3, '.kr-meals button:nth-child(2)'); await tapCamp(f1, '.kr-meals button:nth-child(1)');
   ok('Dinner is a vote, and everyone sees how it stands', (await Promise.all(all.map(p => waitFor(p, () => { const v = Object.values(KR.camp.state.votes); return v.length === 3 && v.filter(x => x === 1).length === 2 && document.querySelectorAll('.kr-meals button:nth-child(2) span i').length === 2; }, null, 10000)))).every(Boolean));
-  await f2.click('.kr-camp .kr-cv-o button:nth-child(2)', CLICK); await f3.click('.kr-camp .kr-cv-o button:nth-child(2)', CLICK); await f1.click('.kr-camp .kr-cv-o button:nth-child(1)', CLICK);
+  await tapCamp(f2, '.kr-camp .kr-cv-o button:nth-child(2)'); await tapCamp(f3, '.kr-camp .kr-cv-o button:nth-child(2)'); await tapCamp(f1, '.kr-camp .kr-cv-o button:nth-child(1)');
   ok('The table has a crew vote too, and everyone sees the hands', (await Promise.all(all.map(p => waitFor(p, () => { const S = KR.camp.state, v = Object.values(S.cv || {}); return !!S.vote && S.vote.opts.length === 2 && v.length === 3 && v.filter(x => x === 1).length === 2 && document.querySelectorAll('.kr-camp .kr-cv-o button:nth-child(2) span i').length === 2 && document.querySelectorAll('.kr-camp .kr-cv-o button:nth-child(1) span i').length === 1; }, null, 10000)))).every(Boolean), await kr(host, () => KR.camp.state.vote.title));
   {
     const c3 = await charOf(f3), had = await kr(host, c => KR.run.sk[c], c3);
@@ -1323,6 +1325,7 @@ try {
   const res = await Promise.all(all.map(p => waitFor(p, () => document.querySelectorAll('#nk-results tbody tr').length === 7, null, 30000)));
   ok('Every miner sees the results with all 7', res.every(Boolean), res.map(Number).join(''));
   ok('And the results say what the kick did: it woke the planet', (await Promise.all(all.map(p => kr(p, () => /It woke it/.test(document.getElementById('nk-results').textContent))))).every(Boolean));
+  ok('The crew goes up on the Wall of Crews in every crewmate\'s own browser: who, how deep, how it ended, and its best moment', await agree(() => { const e = KR.readWall()[0]; return !!e && e.won && e.end === 'Wake it' && e.crew.length === 7 && e.crew.every(c => c.who) && /last kick/.test(e.best); }, null, 10000), await kr(host, () => JSON.stringify(KR.readWall()[0])));
   await host.screenshot({ path: 'tests/out/results.png' });
   const seed0 = await kr(host, () => KR.w.seed);
   await host.waitForTimeout(900 * SLOW); await host.click('#nk-results [data-v="again"]', CLICK);
@@ -1336,6 +1339,7 @@ try {
   // ---- losing: the hull gives out ----
   await pause(host, 1500); await kr(host, () => KR.rigSet({ hull: 0 }));
   ok('If the hull gives out the dig is lost: "The Rig is scrap."', (await Promise.all(all.map(p => waitFor(p, () => /The Rig is scrap/.test((document.getElementById('nk-results') || {}).textContent || ''), null, 30000)))).every(Boolean));
+  ok('A lost Rig goes up on the wall too, and the wall shows every crew, newest first', await kr(host, () => { const W = KR.readWall(); KR.openWall(true); const rows = [...document.querySelectorAll('.kr-wall-row')], ok = W.length >= 2 && W[0].end === 'The Rig was lost' && !W[0].won && rows.length === W.length && /lost/.test(rows[0].className) && /Wake it/.test(rows[1].textContent); KR.openWall(false); return ok; }), await kr(host, () => JSON.stringify(KR.readWall().slice(0, 2).map(e => e.end))));
   await host.screenshot({ path: 'tests/out/scrap.png' });
 } catch (e) { ok('Test run finished without crashing', false, e.message); }
 
