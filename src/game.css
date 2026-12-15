@@ -279,3 +279,7 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-wall-crew { opacity: .85; }
 .kr-wall-row i { display: block; margin-top: 3px; opacity: .75; }
 .kr-wall-close { align-self: flex-end; }
+.kr-wall-cards { display: flex; gap: 8px; overflow-x: auto; margin-top: 6px; }
+.kr-wall-cards figure { margin: 0; flex: none; }
+.kr-wall-cards img { display: block; width: 256px; height: 88px; image-rendering: pixelated; border: 2px solid #3a2e22; border-radius: 3px; }
+.kr-wall-cards figcaption { font-size: 10px; opacity: .6; margin-top: 2px; }

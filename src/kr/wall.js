@@ -1,7 +1,7 @@
 // ---------- the Wall of Crews: every crew this browser has gone down with, how deep it got, how it ended, its best moment ----------
 // Kept in this browser (each miner's own, written when a dig ends) and read back field by field: localStorage is something
 // anyone can edit, so nothing on the wall is trusted until it has been cleaned, and the screen escapes all of it.
-const KEY = 'kr-wall', MOST = 40;
+const KEY = 'kr-wall', MOST = 40, CARDS = 8, CARD_MAX = 64000; // (postcards only on the newest CARDS crews: a browser's storage is about 5 MB)
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '';
 export const cleanEntry = e => {
   if (!e || typeof e !== 'object') return null;
@@ -9,10 +9,15 @@ export const cleanEntry = e => {
   const depth = Number.isFinite(e.depth) ? Math.max(0, Math.min(99999, Math.round(e.depth))) : 0;
   const at = /^\d{4}-\d{2}-\d{2}$/.test(e.at) ? e.at : '';
   if (!crew.length) return null; // (a crew of nobody was never a crew)
-  return { at, planet: str(e.planet, 60), crew, depth, layer: Number.isInteger(e.layer) ? Math.max(0, Math.min(16, e.layer)) : 0, layers: Number.isInteger(e.layers) ? Math.max(1, Math.min(16, e.layers)) : 1, end: str(e.end, 40), won: !!e.won, best: str(e.best, 140) };
+  return { at, planet: str(e.planet, 60), crew, depth, layer: Number.isInteger(e.layer) ? Math.max(0, Math.min(16, e.layer)) : 0, layers: Number.isInteger(e.layers) ? Math.max(1, Math.min(16, e.layers)) : 1, end: str(e.end, 40), won: !!e.won, best: str(e.best, 140), cards: Array.isArray(e.cards) ? e.cards.slice(-3).filter(c => c && typeof c.u === 'string' && c.u.length < CARD_MAX && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.u)).map(c => ({ u: c.u, l: Number.isInteger(c.l) ? Math.max(0, Math.min(16, c.l)) : 0 })) : [] };
 };
 export function readWall() { try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a.map(cleanEntry).filter(Boolean).slice(0, MOST) : []; } catch (e) { return []; } }
-export function addToWall(entry) { const e = cleanEntry(entry); if (!e) return readWall(); const w = [e, ...readWall()].slice(0, MOST); try { localStorage.setItem(KEY, JSON.stringify(w)); } catch (x) { } return w; }
+export function addToWall(entry) {
+  const e = cleanEntry(entry); if (!e) return readWall();
+  const all = [e, ...readWall()].slice(0, MOST);
+  for (const keep of [CARDS, 1, 0]) { const w = all.map((x, i) => i < keep ? x : { ...x, cards: [] }); try { localStorage.setItem(KEY, JSON.stringify(w)); return w; } catch (x) { } } // (if it will not fit, fewer postcards)
+  return all;
+}
 
 // the line from the crew's diary the wall remembers them by: the most telling thing that happened, else the last thing
 const TELLING = [/landed the last kick/, /ghosts/i, /raised .* from the dead/, /should have died/, /Queen/, /Broodmother/, /glass/i, /combo|together/i, /left .* behind|still outside/, /quaked/];

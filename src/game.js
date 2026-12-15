@@ -104,11 +104,14 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   G.shatState = () => G.shat && { hung: G.shat.hung.length, due: G.shat.due.length, down: G.shat.down, falling: [...G.ents.values()].filter(E => E.k === 'spike').length, last: G.shat.last, rigTop: G.rig.cy * CELL };
   G.queenSet = o => { const E = queenOf(); if (E) Object.assign(E, o); sendBoss(); }; G.queenHit = (dmg, kind) => queenHit(queenOf(), net.myId, dmg, kind); G.wakeQueen = angry => wakeQueen(queenOf(), null, !!angry);
   // the host makes a pocket in solid ground with a wall of regolith to its right; a miner goes there to dig
+  // (tests may fill a lot of rock round a spot: never near a set piece another check will want as the planet made it)
+  const nearPiece = (x, y) => { const w = G.w; return [w.vault, w.past, w.site && { x: w.site.cx, y: w.site.cy }].some(q => q && Math.hypot(q.x - x, q.y - y) < 320); };
   G.makeSpot = (far = 0) => { // (far: at least that many px from the Rig's bridge)
     const w = G.w, okAt = i => { const m = w.mat[i]; return m === M.DIRT || m === M.ROCK || m === M.FLESH; }, rx = G.rig.cx, br = far ? bridgeSpot(3) : null;
     for (let cy = 170; cy < CH - 30; cy += 6) for (let cx = 40; cx < CW - 60; cx += 6) {
       if (cx > rx - 60 && cx < rx + RIG.RW + 30) continue; // not in the Rig's way
       if (br && Math.hypot(cx * CELL - br.x, cy * CELL - br.y) < far) continue;
+      if (nearPiece(cx * CELL, cy * CELL)) continue;
       let ok = true; for (let y = cy - 14; y <= cy + 6 && ok; y += 2) for (let x = cx - 4; x <= cx + 30; x += 2) if (!okAt(y * CW + x)) { ok = false; break; }
       if (!ok) continue;
       for (let y = cy - 12; y <= cy + 4; y++) for (let x = cx; x <= cx + 26; x++) setCell(w, y * CW + x, x >= cx + 2 && x <= cx + 8 && y >= cy - 9 && y < cy ? M.AIR : M.DIRT);
@@ -121,6 +124,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (let cy = 190; cy < CH - 30; cy += 6) for (let cx = 40; cx < CW - 80; cx += 6) {
       if (cx > rx - 80 && cx < rx + RIG.RW + 30) continue;
       if (br && Math.hypot(cx * CELL - br.x, cy * CELL - br.y) < far) continue;
+      if (nearPiece(cx * CELL, cy * CELL)) continue;
       let ok = true; for (let y = cy - 26; y <= cy + 3 && ok; y += 2) for (let x = cx - 2; x <= cx + 42; x += 2) if (!okAt(y * CW + x)) { ok = false; break; }
       if (!ok) continue;
       for (let y = cy - 24; y <= cy + 1; y++) for (let x = cx; x <= cx + 40; x++) { const inner = x >= cx + 2 && x <= cx + 38 && y >= cy - 22 && y <= cy - 1, bank = x <= cx + 11 && y >= cy - 10, pool = x >= cx + 12 && y >= cy - 10; setCell(w, y * CW + x, !inner || bank ? M.ROCK : pool ? M.WATER : M.AIR); }
@@ -1865,7 +1869,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
     G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos), tut: cleanTut(m.tut), rl: cleanRelics(m.rl), traits: Array.isArray(m.tr) ? cleanTraits(m.tr) : TEST ? [] : traitsOf(seed >>> 0), past: m.past !== undefined ? cleanEntry(m.past) : net.host && !layer && !TEST ? pickPast(readWall()) : null }; // (traits come from the seed; only a test hands them over)
     G.planetSaid = false; G.plT = 0; G.quakeT = null; G.quakeWarned = false; G.quakes = 0; G.tutC = {}; G.shiftGone = 0; G.hubTold = false; G.reading = []; shiftEl._k = null;
-    if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
+    if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } if (G.cardSeed !== G.run.seed || !layer) { G.cards = []; G.cardSeed = G.run.seed; } /* (the camp nights' postcards: this browser's, for the wall) */ G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
     const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers), traits: G.run.traits, logN: logIds(G.run.seed, layer, layers, G.run.traits.includes('old')).length, past: layer === pastLayer(G.run) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.outNow = false;
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots(); G.pastSpot = w.past ? { past: 1, id: -1, x: w.past.x, y: w.past.y } : null; G.pastHeard = false;
@@ -1891,7 +1895,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // ---------- the descent: layer after layer, with a camp night between ----------
   const startMsg = () => ({ t: 'start', seed: G.run.seed, layer: G.run.layer, layers: G.run.layers, buff: G.run.buff, depth: G.run.depth, mood: +G.run.mood.toFixed(3), logs: G.run.logs, mod: G.run.mod, diary: G.run.diary, flags: G.run.flags, sk: G.run.sk, ms: G.run.ms, combos: G.run.combos, tut: G.run.tut, rl: G.run.rl, tr: G.run.traits, past: G.run.past });
   const depthNow = () => G.run.depth + Math.round((G.rig.cy - G.rig.cy0) * 0.5);
-  const camp = createCamp({ net, input, pix: view.spritePix, rowOf, say, quick: TEST, points: () => { const v = G.run && G.run.sk[G.cast[net.myId]]; return v ? v.p : 0; }, busy: () => !!G.skOpen, on: {
+  const camp = createCamp({ net, input, pix: view.spritePix, rowOf, say, snap: (u, l) => { G.cards = [...(G.cards || []), { u, l: l | 0 }].slice(-3); }, quick: TEST, points: () => { const v = G.run && G.run.sk[G.cast[net.myId]]; return v ? v.p : 0; }, busy: () => !!G.skOpen, on: {
     skills: () => openSkills(true),
     vote: i => net.send({ t: 'vote', i }), cvote: i => net.send({ t: 'cvote', i }), ready: on => net.send({ t: 'ready', on: on ? 1 : 0 }), toast: i => net.send({ t: 'toast', i }),
     go: () => campGo(), keep: () => { if (G.saved) downloadSave(G.saved); },
@@ -1958,7 +1962,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function openWall(on) {
     wallEl.hidden = !on; if (!on) return;
     const W = readWall();
-    wallEl.innerHTML = `<div class="kr-wall-box"><b>THE WALL OF CREWS</b><small>Every crew that went down from this browser</small><div class="kr-wall-list">${W.length ? W.map(e => `<div class="kr-wall-row${e.won ? '' : ' lost'}"><div class="kr-wall-top"><span>${esc(e.end)}</span><em>${e.depth} m · layer ${e.layer + 1} of ${e.layers}${e.at ? ' · ' + esc(e.at) : ''}</em></div><div class="kr-wall-planet">${esc(e.planet)}</div><div class="kr-wall-crew">${e.crew.map(c => esc(c.who ? `${c.who} (${c.name})` : c.name)).join(', ')}</div>${e.best ? `<i>"${esc(e.best)}"</i>` : ''}</div>`).join('') : '<p>No crew has gone down yet. Kick some rocks.</p>'}</div><button class="kr-wall-close">Close</button></div>`;
+    wallEl.innerHTML = `<div class="kr-wall-box"><b>THE WALL OF CREWS</b><small>Every crew that went down from this browser</small><div class="kr-wall-list">${W.length ? W.map(e => `<div class="kr-wall-row${e.won ? '' : ' lost'}"><div class="kr-wall-top"><span>${esc(e.end)}</span><em>${e.depth} m · layer ${e.layer + 1} of ${e.layers}${e.at ? ' · ' + esc(e.at) : ''}</em></div><div class="kr-wall-planet">${esc(e.planet)}</div><div class="kr-wall-crew">${e.crew.map(c => esc(c.who ? `${c.who} (${c.name})` : c.name)).join(', ')}</div>${e.best ? `<i>"${esc(e.best)}"</i>` : ''}${e.cards.length ? `<div class="kr-wall-cards">${e.cards.map(c => `<figure><img src="${c.u}" alt="The crew at camp"><figcaption>Camp night after layer ${c.l + 1}</figcaption></figure>`).join('')}</div>` : ''}</div>`).join('') : '<p>No crew has gone down yet. Kick some rocks.</p>'}</div><button class="kr-wall-close">Close</button></div>`;
     wallEl.querySelector('.kr-wall-close').onclick = () => openWall(false);
   }
   G.readWall = readWall; G.openWall = openWall; G.setPast = e => { if (net.host) G.run.past = cleanEntry(e); }; G.pastLayer = () => pastLayer(G.run); // (test hooks)
@@ -1982,7 +1986,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   async function endDig(m) {
     if (G.ended === G.w.seed) return; G.ended = G.w.seed; G.over = true; hub.toggle(false);
     // this crew goes up on the Wall of Crews, in every crewmate's own browser
-    { const E0 = ENDINGS[m.e] || ENDINGS.crack; addToWall({ at: new Date().toISOString().slice(0, 10), planet: planetLine(G.run.seed, G.run.traits), crew: [...G.players.values()].map(P => ({ name: P.name, who: G.cast[P.id] ? whoOf(P.id).name : '' })), depth: depthNow(), layer: G.run.layer, layers: G.run.layers, end: m.lost ? 'The Rig was lost' : E0.name, won: !m.lost, best: bestMoment(G.run.diary) }); }
+    { const E0 = ENDINGS[m.e] || ENDINGS.crack; addToWall({ at: new Date().toISOString().slice(0, 10), planet: planetLine(G.run.seed, G.run.traits), crew: [...G.players.values()].map(P => ({ name: P.name, who: G.cast[P.id] ? whoOf(P.id).name : '' })), depth: depthNow(), layer: G.run.layer, layers: G.run.layers, end: m.lost ? 'The Rig was lost' : E0.name, won: !m.lost, best: bestMoment(G.run.diary), cards: G.cards || [] }); }
     play('boom', 1); G.shake = 2;
     if (!m.lost) {
       // the last kicker says it

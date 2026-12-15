@@ -407,7 +407,9 @@ try {
   await kr(f4, s => { KR.setBelt('foam', 'launcher'); KR.hold(1); KR.goto(s.x, s.y); KR.me.face = -1; }, spot3); await pause(f4, 400); await f4.keyboard.down('KeyJ');
   ok('The foam gun sprays foam that sets where it lands', await waitFor(host, s => { const w = KR.w, cx = Math.floor(s.x / 4), cy = Math.floor(s.y / 4); let n = 0; for (let y = cy - 12; y <= cy + 2; y++) for (let x = cx - 12; x <= cx + 2; x++) if (w.mat[y * 800 + x] === 14) n++; return n >= 3; }, spot3, 20000) && await kr(f4, () => KR.ammo.foam < 40), `${await countIn(host, 14, spot3)} grains, ${await kr(f4, () => KR.ammo.foam)} shots left; ${await kr(host, ([s, id]) => { const q = KR.players.get(id).last, m = KR.w.mat; let all = 0; for (let i = 0; i < m.length; i++) if (m[i] === 14) all++; return `foam anywhere ${all}, miner ${q ? `${Math.round(q.x - s.x)},${Math.round(q.y - s.y)}${q.d ? ' down' : ''} suit ${q.h} air ${q.o}` : 'unknown'}`; }, [spot3, f4id])}`);
   const e2 = await kr(host, s => KR.spawnEnt('eater', s.x - 16, s.y - 13), spot3);
-  ok('Foam sticks a creature where it is', await waitFor(host, id => { const E = KR.ents.get(id); return E && E.foam > 0; }, e2, 20000), await kr(host, ([s, id]) => { const E = KR.ents.get(id); return E ? `eater ${Math.round(E.x - s.x)},${Math.round(E.y - s.y)} foam ${(E.foam || 0).toFixed(1)}` : 'eater gone'; }, [spot3, e2]));
+  const stuck2 = await waitFor(host, id => { const E = KR.ents.get(id); return E && E.foam > 0; }, e2, 20000);
+  // (it missed on both of CI's tries for 5a30d7f, planets 439938391 and 392799395, and did not replay here, even slowed: so it says what the gun and the foam were doing)
+  ok('Foam sticks a creature where it is', stuck2, (await kr(host, ([s, id]) => { const E = KR.ents.get(id), F = [...KR.ents.values()].filter(e => e.k === 'foam').map(e => `${Math.round(e.x - s.x)},${Math.round(e.y - s.y)}`); return (E ? `eater ${Math.round(E.x - s.x)},${Math.round(E.y - s.y)} foam ${(E.foam || 0).toFixed(1)}` : 'eater gone') + `; foam flying ${F.length}${F.length ? ' at ' + F.slice(0, 4).join(' ') : ''}`; }, [spot3, e2])) + (stuck2 ? '' : await kr(f4, s => `; gun: ${KR.ammo.foam} shots, in hand ${KR.held ? KR.belt[KR.held - 1] : 'burner'}, J ${KIT.input.down('dig')}, dead ${KR.dead}, at ${Math.round(KR.me.x - s.x)},${Math.round(KR.me.y - s.y)} facing ${KR.me.face}, menu wait ${Math.max(0, KR.menuT - KR.t).toFixed(1)}, focus ${document.hasFocus()}`, spot3)));
   await f4.keyboard.up('KeyJ'); await f4.screenshot({ path: 'tests/out/foam.png' });
   // ore launcher
   await kr(host, s => { KR.simOff = true; for (const E of [...KR.ents.values()]) if (E.k === 'eater') KR.ents.delete(E.id); KR.fillDisc(s.x + 40, s.y - 16, 30, 0); }, spot3);
@@ -1284,6 +1286,7 @@ try {
   await kr(host, () => { KR.calm = true; KR.simOff = true; }); await pause(host, 1500);
   const sum2 = await kr(host, () => KR.checksum());
   ok('It is the same sealed cave for everyone', (await Promise.all(all.map(p => waitFor(p, h => KR.checksum() === h && KR.w.mat[4 * 800 + 400] === 3, sum2, 20000)))).every(Boolean), sum2);
+  ok('The camp night leaves a postcard of the crew round the fire in every crewmate\'s own browser', await agree(() => Array.isArray(KR.cards) && KR.cards.length === 1 && /^data:image\/png;base64,/.test(KR.cards[0].u) && KR.cards[0].u.length < 64000 && KR.cards[0].l === 0, null, 10000), await kr(host, () => (KR.cards || []).map(c => `${c.u.length} chars, layer ${c.l}`).join('; ')));
   {
     const P = await kr(host, () => KR.w.past), at = { x: P ? P.x : 0, y: P ? P.y - 4 : 0 };
     const same = P && (await Promise.all(all.map(p => kr(p, q => !!KR.w.past && KR.w.past.x === q.x && KR.w.past.y === q.y && KR.run.past && KR.run.past.crew[0].name === 'Old One', P)))).every(Boolean);
@@ -1353,7 +1356,7 @@ try {
   const res = await Promise.all(all.map(p => waitFor(p, () => document.querySelectorAll('#nk-results tbody tr').length === 7, null, 30000)));
   ok('Every miner sees the results with all 7', res.every(Boolean), res.map(Number).join(''));
   ok('And the results say what the kick did: it woke the planet', (await Promise.all(all.map(p => kr(p, () => /It woke it/.test(document.getElementById('nk-results').textContent))))).every(Boolean));
-  ok('The crew goes up on the Wall of Crews in every crewmate\'s own browser: who, how deep, how it ended, and its best moment', await agree(() => { const e = KR.readWall()[0]; return !!e && e.won && e.end === 'Wake it' && e.crew.length === 7 && e.crew.every(c => c.who) && /last kick/.test(e.best); }, null, 10000), await kr(host, () => JSON.stringify(KR.readWall()[0])));
+  ok('The crew goes up on the Wall of Crews in every crewmate\'s own browser: who, how deep, how it ended, and its best moment', await agree(() => { const e = KR.readWall()[0]; return !!e && e.won && e.end === 'Wake it' && e.crew.length === 7 && e.crew.every(c => c.who) && /last kick/.test(e.best) && e.cards.length === 1; }, null, 10000), await kr(host, () => { const e = KR.readWall()[0]; return JSON.stringify({ ...e, cards: e && e.cards.map(c => c.u.length) }); }));
   await host.screenshot({ path: 'tests/out/results.png' });
   const seed0 = await kr(host, () => KR.w.seed);
   await host.waitForTimeout(900 * SLOW); await host.click('#nk-results [data-v="again"]', CLICK);
@@ -1367,7 +1370,7 @@ try {
   // ---- losing: the hull gives out ----
   await pause(host, 1500); await kr(host, () => KR.rigSet({ hull: 0 }));
   ok('If the hull gives out the dig is lost: "The Rig is scrap."', (await Promise.all(all.map(p => waitFor(p, () => /The Rig is scrap/.test((document.getElementById('nk-results') || {}).textContent || ''), null, 30000)))).every(Boolean));
-  ok('A lost Rig goes up on the wall too, and the wall shows every crew, newest first', await kr(host, () => { const W = KR.readWall(); KR.openWall(true); const rows = [...document.querySelectorAll('.kr-wall-row')], ok = W.length >= 2 && W[0].end === 'The Rig was lost' && !W[0].won && rows.length === W.length && /lost/.test(rows[0].className) && /Wake it/.test(rows[1].textContent); KR.openWall(false); return ok; }), await kr(host, () => JSON.stringify(KR.readWall().slice(0, 2).map(e => e.end))));
+  ok('A lost Rig goes up on the wall too, and the wall shows every crew, newest first', await kr(host, () => { const W = KR.readWall(); KR.openWall(true); const rows = [...document.querySelectorAll('.kr-wall-row')], ok = W.length >= 2 && W[0].end === 'The Rig was lost' && !W[0].won && rows.length === W.length && /lost/.test(rows[0].className) && /Wake it/.test(rows[1].textContent) && !!rows[1].querySelector('.kr-wall-cards img') && rows[1].querySelector('.kr-wall-cards img').naturalWidth >= 0; KR.openWall(false); return ok; }), await kr(host, () => JSON.stringify(KR.readWall().slice(0, 2).map(e => e.end))));
   await host.screenshot({ path: 'tests/out/scrap.png' });
 } catch (e) { ok('Test run finished without crashing', false, e.message); }
 

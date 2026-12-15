@@ -127,7 +127,7 @@ export function createCamp(o) {
     get open() { return !!root; }, get state() { return S; },
     show(state) { const fresh = !root; S = state; if (fresh) { shown = 0; lastSaid = 0; build(); } paint(); },
     focus() { if (root && o.input) o.input.menu(root); }, repaint() { if (root) paint(); },
-    close() { if (!root) return; cancelAnimationFrame(raf); root.remove(); root = null; S = null; cache.clear(); if (o.input) o.input.menu(null); },
+    close() { if (!root) return; if (o.snap && S) { try { o.snap($('.kr-camp-scene').toDataURL('image/png'), S.layer); } catch (e) { } } cancelAnimationFrame(raf); root.remove(); root = null; S = null; cache.clear(); if (o.input) o.input.menu(null); },
   };
 }
 
