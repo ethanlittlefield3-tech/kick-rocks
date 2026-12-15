@@ -1032,7 +1032,8 @@ try {
     await kr(host, () => { clearInterval(KR.unjamT); KR.rigSet({ thr: 0, jam: 0 }); KR.simOff = true; }); await pause(host, 300); // (from here the test says when glass falls)
     for (const E of await kr(host, () => [...KR.ents.values()].filter(E => E.k === 'spike').map(E => E.id))) await kr(host, id => KR.ents.delete(id), E);
     // glass over one of the crew: it glints on every machine, then falls on them
-    const sp = (await kr(host, () => KR.w.cath.spikes.filter((q, i) => true)))[0];
+    // (a spike still hanging: while the drill ran, glass fell by itself, and on a slow machine the first spike may be gone already. CI's miss on f3ce27d, planet 402307260: dropGlass took the next one along, 28 px from the miner)
+    const sp = await kr(host, () => KR.w.cath.spikes[KR.shat.hung[0]]);
     await caveAt(f1, { x: sp.x, y: H.y - 2 }); await kr(f1, ([x, y]) => { KR.goto(x, y); KR.suit = 1; KR.tank = 1; }, [sp.x, H.y - 2]); await hostHas(f1);
     await Promise.all(all.map(p => kr(p, () => { window.__glint = 0; const t = setInterval(() => { if (KR.glints.length) { window.__glint = 1; clearInterval(t); } }, 50); })));
     const g1 = await kr(host, x => KR.dropGlass(x), sp.x);
