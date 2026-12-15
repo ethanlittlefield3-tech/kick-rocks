@@ -16,7 +16,7 @@ export const crewById = id => CREW.find(c => c.id === id) || CREW[0];
 
 // what each of them says, by what just happened. hi: a layer starts. ore: picked some up. haul: fed the hopper.
 // kill: killed something. hurt: took a knock. back: out of the medbay. mate: a crewmate went down. blast: a charge went off.
-// fix: mended something on the Rig. bloom / glass / sump / living: the first look at that layer. spores: inside a cloud.
+// fix: mended something on the Rig. bloom / glass / sump / kiln / living: the first look at that layer. spores: inside a cloud.
 // heart: the first look at the heart. log: a recording an earlier crew left, just played.
 // queen: the Queen is awake. queenDead: she is dead. queenFed: she was fed and went. brood, broodDead, broodFed: the same three for the Broodmother (broodFed: the rot cut out of her). shatter: the Glass's last hall starts coming apart.
 // own: what the crew hears after that character's personal moment (story.js), one line for each of its two choices; '' is a choice kept quiet.
@@ -31,7 +31,7 @@ export const BARKS = {
     mate: ['Damn it. Somebody get them back up. Now.', 'I said nobody dies! Can nobody follow one order?'],
     blast: ['A little warning next time!', 'Was that us? Tell me that was us.'],
     fix: ['Fixed. Like everything else round here, by me.', 'Who broke that? Do not answer.'],
-    sump: ['Everybody stays out of the water unless I say so. I will not say so.'], bloom: ['Nobody touch anything. Nobody lick anything.'], glass: ['Quiet. That means you. All of you.'], living: ['It is rock. Red, wet rock. Keep digging.'],
+    sump: ['Everybody stays out of the water unless I say so. I will not say so.'], kiln: ['Nobody walks on the orange. That is the whole briefing.'], bloom: ['Nobody touch anything. Nobody lick anything.'], glass: ['Quiet. That means you. All of you.'], living: ['It is rock. Red, wet rock. Keep digging.'],
     queen: ['Nobody told me about a big one! Who was on watch?!', 'That thing is NOT eating my drill. Get on it!'], queenDead: ['That is how it is done. Somebody write that down.'], queenFed: ['We do not feed the wildlife! ...Fine. It worked. Nobody tell anyone.'], brood: ['A tree. We are being held up by a TREE. Burn it down!', 'Roots first! Follow the lights and burn what they come from!'], broodDead: ['Timber. Everybody aboard.'], broodFed: ['We are gardeners now? ...It let go. I will take it.'],
     shatter: ['Everybody under something! The whole roof is glass!', 'Keep that drill running and keep your heads down. That is two orders.'],
     spores: ['Cannot see a damn thing! Who is laughing?!'], heart: ['There it is. That thing owes us a ship.'], log: ['Another crew. Same hole. Nobody tell the others what that means.', 'Dead men\'s diaries. We are not them. Keep digging.'], own: ['Listen up. The helm never failed. Something took the stick off me. I lied to you.', ''],
@@ -46,7 +46,7 @@ export const BARKS = {
     mate: ['...', 'The drill felt that.'],
     blast: ['Too loud. She does not like it.', 'Hm.'],
     fix: ['There, girl. Better?', 'She runs sweet now.'],
-    sump: ['Wet rock cuts slow. She will grind, but she will get there.'], bloom: ['Soft ground. She will run cool.'], glass: ['She sings down here. Hear it?'], living: ['She does not want to cut this. Neither do I.'],
+    sump: ['Wet rock cuts slow. She will grind, but she will get there.'], kiln: ['She is running hot already. Keep the coolant topped up or we cook.'], bloom: ['Soft ground. She will run cool.'], glass: ['She sings down here. Hear it?'], living: ['She does not want to cut this. Neither do I.'],
     queen: ['...big.', 'She wants the drill. No.'], queenDead: ['Hm. Hush now, girl. She is gone.'], queenFed: ['...she was only hungry.'], brood: ['...roots. Deep ones.', 'Fire. Not the drill.'], broodDead: ['Hm. She fell soft.'], broodFed: ['...better. She breathes easy now.'],
     shatter: ['Plug is hard. Drill is harder.', '...hear that? The hall. Keep her turning.'],
     spores: ['...'], heart: ['She has stopped humming.'], log: ['...they had a drill too.', 'Somebody loved that rig.'], own: ['...she says slow down. She says it does not like the teeth.', 'Quiet, girl. Just dig.'],
@@ -61,7 +61,7 @@ export const BARKS = {
     mate: ['Told them not to trust the rock.', 'One less pair of hands. Great.'],
     blast: ['Check the hull. No. I will check the hull.', 'That shook something loose. It always does.'],
     fix: ['Good as new. Better. I do not trust new.', 'Fixed. Do not let Boom near it.'],
-    sump: ['Water and reactors. Two things that hate each other. Keep it off my deck.'], bloom: ['Spores get in the filters. I just cleaned those filters.'], glass: ['Crystal resonates. One wrong note and we are paste.'], living: ['Rock does not have a pulse. I do not trust it.'],
+    sump: ['Water and reactors. Two things that hate each other. Keep it off my deck.'], kiln: ['Every gauge I have just went yellow. Some of them are melting.'], bloom: ['Spores get in the filters. I just cleaned those filters.'], glass: ['Crystal resonates. One wrong note and we are paste.'], living: ['Rock does not have a pulse. I do not trust it.'],
     queen: ['That is eating my welds! MY welds!', 'I knew it. I said there would be a big one. Nobody listens.'], queenDead: ['Good. Now somebody help me patch what she chewed.'], queenFed: ['We are feeding it now? Fine. Cheaper than hull plate.'], brood: ['Those roots are on my hull. On. My. Hull.', 'Spores in the vents. Do you know what spores do to a filter?!'], broodDead: ['Good. Now somebody help me get mushroom out of the intakes.'], broodFed: ['It let go without a scratch on the plate. More of that, please.'],
     shatter: ['That was my hull! Glass! On my hull!', 'Foam the roof over the doors, I am not patching this all night.'],
     spores: ['My filters! I just cleaned these!'], heart: ['That is no reactor. I know reactors.'], log: ['That recorder still runs? Who built that? I want one.', 'They wrote it all down and nobody came. Great. Good. Fine.'], own: ['This one was my sister. Nobody say anything.', 'Give me a minute. I am closing this one up.'],
@@ -76,7 +76,7 @@ export const BARKS = {
     mate: ['Okay, that one was not funny.', 'Hey. Hey! Get up, that is my bit.'],
     blast: ['Again! Again!', 'I felt that in my teeth!'],
     fix: ['Hit it till it worked. Engineering!', 'Fixed it. Do not tell Pip how.'],
-    sump: ['Something just brushed my boot. I am fine. I am totally fine.'], bloom: ['Giant mushrooms! I am climbing one.'], glass: ['Shh. ...Shh. Okay, I cannot, it is too quiet.'], living: ['So we are inside it. Cool. Cool cool cool.'],
+    sump: ['Something just brushed my boot. I am fine. I am totally fine.'], kiln: ['My boots are sticking to the floor. That is new.'], bloom: ['Giant mushrooms! I am climbing one.'], glass: ['Shh. ...Shh. Okay, I cannot, it is too quiet.'], living: ['So we are inside it. Cool. Cool cool cool.'],
     queen: ['Oh, she is HUGE. Dibs!', 'Okay. Okay! New plan: do not get eaten.'], queenDead: ['Did everybody see that?! Tell me somebody saw that!'], queenFed: ['Aw. She likes me. Can we keep her?'], brood: ['She has a FACE. Why does she have a face?!', 'I see the lights! This way! No, wait, they go through the wall.'], broodDead: ['Biggest mushroom anybody ever killed. Me. I was there.'], broodFed: ['She hummed at me! Did you hear that? She hummed!'],
     shatter: ['It is SINGING. The whole place is singing! Is that bad? That is bad.', 'Glass from the ceiling, nice, love that, very normal.'],
     spores: ['Who turned the lights off?!'], heart: ['Big. Red. Angry. I love it.'], log: ['Found another one! This planet is full of dead people\'s homework.', 'Ooh. Creepy. Play it again.'], own: ['Hey. Look at my map. Tell me that is not veins. Tell me we are not inside something.', ''],
@@ -91,7 +91,7 @@ export const BARKS = {
     mate: ['I will get the bag.', 'Called it.'],
     blast: ['And that is why I keep a bone saw.', 'Everyone still have ten fingers? Roughly?'],
     fix: ['It will live.', 'Patched. Take two bolts and call me in the morning.'],
-    sump: ['If it bites you in the water, get out, then bleed. In that order.'], bloom: ['Do not breathe it. Do not breathe near it.'], glass: ['Lovely. A whole layer of scalpels.'], living: ['That is tissue. Tissue heals. I watched it heal.'],
+    sump: ['If it bites you in the water, get out, then bleed. In that order.'], kiln: ['Burns I can treat. Lava I can only describe.'], bloom: ['Do not breathe it. Do not breathe near it.'], glass: ['Lovely. A whole layer of scalpels.'], living: ['That is tissue. Tissue heals. I watched it heal.'],
     queen: ['Large female, armoured, in a foul mood. Prognosis: ours is poor.', 'Try not to go in the mouth end.'], queenDead: ['Time of death: about bloody time.'], queenFed: ['First patient today to leave on her own legs.'], brood: ['Do not breathe that. Any of it. I mean it.', 'One large fungus, rooted, hostile. Treatment: fire.'], broodDead: ['Cause of death: us. Again.'], broodFed: ['Debridement of one necrotic root. Patient tolerated it better than you lot do.'],
     shatter: ['Falling glass. Stay under cover or I will be stitching your face.', 'Helmets do not stop that. Braces do. Build some.'],
     spores: ['Breathe shallow. Or do not breathe.'], heart: ['Four chambers. I would know that anywhere.'], log: ['Cause of death: this planet. Same as the last one.', 'I have read worse charts. Not many.'], own: ['The rock is healing behind us. Like skin. I would stake my licence on it, if I still had one.', 'Hold still, you big bastard. This will only hurt a lot.'],
@@ -106,7 +106,7 @@ export const BARKS = {
     mate: ['Aw, hell. I liked that one.', 'They would have wanted a bigger bang.'],
     blast: ['YES! Did you see that?!', 'BOOM! That is my name!', 'Fire in the fucking hole!'],
     fix: ['Fixed it. Bit boring.', 'There. Now can I break something?'],
-    sump: ['Charges work underwater. I checked. Do not ask how.'], bloom: ['I bet these burn great.'], glass: ['One charge. The whole place rings. Please?'], living: ['I do not care what it is. It blows up like anything else.'],
+    sump: ['Charges work underwater. I checked. Do not ask how.'], kiln: ['Everything down here is already on fire. Takes the fun out of it.'], bloom: ['I bet these burn great.'], glass: ['One charge. The whole place rings. Please?'], living: ['I do not care what it is. It blows up like anything else.'],
     queen: ['Finally! Something worth a whole satchel!', 'Plates? I have got something for plates.'], queenDead: ['Again! Is there another one? Tell me there is another one.'], queenFed: ['We could have blown her up. I am just saying.'], brood: ['Fire, you say? I can do fire.', 'Four roots, four satchels. I have done the sums.'], broodDead: ['That went up beautifully. Did you see the cap go?'], broodFed: ['One little burn? That is all she wanted? ...What a waste of a mushroom.'],
     shatter: ['I did not do this one. For once. Write that down.', 'A whole cathedral coming down and I did not even light anything. Shame.'],
     spores: ['Light it! Somebody light it!'], heart: ['Biggest target I ever saw.'], log: ['Did they try blowing it up? They never say if they tried blowing it up.', 'Boring. Not one explosion in the whole thing.'], own: ['', 'Dutch. Take this off me before I use it. Do not ask where I kept it.'],
@@ -121,7 +121,7 @@ export const BARKS = {
     mate: ['The rock keeps what it is given.', 'Hush. Listen. ...No. Gone.'],
     blast: ['It felt that. So did I.', 'Please stop shouting at it.'],
     fix: ['There. It was only tired.', 'Machines hurt too, a little.'],
-    sump: ['Groundwater this deep means it is flowing somewhere. Down, probably.'], bloom: ['It is all one thing, you know. Everything growing here.'], glass: ['It is singing. Do not sing back.'], living: ['I told you. I told you it was alive.'],
+    sump: ['Groundwater this deep means it is flowing somewhere. Down, probably.'], kiln: ['Basalt. This was all liquid once. Some of it still is.'], bloom: ['It is all one thing, you know. Everything growing here.'], glass: ['It is singing. Do not sing back.'], living: ['I told you. I told you it was alive.'],
     queen: ['She is a mother. Look at her. She is only keeping us out.', 'The rock is afraid for her. Can you not hear it?'], queenDead: ['She was guarding it. We killed something that was guarding it.'], queenFed: ['There. You see? It never wanted any of this.'], brood: ['She is so old. Older than the Bloom. Do we have to?', 'She is not angry. She is holding on. There is a difference.'], broodDead: ['The whole garden went quiet. Listen. It is all gone quiet.'], broodFed: ['She was sick, and she asked, and we helped. Remember that this happened.'],
     shatter: ['It is not angry. The hall is just old, and we are loud.', 'The plug is the last of the Glass. Once we are through, it all lets go.'],
     spores: ['It does not want us to see this part.'], heart: ['Hello. I am sorry about the others.'], log: ['It is all the same story. Every one of them. Listen to it.', 'It kept their voices. It kept every one of them.'], own: ['It knows we are here. It is not angry. Please stop hitting it for a minute.', ''],

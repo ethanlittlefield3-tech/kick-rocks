@@ -11,7 +11,7 @@ export const CELL = 4, TILE = 16, CPT = TILE / CELL;
 export const TW = 200, TH = 150, CW = TW * CPT, CH = TH * CPT, NC = CW * CH;
 export const W = TW, H = TH; // the world in tiles, for things that think in tiles
 export const WPX = CW * CELL, HPX = CH * CELL;
-export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19, ROOT: 20 };
+export const M = { AIR: 0, DIRT: 1, ROCK: 2, BED: 3, SAND: 4, ORE: 5, CRYST: 6, ICE: 7, METAL: 8, HEART: 9, SOIL: 10, GRAVEL: 11, WATER: 12, DOOR: 13, FOAM: 14, BRACE: 15, SCRAP: 16, FUNGUS: 17, FLESH: 18, BONE: 19, ROOT: 20, LAVA: 21 };
 // hard: how much a grain takes before it breaks (0: nothing a miner carries can). snd: the sound a hit makes.
 // rub + rubP: the loose stuff a broken grain may leave. drop + per: a pickup for every `per` grains broken.
 // fall: loose, it falls and piles. liquid: it flows. door: miners walk through it, nothing else does.
@@ -37,6 +37,7 @@ export const MAT = [
   { n: 'flesh', solid: 1, hard: 2, snd: 'flesh', rub: 11, rubP: 0.04, heal: 1 }, // what the planet is under its shell: soft, wet, and it bleeds
   { n: 'bone', solid: 1, hard: 8, snd: 'rock' }, // ribs the size of mountains
   { n: 'root', solid: 1, hard: 0, snd: 'soft' }, // the Broodmother's own: nothing a miner carries cuts it. She is killed at the bulbs her roots end in
+  { n: 'lava', liquid: 1 }, // the Kiln's: flows slowly, cooks a suit, and sets to rock where it meets water or foam
 ];
 export const NMAT = MAT.length;
 export const SOLID = Uint8Array.from(MAT, m => m.solid ? 1 : 0);
@@ -94,7 +95,7 @@ export const layerSeed = (seed, layer) => (layer ? Math.floor(hash(seed | 0, lay
 export function createWorld(seed, opt = {}) {
   const layer = Math.max(0, opt.layer | 0), last = opt.last !== false;
   const w = {
-    seed: layerSeed(seed, layer), planet: seed >>> 0, layer, last, traits: Array.isArray(opt.traits) ? opt.traits : [], logN: Math.max(2, Math.min(6, opt.logN | 0)), biome: opt.biome || (layer ? (last ? 'living' : 'fungal') : 'crust'), mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
+    seed: layerSeed(seed, layer), planet: seed >>> 0, layer, last, traits: Array.isArray(opt.traits) ? opt.traits : [], logN: opt.logN == null ? 2 : Math.max(1, Math.min(6, opt.logN | 0)), biome: opt.biome || (layer ? (last ? 'living' : 'fungal') : 'crust'), mat: new Uint8Array(NC), back: new Uint8Array(NC), dmg: new Uint8Array(NC), stg: new Uint8Array(NC),
     fill: new Uint8Array(TW * TH),   // solid grains in each tile (16 is full): the light map's walls
     glow: new Uint8Array(TW * TH * 4), // grains of crystal, ore, ice and fungus in each tile: where the glints come from
     awake: new Uint8Array(CXN * CYN),
@@ -108,7 +109,9 @@ export function createWorld(seed, opt = {}) {
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
   recount(w);
   // let loose sand slide and the pools find their level before anyone arrives (the same on every machine)
-  w.awake.fill(6); for (let k = 0, still = 0; k < 4000 && still < 8; k++) still = step(w) ? 0 : still + 1;
+  w.fast = true; w.awake.fill(6); for (let k = 0, still = 0; k < 4000 && still < 8; k++) still = step(w) ? 0 : still + 1; w.fast = false; // (fast: lava runs at water's pace until it has settled)
+  // the Kiln: lava that ran into the Rig's way down while it settled has cooled there to basalt (the Rig drills rock, it does not swim)
+  if (w.biome === 'hot') { const c0 = w.rigStart.cx - 10, c1 = w.rigStart.cx + RIG_W + 10; for (let y = 1; y < CH - 1; y++) for (let x = Math.max(1, c0); x <= Math.min(CW - 2, c1); x++) if (w.mat[y * CW + x] === M.LAVA) w.mat[y * CW + x] = M.ROCK; }
   placeLogs(w); if (!w.last) vault(w); if (opt.past) oldRig(w); recount(w);
   w.tick = 0; w.edited.clear(); w.changed.clear(); w.awake.fill(0);
   return w;
@@ -119,7 +122,7 @@ export function createWorld(seed, opt = {}) {
 function placeLogs(w) {
   const { mat, back } = w, R = rng((w.seed ^ 0x5bd1e995) >>> 0), sealed = w.layer > 0, mid = w.rigStart.cx + RIG_W / 2;
   w.logs = [];
-  const want = w.logN; // (two, or more on an Old planet's middle layers: logIds in story.js)
+  const want = w.logN; // (two; one on some layers of a long descent, more on an Old planet's middle layers: logIds in story.js)
   for (let k = 0; k < 1400 && w.logs.length < want; k++) {
     const x = 24 + Math.floor(R() * (CW - 48)), y0 = (sealed ? 50 : 170) + Math.floor(R() * (CH - (sealed ? 110 : 240)));
     if (mat[y0 * CW + x] !== M.AIR || !back[y0 * CW + x] || Math.abs(x - mid) < RIG_W / 2 + 36) continue;
@@ -127,7 +130,7 @@ function placeLogs(w) {
     if (fy >= CH - 24 || !RIGID[mat[(fy + 1) * CW + x]]) continue;
     if (Math.hypot(x / CPT - w.heart.x, fy / CPT - w.heart.y) < 22 || w.logs.some(L => Math.abs(L.x / CELL - x) < 150)) continue;
     if (w.site && Math.abs((x + 0.5) * CELL - w.site.cx) < w.site.w) continue; // not in the wreck
-    let dry = true; for (let dy = -16; dy <= 3 && dry; dy++) for (let dx = -14; dx <= 14; dx++) { const m = mat[(fy + dy) * CW + x + dx]; if (m === M.WATER || m === M.SAND || m === M.GRAVEL) { dry = false; break; } }
+    let dry = true; for (let dy = -16; dy <= 3 && dry; dy++) for (let dx = -14; dx <= 14; dx++) { const m = mat[(fy + dy) * CW + x + dx]; if (m === M.WATER || m === M.LAVA || m === M.SAND || m === M.GRAVEL) { dry = false; break; } }
     if (!dry) continue;
     for (let dy = -9; dy <= 1; dy++) for (let dx = -4; dx <= 4; dx++) {
       const i = (fy + dy) * CW + x + dx, m = mat[i]; if (m === M.BED || m === M.METAL || m === M.HEART) continue;
@@ -143,7 +146,7 @@ function placeLogs(w) {
 // recordings, after the settle and with a dice of its own; well above the layer's floor, where the set pieces are.
 function vault(w) {
   const { mat, back } = w, R = rng((w.seed ^ 0x7f4a7c15) >>> 0), mid = w.rigStart.cx + RIG_W / 2, floorY = w.rigStart.stopCy + NEST_SILL;
-  const ok = m => m !== M.AIR && m !== M.WATER && m !== M.SAND && m !== M.GRAVEL && m !== M.BED && m !== M.METAL && m !== M.HEART && m !== M.SCRAP && m !== M.DOOR;
+  const ok = m => m !== M.AIR && m !== M.WATER && m !== M.LAVA && m !== M.SAND && m !== M.GRAVEL && m !== M.BED && m !== M.METAL && m !== M.HEART && m !== M.SCRAP && m !== M.DOOR;
   for (let k = 0; k < 2500 && !w.vault; k++) {
     const x = 30 + Math.floor(R() * (CW - 60)), y = 40 + Math.floor(R() * (CH - 100)), d = R() < 0.5 ? -1 : 1;
     if (mat[y * CW + x] !== M.AIR || !back[y * CW + x] || Math.abs(x - mid) < RIG_W / 2 + 34) continue;
@@ -184,7 +187,7 @@ const OLD_RIG = [
 function oldRig(w) {
   const { mat, back } = w, R = rng((w.seed ^ 0x2545f491) >>> 0), W = Math.max(...OLD_RIG.map(r => r.length)), H = OLD_RIG.length;
   const mid = w.rigStart.cx + RIG_W / 2, floorY = w.rigStart.stopCy + NEST_SILL;
-  const bad = m => m === M.WATER || m === M.SAND || m === M.GRAVEL || m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR || m === M.BONE || m === M.SCRAP || m === M.ROOT;
+  const bad = m => m === M.WATER || m === M.LAVA || m === M.SAND || m === M.GRAVEL || m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR || m === M.BONE || m === M.SCRAP || m === M.ROOT;
   for (let k = 0; k < 3000 && !w.past; k++) {
     const x = 40 + Math.floor(R() * (CW - 80)), y = 40 + Math.floor(R() * (CH - 100));
     if (mat[y * CW + x] !== M.AIR || !back[y * CW + x]) continue;
@@ -219,10 +222,11 @@ export const matPx = (w, px, py) => { const x = Math.floor(px / CELL), y = Math.
 // is the pixel (world px) inside something solid
 export const solidPx = (w, px, py) => SOLID[matPx(w, px, py)] === 1;
 export const bodyPx = (w, px, py) => BODY[matPx(w, px, py)] === 1;
-export const waterPx = (w, px, py) => matPx(w, px, py) === M.WATER ? FULL : 0;
+export const waterPx = (w, px, py) => { const m = matPx(w, px, py); return m === M.WATER || m === M.LAVA ? FULL : 0; }; // (a body swims in lava too, heavily, for the second or two it lasts)
+export const lavaPx = (w, px, py) => matPx(w, px, py) === M.LAVA;
 export const solidTile = (w, tx, ty) => tx < 0 || ty < 0 || tx >= TW || ty >= TH || w.fill[ty * TW + tx] >= 7;
 
-const GLOW = new Int8Array(NMAT).fill(-1); GLOW[M.CRYST] = 0; GLOW[M.ORE] = 1; GLOW[M.ICE] = 2; GLOW[M.FUNGUS] = 3;
+const GLOW = new Int8Array(NMAT).fill(-1); GLOW[M.CRYST] = 0; GLOW[M.ORE] = 1; GLOW[M.ICE] = 2; GLOW[M.FUNGUS] = 3; GLOW[M.LAVA] = 1; // (lava lights its cave the way ore does, only far more of it)
 function recount(w) {
   w.fill.fill(0); w.glow.fill(0);
   for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) { const m = w.mat[y * CW + x], t = (y >> 2) * TW + (x >> 2); if (SOLID[m]) w.fill[t]++; const g = GLOW[m]; if (g >= 0 && w.glow[t * 4 + g] < 255) w.glow[t * 4 + g]++; }
@@ -289,6 +293,14 @@ function generate(w) {
       else if (vnoise(u * 0.12, v * 0.12, s + 5) > 0.87) m = M.ICE;
       const cave = fbm(u * 0.03, v * 0.085, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
       if (cave > 0.6 - hol) m = M.AIR;
+    }
+    else if (B === 'hot') {
+      // the Kiln: black basalt seamed with ash, drifts of cinder, and lava tubes winding through it (the lava itself lies in the pools, below)
+      m = b = vnoise(u * 0.07, v * 0.09, s + 2) > 0.78 ? M.DIRT : M.ROCK;
+      if (vnoise(u * 0.11, v * 0.13, s + 3) > 0.83) m = M.SAND;
+      else if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.72 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
+      const tube = Math.abs(vnoise(u * 0.045, v * 0.03, s + 6) - 0.5), wide = 0.035 + vnoise(u * 0.09, v * 0.09, s + 45) * 0.04;
+      if (tube < wide * (hol ? 1.4 : 1) || fbm(u * 0.05, v * 0.07, s + 46) > 0.7 - hol) m = M.AIR;
     }
     else if (B === 'living') {
       // the Heart's layer: the planet's shell thins out into meat, with vessels winding through it and a few wide chambers
@@ -372,22 +384,23 @@ function generate(w) {
   }
   // pools of water in cave floors, filled level
   const sump = B === 'flooded' ? 2.5 : 1; // (the Sump's pools are deep: two and a half times the depth, and room for it)
-  const soak = wet && B === 'flooded' ? 1.25 : 1, wet2 = wet && B !== 'flooded'; // a Drowned planet's Sump is only a little wetter, or there is no air left in it
-  for (let k = 0, pools = Math.round((B === 'fungal' ? 26 : B === 'crystal' ? 10 : B === 'living' ? 9 : B === 'flooded' ? 44 : 14) * (wet2 ? TR.pools : soak)); k < pools; k++) {
+  const soak = wet && B === 'flooded' ? 1.25 : 1, wet2 = wet && B !== 'flooded' && B !== 'hot'; // a Drowned planet's Sump is only a little wetter, or there is no air left in it
+  const hot = B === 'hot', liq = hot ? M.LAVA : M.WATER, cap = hot ? 0.6 : 1; // the Kiln's pools are lava, and none of them in the Rig's way down
+  for (let k = 0, pools = Math.round((B === 'fungal' ? 26 : B === 'crystal' ? 10 : B === 'living' ? 9 : B === 'flooded' ? 44 : hot ? 20 : 14) * (wet2 ? TR.pools : soak)); k < pools; k++) {
     let x = 16 + Math.floor(R() * (CW - 32)), top = sealed ? 2 : surf[x], y = Math.floor((top + 18) * CPT + R() * (CH - top * CPT - 160));
-    if (mat[y * CW + x] !== M.AIR) continue;
+    if (mat[y * CW + x] !== M.AIR || (hot && x > rigCx - 70 && x < rigCx + RIG_W + 70)) continue;
     while (y < CH - 10 && mat[(y + 1) * CW + x] === M.AIR) y++;
     const level = y - Math.floor(R() * 11 * (wet2 ? TR.deep : 1) * sump);
     // what this pool's water could reach below its level, then filled from the lowest row up, so it is lying where it would
     // settle and the settle below has little to do (a pool filled outward from one grain stood in walls and took seconds to slump)
-    const need = (wet2 ? 1900 * TR.deep : 1900) * sump * sump, q = [y * CW + x], seen = new Set(q), got = []; let qi = 0;
+    const need = (wet2 ? 1900 * TR.deep : 1900) * sump * sump * cap, q = [y * CW + x], seen = new Set(q), got = []; let qi = 0;
     while (qi < q.length && got.length < need * 3) {
       const i = q[qi++], yy = (i / CW) | 0; if (mat[i] !== M.AIR || yy < level) continue;
       got.push(i);
       for (const j of [i - 1, i + 1, i + CW, i - CW]) if (!seen.has(j)) { seen.add(j); q.push(j); }
     }
     got.sort((a, b) => ((b / CW) | 0) - ((a / CW) | 0) || a - b);
-    for (let n = 0; n < got.length && n < need; n++) mat[got[n]] = M.WATER;
+    for (let n = 0; n < got.length && n < need; n++) mat[got[n]] = liq;
   }
   // where the Rig starts: sunk into the bottom of the crater, its roof level with the ground, open sky above it
   {
@@ -412,7 +425,7 @@ function generate(w) {
   if (!sealed) wreck(w, surf, craterX);
   // what grows in a layer once its caves are there. Nothing grows where the Rig is going to come down
   const clearOfRig = x => x < rigCx - 8 || x > rigCx + RIG_W + 8;
-  const floorUnder = (x, y) => { while (y < CH - 10 && !SOLID[mat[(y + 1) * CW + x]] && mat[(y + 1) * CW + x] !== M.WATER) y++; return y; };
+  const floorUnder = (x, y) => { while (y < CH - 10 && !SOLID[mat[(y + 1) * CW + x]] && !LIQUID[mat[(y + 1) * CW + x]]) y++; return y; };
   if (B === 'fungal') {
     // mushrooms the size of trees: a stem rooted in the cave floor and a cap a miner can stand on. Chop the stem and it all comes down
     for (let k = 0; k < 150; k++) {
@@ -622,7 +635,7 @@ export function step(w) {
         if (FALLS[m]) {
           // straight down (through water too), up to two grains a tick; else down a slope
           let n = 0;
-          while (n < 2) { const b = i + CW, mb = mat[b]; if (mb === M.AIR || mb === M.WATER) { swap(w, i, b); i = b; n++; } else break; }
+          while (n < 2) { const b = i + CW, mb = mat[b]; if (mb === M.AIR || mb === M.WATER || mb === M.LAVA) { swap(w, i, b); i = b; n++; } else break; }
           if (!n) { const sd = ((x + y + t) & 1) ? 1 : -1; for (const d of [sd, -sd]) { const sm = mat[i + d], dm = mat[i + CW + d]; if (!SOLID[sm] && !SOLID[dm]) { swap(w, i, i + CW + d); i += CW + d; n = 1; break; } } }
           if (n) { moved++; wake(w, i); }
         } else if (m === M.WATER) {
@@ -635,6 +648,19 @@ export function step(w) {
             if (!n && mat[i - CW] === M.WATER) for (const d of [sd, -sd]) { let j = i, k = 0; while (k < 3 && mat[j + d] === M.AIR) { j += d; k++; if (mat[j + CW] === M.AIR) break; } if (j !== i) { swap(w, i, j); i = j; n = 1; break; } }
             // a lone drop on dry ground dries up
             if (!n && mat[i - 1] !== M.WATER && mat[i + 1] !== M.WATER && mat[i - CW] !== M.WATER && mat[i + CW] !== M.WATER && hash(x, y, t) < 0.03) { setCell(w, i, M.AIR); n = 1; }
+          }
+          if (n) { moved++; wake(w, i); }
+        } else if (m === M.LAVA) {
+          // where it meets water, foam or ice it sets to rock (the water goes up as steam, the ice melts). Otherwise it flows like water
+          // but slowly: it drops a grain a tick, slides on about two ticks in five, and only a grain sideways under pressure
+          let n = 0;
+          for (const j of [i + CW, i - 1, i + 1, i - CW]) { const mj = mat[j]; if (mj === M.WATER || mj === M.FOAM || mj === M.ICE) { setCell(w, j, mj === M.ICE ? M.WATER : mj === M.WATER ? M.AIR : M.ROCK); setCell(w, i, M.ROCK); wake(w, j); n = 1; break; } }
+          if (!n) {
+            const sd = ((x * 7 + y + t) & 1) ? 1 : -1, d0 = mat[i + CW] === M.AIR;
+            let to = d0 ? i + CW : -1;
+            if (to < 0) for (const d of [sd, -sd]) if (mat[i + d] === M.AIR && mat[i + CW + d] === M.AIR) { to = i + CW + d; break; }
+            if (to < 0 && mat[i - CW] === M.LAVA) for (const d of [sd, -sd]) if (mat[i + d] === M.AIR) { to = i + d; break; }
+            if (to >= 0) { if (d0 || w.fast || hash(x, y, t) < 0.4) { swap(w, i, to); i = to; } n = 1; } // (one that waits its turn still counts as moving, so the settle does not stop on it)
           }
           if (n) { moved++; wake(w, i); }
         }

@@ -28,9 +28,12 @@ const h = (a, b) => { let x = (Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 66
 export function logIds(seed, layer, layers = 4, old = false) {
   const ids = []; for (let i = 1; i < LOG_N; i++) ids.push(i);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(h(seed, 700 + i) * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  const S = [0, 1, 2].flatMap(d => ids.filter(i => LOGS[i].deep === d)), k = layer >= layers - 1 ? S.length - 2 : (layer * 2) % (S.length - 2);
-  const out = [S[k], S[k + 1]];
-  if (old && layer > 0 && layer < layers - 1) { const used = new Set(); for (let l = 0; l < layers; l++) { const q = l >= layers - 1 ? S.length - 2 : (l * 2) % (S.length - 2); used.add(S[q]); used.add(S[q + 1]); } const left = S.filter(i => !used.has(i)), mids = layers - 2; left.forEach((i, n) => { if (n % mids === layer - 1) out.push(i); }); }
+  const S = [0, 1, 2].flatMap(d => ids.filter(i => LOGS[i].deep === d)), mid = S.length - 2;
+  // which of S a layer holds: two each down to the last, which holds the deepest two; past five layers the rest share what is left,
+  // one or two each, so no recording turns up twice in a descent
+  const slot = l => l >= layers - 1 ? [mid, mid + 2] : layers <= 5 ? [(l * 2) % mid, (l * 2) % mid + 2] : [Math.round(l * mid / (layers - 1)), Math.round((l + 1) * mid / (layers - 1))];
+  const [a, b] = slot(layer), out = S.slice(a, b);
+  if (old && layer > 0 && layer < layers - 1) { const used = new Set(); for (let l = 0; l < layers; l++) { const [p, q] = slot(l); for (let k = p; k < q; k++) used.add(S[k]); } const left = S.filter(i => !used.has(i)), mids = layers - 2; left.forEach((i, n) => { if (n % mids === layer - 1) out.push(i); }); }
   return out;
 }
 // the log book of this browser: every recording anyone in its crews has found, on any descent
@@ -125,7 +128,7 @@ export const tally = (n, fore, idle = 0) => n[0] === n[1] ? (fore === 0 || fore 
 
 // ---- the crew's diary: what happened on this descent, in the order it happened. The host writes it; camp nights quote it ----
 export const DIARY_MAX = 40;
-export const HOW = { eel: 'was taken by an eel', fall: 'fell a long way', sand: 'was buried alive', boulder: 'was flattened by a boulder', drown: 'drowned', air: 'ran out of air', drill: 'went under the drill', eaten: 'was eaten', queen: 'was eaten by the Queen', mites: 'was nibbled to death by mites', blast: 'was blown to bits', glass: 'was cut to ribbons', left: 'was left behind at the drop', spores: 'breathed in a mushroom', spike: 'was skewered by falling glass' };
+export const HOW = { eel: 'was taken by an eel', hound: 'was mauled by a magma hound', lava: 'walked into lava', burn: 'burned in the embers', fall: 'fell a long way', sand: 'was buried alive', boulder: 'was flattened by a boulder', drown: 'drowned', air: 'ran out of air', drill: 'went under the drill', eaten: 'was eaten', queen: 'was eaten by the Queen', mites: 'was nibbled to death by mites', blast: 'was blown to bits', glass: 'was cut to ribbons', left: 'was left behind at the drop', spores: 'breathed in a mushroom', spike: 'was skewered by falling glass' };
 export const cleanDiary = a => Array.isArray(a) ? a.filter(e => e && typeof e === 'object' && typeof e.x === 'string').slice(-DIARY_MAX).map(e => ({ l: lim(e.l, 0, 15) | 0, d: Math.round(lim(e.d, 0, 99999)), x: e.x.slice(0, 140) })) : [];
 
 // ---- personal moments: each of the seven has one thing of their own on a descent. When the conditions line up (the

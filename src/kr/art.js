@@ -137,6 +137,8 @@ const gens = (P = {}) => {
     else if (hp(x, y, 86, 128) < 0.02) { c = c.map(v => v * 0.4); h = 0.05; }
     return [c, h, e];
   },
+  // lava: the shader draws it; this is only its colour
+  () => [[1, 0.42, 0.08], 0.3, 0.9],
   ];
 };
 // the materials whose paint changes from layer to layer; the rest are painted once
@@ -151,7 +153,7 @@ export function makeTileAtlas(P) {
 }
 export const rimFor = R => RIM.map((c, m) => (R && R[m]) || c);
 // the colour the top edge of each material gets (dust, frost, rust)
-export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88], [0.5, 0.95, 0.72]];
+export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88], [0.5, 0.95, 0.72], [1, 0.55, 0.2]];
 
 // ---------- sprites ----------
 export const SPR_W = 512, SPR_H = 768;
@@ -201,7 +203,7 @@ export const RG = {
 };
 export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 // creatures: two frames each, drawn facing right
-export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]], anti: [[232, 380, 14, 14], [250, 380, 14, 14], [268, 380, 14, 14]], knot: [[290, 380, 18, 18], [312, 380, 18, 18]], eel: [[334, 380, 24, 9], [362, 380, 24, 9]],
+export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]], anti: [[232, 380, 14, 14], [250, 380, 14, 14], [268, 380, 14, 14]], knot: [[290, 380, 18, 18], [312, 380, 18, 18]], eel: [[334, 380, 24, 9], [362, 380, 24, 9]], hound: [[390, 380, 22, 14], [414, 380, 22, 14]],
   // the Queen: two steps, jaws wide (chewing, lunging), reared up, and on her back
   queen: [[0, 404, 80, 48], [84, 404, 80, 48], [168, 404, 80, 48], [252, 404, 80, 48], [336, 404, 80, 48]],
   // the Broodmother: at rest, a breath in, spitting, wilted. Her bulbs: shut, open, burnt out, rotten
@@ -648,6 +650,27 @@ function drawCritters(put) {
     for (let k = -2; k <= 2; k++) P(ox, oy + 5 + Math.round(Math.sin(f * 3 * 0.6 + 12) * 1.4) + k, '#1c4038', 0.3); // the tail fin
     P(ox + 21, oy + 5, '#08100e', 0.1); P(ox + 20, oy + 6, '#08100e', 0.1); P(ox + 19, oy + 4, '#ffe9a0', 0.9, 0.8); // the mouth, an eye
     P(ox + 18, oy + 2, '#1e403a', 0.4); P(ox + 19, oy + 1, '#1e403a', 0.4); P(ox + 20, oy + 0, '#1e403a', 0.4); P(ox + 22, oy + 0, '#b8ffcc', 0.9, 1); P(ox + 21, oy + 0, '#7dffb0', 0.8, 0.9); P(ox + 22, oy + 1, '#7dffb0', 0.8, 0.9); // the lure
+  });
+  // magma hound: low and long, a crust of black rock cracked through with fire, a mane of flame along its back, a burning tail, eyes like
+  // coals and a jaw full of light; two strides of its legs
+  CR.hound.forEach(([ox, oy], f) => {
+    // the body: a long low lump, its back glowing along the top edge so it reads against the dark, cracks of fire all through it
+    for (let y = 2; y <= 10; y++) for (let x = 3; x <= 16; x++) {
+      const q = ((x - 9.5) / 7) ** 2 + ((y - 6.6) / 3.6) ** 2; if (q > 1) continue;
+      const crack = ((x * 3 + y * 5 + f * 2) % 6 === 0 || (x + y * 2) % 9 === 0) && q < 0.85, rim = q > 0.7 && y < 6.6, belly = y >= 9;
+      P(ox + x, oy + y, crack ? '#ffb848' : rim ? '#ff7a26' : belly ? '#1a0f0b' : (x + y) & 1 ? '#4a2c22' : '#3c241c', crack ? 0.45 : rim ? 0.7 : belly ? 0.3 : 0.55, crack ? 0.9 : rim ? 0.55 : 0);
+    }
+    // the head, thrust forward and low: a snout, a jaw lit from inside, an eye like a coal
+    for (let y = 3; y <= 9; y++) for (let x = 15; x <= 21; x++) {
+      const inHead = (y >= 3 && y <= 7 && x <= 19) || (y >= 5 && y <= 8 && x <= 21); if (!inHead) continue;
+      const mouth = y === 7 && x >= 18, jaw = y === 8, top = y === 3 || (y === 5 && x >= 20);
+      P(ox + x, oy + y, mouth ? '#ff8a20' : jaw ? '#2a1610' : top ? '#ff7a26' : '#4a2c22', mouth ? 0.35 : jaw ? 0.35 : top ? 0.7 : 0.55, mouth ? 1 : top ? 0.5 : 0);
+    }
+    P(ox + 17, oy + 4, '#fff27a', 0.7, 1); P(ox + 18, oy + 4, '#ffd040', 0.7, 1); P(ox + 20, oy + 8, '#ffe0a0', 0.5, 0.8); P(ox + 18, oy + 8, '#ffe0a0', 0.5, 0.8); // the eye, fangs
+    for (const x of [5, 7, 9, 11, 13, 15]) { const tall = (x + f * 2) % 4 === 1; P(ox + x, oy + 2, '#ff6a10', 0.5, 0.9); if (tall) P(ox + x, oy + 1, '#ffc040', 0.5, 1); } // the mane
+    for (let k = 0; k < 4; k++) P(ox + 3 - k, oy + 5 + ((k + f) & 1) - (k >> 1), k ? '#ff5a10' : '#ffa030', 0.4, 1 - k * 0.15); // the tail
+    const legs = f ? [[5, 1], [7, -1], [13, -1], [15, 1]] : [[5, -1], [7, 1], [13, 1], [15, -1]];
+    for (const [x, d] of legs) { P(ox + x, oy + 11, '#3a2018', 0.45); P(ox + x + (d > 0 ? 1 : 0), oy + 12, '#3a2018', 0.4); P(ox + x + d, oy + 13, '#ff7a26', 0.35, 0.6); }
   });
   // nerve knot: a swollen, veined lump grown out of the chamber wall, its core glowing; the second frame is it clenched on a beat
   CR.knot.forEach(([ox, oy], f) => {

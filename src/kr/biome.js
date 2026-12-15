@@ -9,7 +9,7 @@
 
 const h = (a, b) => { let x = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 
-export const POOL = ['fungal', 'crystal', 'flooded'];
+export const POOL = ['fungal', 'crystal', 'flooded', 'hot'];
 export function biomeOf(seed, layer, layers) {
   if (layer <= 0) return 'crust';
   if (layer >= layers - 1) return 'living';
@@ -68,6 +68,21 @@ export const BIOMES = {
     },
     rim: { 1: [0.38, 0.62, 0.56], 2: [0.45, 0.66, 0.66], 3: [0.14, 0.22, 0.22], 4: [0.6, 0.72, 0.66], 10: [0.4, 0.62, 0.56], 11: [0.48, 0.66, 0.66] },
     crit: { eater: 1, eel: 2 },
+  },
+  hot: {
+    name: 'The Kiln', say: 'Hot enough to cook you in your suit. Where the rock glows, it is thin.',
+    amb: [0.07, 0.035, 0.025], wall: [0.5, 0.32, 0.26], heat: 1.2, water: [0.5, 0.12, 0.02], waterTop: [1, 0.7, 0.3],
+    pal: {
+      dirt: ['#3a3434', '#443d3c', '#312c2c', '#4d4544', '#3d3736'],  // ash
+      rock: ['#24211f', '#2c2826', '#1d1a19', '#35302d'],             // basalt
+      bed: ['#120f0e', '#171311', '#0d0b0a'],
+      sand: ['#5a2e22', '#6b3828', '#4a251c', '#7a4330'],             // cinders
+      ore: ['#2a2522', '#322c28', '#231f1d'],
+      soil: ['#463a36', '#52443f', '#3b302d', '#5d4d47'],
+      gravel: ['#3a302c', '#453934', '#302824', '#50433d'],
+    },
+    rim: { 1: [0.75, 0.5, 0.42], 2: [0.85, 0.42, 0.2], 3: [0.3, 0.12, 0.06], 4: [1, 0.55, 0.3], 10: [0.7, 0.5, 0.42], 11: [0.8, 0.45, 0.3] },
+    crit: { eater: 1, hound: 2 },
   },
   living: {
     name: 'The Heart', say: 'That is not rock. Rock does not flinch.',

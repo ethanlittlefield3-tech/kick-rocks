@@ -7,7 +7,7 @@
 import { CELL, WPX, HPX, M, FALLS, solidPx, matPx, fillDisc, caveIn } from './world.js';
 import * as RIG from './rig.js';
 
-export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, eel: { r: 5, hp: 2 }, queen: { r: 13, hp: 36 } };
+export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, eel: { r: 5, hp: 2 }, hound: { r: 6, hp: 4 }, queen: { r: 13, hp: 36 } };
 // the Queen's numbers. hp: by the size of the crew. feed: lumps of ore a kind planet's Queen wants before she moves, by the size of the crew
 // jack: hits of a jackhammer on her plates that tip her over. most: the share of her health she can lose in one spell on her back
 export const QUEEN = { hp: n => 20 + 16 * Math.max(1, n), feed: n => 3 + Math.max(1, n), bite: 0.3, lunge: 0.42, stun: 3.2, guard: 4, chew: 3.4, most: 0.34, jack: 10 };
@@ -20,7 +20,7 @@ export const BROOD = { hp: n => 10 + 6 * Math.max(1, n), puff: 7, puffRage: 4.5,
 // antibodies: how far one notices a miner by the planet's mood m (-1 wrath to +1 mercy: a kind planet's leave everyone be unless one of
 // them is hurt), how fast it comes, the nip a second it gives once latched on, how many can hang on one miner, how much each slows them
 export const ANTI = { sense: m => m > 0.3 ? 0 : 110 + 150 * Math.max(0, -m), speed: m => 55 + 35 * Math.max(0, -m), nip: 0.03, every: 1, most: 3, slow: 0.15, drift: 18, mad: 10, group: m => 3 + Math.round(2 * Math.max(0, -m)) };
-const keep = m => m === M.METAL || m === M.DOOR || m === M.HEART || m === M.WATER; // what an eater can't get its teeth through
+const keep = m => m === M.METAL || m === M.DOOR || m === M.HEART || m === M.WATER || m === M.LAVA; // what an eater can't get its teeth through
 // is it standing on something: the same two corners the fall (stepEnt) lands on, and the middle. Asking only about
 // the middle froze anything that came to rest on the edge of a step, with its middle over the drop
 const onFloor = (w, E, r) => solidPx(w, E.x, E.y + r + 2) || solidPx(w, E.x - r + 1, E.y + r + 2) || solidPx(w, E.x + r - 1, E.y + r + 2);
@@ -39,6 +39,7 @@ export function initCritter(E, R) {
   else if (E.k === 'crawler') { E.shell = CRITTER.crawler.shell; E.hx = E.x; E.hy = E.y; E.alert = 0; E.turn = Math.random() < 0.5 ? -1 : 1; E.ha = 0; E.best = 1e9; E.bestT = 0; E.follow = 0; E.lt = 0; }
   else if (E.k === 'walker') { E.t = 0.4 + Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; }
   else if (E.k === 'anti') { E.t = Math.random(); E.wa = Math.random() * 6.283; E.on = null; E.mad = 0; }
+  else if (E.k === 'hound') { E.t = Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; E.tr = 0; }
   else if (E.k === 'eel') { E.t = Math.random(); E.ha = Math.random() * 6.283; E.dry = 0; E.leapT = 0; }
   else if (E.k === 'queen') { E.max = E.hp; E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.f = E.side < 0 ? 0 : 1; E.rage = 0; E.guard = 0; E.n = 0; E.lt = 3; E.fed = 0; E.took = 0; E.jack = 0; E.bury = 0; E.eatT = 0; E.rest = 0; E.calm = 0; E.hit = {}; }
   else { E.life = 70; E.t = 0.3 + Math.random() * 0.5; }
@@ -50,7 +51,7 @@ export function openSpot(w, x, y, r0, r1, room = 8) {
     const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0); let px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.7;
     if (px < 60 || px > WPX - 60 || py < 60 || py > HPX - 60 || solidPx(w, px, py)) continue;
     let n = 0; while (n < 40 && !solidPx(w, px, py + room)) { py += CELL; n++; } if (n >= 40 || py > HPX - 50) continue;
-    if (solidPx(w, px, py - room) || solidPx(w, px - room, py) || solidPx(w, px + room, py) || matPx(w, px, py) === M.WATER) continue;
+    if (solidPx(w, px, py - room) || solidPx(w, px - room, py) || solidPx(w, px + room, py) || matPx(w, px, py) === M.WATER || matPx(w, px, py) === M.LAVA || matPx(w, px, py + room + 2) === M.LAVA) continue;
     return { x: px, y: py };
   }
   return null;
@@ -72,7 +73,7 @@ export function director(D, dt, ctx) {
   D.t -= dt * (RIG.drilling(R) ? 1 : 0.3);                 // it's the noise that brings them
   if (D.t > 0) return;
   D.t = (60 + Math.random() * 45) / (0.75 + 0.1 * crew);
-  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler', 'anti', 'eel'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
+  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler', 'anti', 'eel', 'hound'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
   for (const k of fams) { roll -= mix[k]; if (roll <= 0) { fam = k; break; } }
   const alive = k => { let n = 0; for (const E of ents.values()) if (E.k === k) n++; return n; };
   const p = RIG.rigPx(R);
@@ -86,6 +87,12 @@ export function director(D, dt, ctx) {
     const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 200, 440); if (!q) return;
     for (let n = 0, want = ANTI.group(ctx.mood || 0); n < want; n++) ctx.spawn('anti', q.x + (Math.random() - 0.5) * 16, q.y - 10 - Math.random() * 12);
     ctx.say('anti'); return;
+  }
+  if (fam === 'hound') { // a pack comes up out of the deep tubes, off to one side, and goes for whoever is out
+    if (alive('hound') >= 4 + Math.floor(crew / 2)) return;
+    const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 220, 460); if (!q) return;
+    for (let n = 0, want = 2 + (crew >= 4 ? 1 : 0); n < want; n++) ctx.spawn('hound', q.x + (n - 1) * 10, q.y - 4);
+    ctx.say('hound1'); return;
   }
   if (fam === 'eel') { // something in the water near the Rig has felt the drill through it
     if (alive('eel') >= 4 + Math.floor(crew / 2)) return;
@@ -110,7 +117,11 @@ export function director(D, dt, ctx) {
 // one frame of one creature. ctx: { w, R, bodies: [[id, x, y, lamp, threat (skills: 3 draws them, 0.35 sends them to someone else)]], fall(E, dt), hurt(id, a, why), chew(E), remove(E) }
 export function stepCritter(E, dt, ctx) {
   E.t -= dt; E.bt -= dt;
-  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else if (E.k === 'anti') stepAnti(E, dt, ctx); else if (E.k === 'eel') stepEel(E, dt, ctx); else stepMite(E, dt, ctx);
+  // lava cooks anything that falls in but a hound; water puts a hound out
+  const m = matPx(ctx.w, E.x, E.y);
+  if (m === M.LAVA && E.k !== 'hound' && E.k !== 'queen') { ctx.die(E, 'lava'); return; }
+  if (m === M.WATER && E.k === 'hound') { ctx.die(E, 'quench'); return; }
+  if (E.k === 'hound') stepHound(E, dt, ctx); else if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else if (E.k === 'anti') stepAnti(E, dt, ctx); else if (E.k === 'eel') stepEel(E, dt, ctx); else stepMite(E, dt, ctx);
 }
 
 function stepEater(E, dt, ctx) {
@@ -204,6 +215,31 @@ function stepWalker(E, dt, ctx) {
     const stuck = Math.abs(E.x - (E.lx ?? -99)) < 1.5; E.lx = E.x; // the last hop got it nowhere: jump for it
     E.vx = E.dir * (best ? 48 : 24); E.vy = wall || stuck ? -150 : step ? -105 : -64; E.t = best ? 0.34 : 0.6 + Math.random() * 0.8; E.f = E.dir < 0 ? 1 : 0;
   }
+}
+
+// ---------- magma hounds (the Kiln's own) ----------
+// Low, fast and hot: one prowls the tube floors until it sees a miner, then runs them down faster than a miner runs, hops what is
+// in its way, leaps at one above it, bites (a blow: a roll goes through it) and backs off to come again. While it runs it leaves
+// embers that scorch the boots of anyone who steps in them for a few seconds. Fire hardly touches one (it is mostly fire); foam
+// freezes it solid, and a frozen hound shatters under a boot or a jackhammer. Water puts one out.
+// st: 0 prowling, 1 running someone down, 3 backing off after a bite
+export const HOUND = { sense: 240, run: 150, prowl: 38, bite: 0.08, every: 0.9, back: 0.45, trail: 0.32, ember: 3, fire: 0.3 };
+function stepHound(E, dt, ctx) {
+  const { w } = ctx, r = CRITTER.hound.r; ctx.fall(E, dt);
+  let best = null, bd = HOUND.sense; for (const b of ctx.bodies) { if (b[0] == null) continue; const d = Math.hypot(b[1] - E.x, b[2] - 12 - E.y); if (d < bd) { bd = d; best = b; } }
+  if (best && bd < 14 && E.bt <= 0) { E.bt = HOUND.every; ctx.hurt(best[0], HOUND.bite, 'hound'); E.st = 3; E.t = HOUND.back; }
+  if (!onFloor(w, E, r) || E.vy < 0) return;
+  if (E.st === 3 && E.t > 0) { E.vx = (best ? -Math.sign(best[1] - E.x) || 1 : -E.dir) * 70; return; }
+  E.st = best ? 1 : 0;
+  if (best) E.dir = Math.sign(best[1] - E.x) || E.dir; else if (E.t <= 0) { if (Math.random() < 0.3) E.dir = -E.dir; E.t = 1 + Math.random() * 2; }
+  const d = E.dir, wall = solidPx(w, E.x + d * (r + 3), E.y - 1), high = solidPx(w, E.x + d * (r + 3), E.y - 16), drop = !solidPx(w, E.x + d * (r + 5), E.y + r + 4) && !solidPx(w, E.x + d * (r + 5), E.y + r + 20);
+  const hot = matPx(w, E.x + d * (r + 5), E.y + r + 3) === M.LAVA;
+  if (!best && (drop || (wall && high))) { E.dir = -d; E.vx = 0; return; } // (prowling, it keeps to the floor it is on)
+  E.vx = d * (best ? HOUND.run : HOUND.prowl); E.f = d < 0 ? 1 : 0;
+  if (wall) E.vy = high ? -310 : -200; // a hop up a step, a leap up a ledge
+  else if (best && best[2] < E.y - 26 && Math.abs(best[1] - E.x) < 70) E.vy = -300; // a miner above it: it leaps for them
+  else if (hot && best) E.vy = -150; // (it skips over lava)
+  if (best) { E.tr -= dt; if (E.tr <= 0) { E.tr = HOUND.trail; ctx.ember(E.x, E.y + r - 2); } }
 }
 
 // ---------- cave eels (a Drowned planet's pools) ----------

@@ -68,6 +68,10 @@ export const LINES = {
   quake1: ['QUAKE. This rock is restless: it will do that every few minutes. When the ground hums, get out from under the roof.', 'Hold on to something. Restless planet: it shakes, the roofs come down. Learn the hum.'],
   past: ['That Rig is ours. Was ours. Different crew, same stupid idea. {n}, do not cry on the recorder.', 'I know that hull. I knew those idiots. {n}, take the ore, they are past caring.', 'Old crew. Our old crew. The planet keeps everything, {n}. Even you lot.'],
   eel1: ['Something long in the water, and it has noticed you. Out of the pool, or drain it.', 'Eels. In the pools. Of course there are eels. Stay off the bank.'],
+  hound1: ['Something hot and fast in the tubes, and it has your scent. Foam freezes them. Then kick.', 'Magma hounds. They burn what they run over. Freeze one with foam and put a boot through it.'],
+  hound: ['{n} got run down by a hound. Barbecued and chewed.', 'A hound had {n}. Cooked them first, the show-off.'],
+  lava: ['{n} walked into lava. On purpose? Nobody knows. Nobody will ever know.', 'That was lava, {n}. The orange stuff. It was always lava.'],
+  burn: ['{n} stood in the embers until there was nothing left to stand.', '{n} burned. Watch where the hounds have been.'],
   eel: ['{n} went for a swim. The eels went for {n}.', 'An eel got {n}. Pulled them right off the bank, the slimy shit.'],
   quake: ['Quake! Heads up, rocks down.', 'And again. Watch the roof.', 'It shrugged. Mind your skulls.'],
   ghosts: ['Every suit is reading zero. Every single one. ... And you are all still standing there. Fine. Kick it.', 'Crew status: dead. Crew status: still kicking, apparently. Go on, then.'],
@@ -130,4 +134,4 @@ const MILD = [[/motherfucker/gi, 'my friend'], [/fucking /gi, ''], [/fuck/gi, 'h
 export const clean = (text, full) => full ? text : MILD.reduce((s, [a, b]) => s.replace(a, b), text);
 export function line(k, n = '') { const l = LINES[k] || LINES.ore; return l[Math.floor(Math.random() * l.length)].replace(/\{n\}/g, n); }
 // what the death notice says for each way to go
-export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM', queen: 'EATEN BY THE QUEEN', spike: 'SKEWERED', eel: 'TAKEN BY AN EEL', anti: 'DISSOLVED BY ANTIBODIES' };
+export const DEATHS = { fall: 'SPLAT', sand: 'BURIED ALIVE', boulder: 'FLATTENED', drown: 'DROWNED', air: 'SUFFOCATED', drill: 'DRILLED', eaten: 'EATEN', mites: 'NIBBLED TO DEATH', blast: 'BLOWN TO BITS', glass: 'CUT TO RIBBONS', left: 'LEFT BEHIND', spores: 'POPPED BY A MUSHROOM', queen: 'EATEN BY THE QUEEN', spike: 'SKEWERED', eel: 'TAKEN BY AN EEL', hound: 'MAULED BY A HOUND', lava: 'COOKED', burn: 'BURNT TO A CRISP', anti: 'DISSOLVED BY ANTIBODIES' };

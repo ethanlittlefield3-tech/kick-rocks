@@ -50,8 +50,8 @@ try {
     const WD = await import('../src/kr/world.js'), BIO = await import('../src/kr/biome.js'), { M, NC } = WD;
     const share = (w, m) => { let n = 0; for (let i = 0; i < NC; i++) if (w.mat[i] === m) n++; return n / NC; };
     const twice = (layer, last, biome) => { const a = WD.createWorld(4242, { layer, last, biome }), b = WD.createWorld(4242, { layer, last, biome }); return [a, WD.checksum(a) === WD.checksum(b)]; };
-    const [bloom, s1] = twice(1, false, 'fungal'), [glass, s2] = twice(2, false, 'crystal'), [sump, s4] = twice(3, false, 'flooded'), [heart, s3] = twice(4, true, 'living');
-    ok('The Bloom, the Glass, the Sump and the Heart\'s layer each build the same every time', s1 && s2 && s3 && s4);
+    const [bloom, s1] = twice(1, false, 'fungal'), [glass, s2] = twice(2, false, 'crystal'), [sump, s4] = twice(3, false, 'flooded'), [kiln, s5] = twice(4, false, 'hot'), [heart, s3] = twice(5, true, 'living');
+    ok('The Bloom, the Glass, the Sump, the Kiln and the Heart\'s layer each build the same every time', s1 && s2 && s3 && s4 && s5);
     {
       // the Queen's nest: only under a first layer that has another below it
       const RG = await import('../src/kr/rig.js'), [top, s0] = twice(0, false, 'crust'), N = top.nest, CW = 800, fl = N ? N.y / 4 : 0, c0 = N ? N.x0 / 4 : 0, c1 = N ? N.x1 / 4 : 0;
@@ -79,9 +79,23 @@ try {
     { const crust0 = WD.createWorld(4242, { layer: 3, last: false, biome: 'crust' }), wet = share(sump, M.WATER), dry = share(crust0, M.WATER);
       ok('The Sump is wet slate and silt, with far more water standing in it than the Crust', wet > dry * 3 && wet > 0.03 && !share(sump, M.FUNGUS) && !share(sump, M.HEART), `${(wet * 100).toFixed(1)}% water against ${(dry * 100).toFixed(1)}%`);
       ok('Eels are the Sump\'s own creature', BIO.biome('flooded').crit.eel > 0 && !BIO.biome('crust').crit.eel); }
+    { const RG = await import('../src/kr/rig.js'), lava = share(kiln, M.LAVA), c0 = kiln.rigStart.cx - 8, c1 = kiln.rigStart.cx + RG.RW + 8; let inWay = 0;
+      for (let y = kiln.rigStart.cy; y < 900; y++) for (let x = c0; x <= c1; x++) if (kiln.mat[y * 800 + x] === M.LAVA) inWay++;
+      ok('The Kiln is basalt and ash with lava lying in its tubes, none of it in the Rig\'s way down and no water anywhere', lava > 0.004 && !share(kiln, M.WATER) && !share(kiln, M.FUNGUS) && inWay === 0, `${(lava * 100).toFixed(2)}% lava, ${inWay} grains in the Rig's way`);
+      ok('Magma hounds are the Kiln\'s own creature', BIO.biome('hot').crit.hound > 0 && !BIO.biome('flooded').crit.hound);
+      // lava that meets water sets to rock and the water goes up as steam; foam sets it too
+      const lab = WD.createWorld(4242, { layer: 1, last: false, biome: 'crust' }), at = (x, y) => lab.mat[y * 800 + x];
+      for (let y = 100; y < 112; y++) for (let x = 300; x < 330; x++) WD.setCell(lab, y * 800 + x, y === 111 || x === 300 || x === 329 ? M.ROCK : M.AIR);
+      for (let y = 109; y <= 110; y++) for (let x = 301; x < 329; x++) WD.setCell(lab, y * 800 + x, M.LAVA);
+      for (let y = 103; y <= 105; y++) for (let x = 312; x < 321; x++) WD.setCell(lab, y * 800 + x, M.WATER); WD.setCell(lab, 108 * 800 + 303, M.FOAM);
+      lab.awake.fill(6); for (let k = 0; k < 300; k++) { WD.step(lab); lab.awake.fill(6); }
+      let lv = 0, wt = 0, rk = 0; for (let y = 101; y <= 110; y++) for (let x = 301; x < 329; x++) { const m = at(x, y); if (m === M.LAVA) lv++; else if (m === M.WATER) wt++; else if (m === M.ROCK) rk++; }
+      ok('Water poured on lava sets it to rock and goes up as steam; foam on lava sets it too', rk >= 9 && wt < 27 && lv < 56 && at(303, 108) !== M.FOAM, `rock ${rk}, lava ${lv}, water ${wt}`); }
     const orders = new Set(); let ends = true;
-    for (let seed = 1; seed <= 40; seed++) { const o = [0, 1, 2, 3, 4].map(i => BIO.biomeOf(seed, i, 5)); ends = ends && o[0] === 'crust' && o[4] === 'living' && o.slice(1, 4).sort().join() === 'crystal,flooded,fungal'; orders.add(o.join('>')); }
-    ok('A descent is the Crust, then the Bloom, the Glass and the Sump in the order the planet\'s seed picks, then the Heart', ends && orders.size >= 5, [...orders].join(' | '));
+    for (let seed = 1; seed <= 60; seed++) { const o = [0, 1, 2, 3, 4, 5].map(i => BIO.biomeOf(seed, i, 6)); ends = ends && o[0] === 'crust' && o[5] === 'living' && o.slice(1, 5).sort().join() === 'crystal,flooded,fungal,hot'; orders.add(o.join('>')); }
+    ok('A descent is the Crust, then the Bloom, the Glass, the Sump and the Kiln in the order the planet\'s seed picks, then the Heart', ends && orders.size >= 10, `${orders.size} orders in 60 planets`);
+    { const STk = await import('../src/kr/story.js'); let ok6 = true; for (let seed = 1; seed <= 40; seed++) { const all = [0, 1, 2, 3, 4, 5].map(l => STk.logIds(seed, l, 6)), flat = all.flat(); ok6 = ok6 && new Set(flat).size === flat.length && all.every(a => a.length >= 1); }
+      ok('A six-layer descent still hands out every recording at most once, and at least one on every layer', ok6); }
     { const CRm = await import('../src/kr/critters.js'), A = CRm.ANTI;
       ok('Antibodies are the Heart\'s own creature, and how far one notices a miner follows the planet\'s mood: a kind planet\'s leave everyone be', BIO.biome('living').crit.anti > 0 && !BIO.biome('crust').crit.anti && A.sense(0.6) === 0 && A.sense(0) > 60 && A.sense(-1) > A.sense(0) && A.group(-1) > A.group(0), `${A.sense(0.6)}, ${A.sense(0)}, ${A.sense(-1)} px`); }
     { const FI = await import('../src/kr/finale.js'), STm = await import('../src/kr/story.js'), five = ['crack', 'wake', 'keep', 'truth', 'ghosts'];
@@ -96,7 +110,7 @@ try {
     // ---- what earlier crews left: two recordings to a layer ----
     const ST = await import('../src/kr/story.js'), crust = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' }), crust2 = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' });
     const room = w => w.logs.length === 2 && w.logs.every(L => { const x = Math.floor(L.x / WD.CELL), fy = Math.round(L.y / WD.CELL) - 1; for (let d = 0; d < 6; d++) if (w.mat[(fy - d) * WD.CW + x] !== M.AIR) return false; return w.mat[(fy + 1) * WD.CW + x] !== M.AIR; });
-    ok('Every kind of layer hides two recordings, each in a dry niche a miner can stand in, the same every time', [crust, bloom, glass, sump, heart].every(room) && JSON.stringify(crust.logs) === JSON.stringify(crust2.logs), [crust, bloom, glass, sump, heart].map(w => w.logs.length).join());
+    ok('Every kind of layer hides two recordings, each in a dry niche a miner can stand in, the same every time', [crust, bloom, glass, sump, kiln, heart].every(room) && JSON.stringify(crust.logs) === JSON.stringify(crust2.logs), [crust, bloom, glass, sump, kiln, heart].map(w => w.logs.length).join());
     let sorted = true; const firsts = new Set();
     for (let seed = 1; seed <= 40; seed++) { const ids = [0, 1, 2, 3].map(l => ST.logIds(seed, l, 4)), flat = ids.flat(); sorted = sorted && new Set(flat).size === 8 && flat.every(i => i >= 1 && i < ST.LOG_N) && ids[0].every(i => ST.LOGS[i].deep === 0) && ids[3].every(i => ST.LOGS[i].deep === 2) && flat.every((i, k) => !k || ST.LOGS[flat[k - 1]].deep <= ST.LOGS[i].deep); firsts.add(ids[0].join()); }
     ok('Which recordings a descent holds is the seed\'s pick: eight of the eleven, none twice, the crews that got deepest at the bottom', sorted && firsts.size > 4, `${firsts.size} different first layers in 40 planets`);
@@ -1189,6 +1203,30 @@ try {
       ok('A cave eel left high and dry dies', await waitFor(host, e => !KR.ents.has(e), eel, 20000) && await everyone(p => waitFor(p, e => !KR.ents.has(e), eel, 8000)), await kr(host, e => { const E = KR.ents.get(e); return E ? `st ${E.st} dry ${E.dry.toFixed(1)} at ${Math.round(E.x)},${Math.round(E.y)} wet ${KR.w.mat[Math.floor(E.y / 4) * 800 + Math.floor(E.x / 4)]}` : 'gone'; }, eel));
     } else ok('A cave eel in a pool leaps at a miner on the bank and bites, and everyone sees it', false, 'no room for a pool');
     await agree(() => !KR.run.traits.length && Math.abs(KR.tm.rigHeat - 1) < 0.5, null, 10000);
+  }
+  // ---- the Kiln: magma hounds run a miner down and leave embers; foam freezes one and a boot shatters it. Lava cooks a suit ----
+  {
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), F2 = friends[1], f2i = await kr(F2, () => KIT.net.myId);
+    const hostHas = async p => { const i = await kr(p, () => KIT.net.myId), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 20; y < cy; y++) for (let k = cx - 40; k <= cx + 40; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2, cx, cy }; });
+    await waitFor(F2, s => { for (let y = s.cy - 19; y < s.cy; y++) for (const dx of [-36, -18, 0, 18, 36]) if (KR.w.mat[y * 800 + s.cx + dx] !== 0) return false; return true; }, room, 15000);
+    await kr(F2, s => { KR.goto(s.x - 60, s.y); KR.suit = 1; }, room); await hostHas(F2);
+    const hid = await kr(host, s => KR.spawnEnt('hound', s.x + 70, s.y - 8), room);
+    const ran = await waitFor(host, h => { const E = KR.ents.get(h); return !!E && E.st === 1; }, hid, 10000), embers = await waitFor(host, () => [...KR.ents.values()].some(E => E.k === 'ember'), null, 10000), bit = await waitFor(F2, () => KR.suit < 0.97, null, 15000);
+    ok('A magma hound runs a miner down, leaving embers behind it, and bites; everyone sees it', ran && embers && bit && await everyone(p => waitFor(p, h => KR.ents.has(h), hid, 8000)), await kr(F2, () => `suit ${KR.suit.toFixed(2)}`) + await kr(host, h => { const E = KR.ents.get(h); return (E ? ` hound st ${E.st} at ${Math.round(E.x)},${Math.round(E.y)} v ${Math.round(E.vx)},${Math.round(E.vy)}` : ' hound gone') + `, embers ${[...KR.ents.values()].filter(e => e.k === 'ember').length}`; }, hid));
+    // frozen (foam) and kicked: it shatters
+    const at = await kr(host, ([h, s]) => { const E = KR.ents.get(h); if (!E) return null; E.x = s.x; E.y = s.y - 7; E.vx = E.vy = 0; E.st = 0; E.foam = 30; E.foamBy = null; return [E.x, E.y]; }, [hid, room]);
+    await kr(F2, s => { KR.goto(s.x - 12, s.y); KR.me.face = 1; KR.suit = 1; }, room); await hostHas(F2); await F2.bringToFront(); await pause(F2, 300);
+    await kr(F2, async () => { dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); await new Promise(r => setTimeout(r, 120)); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ' })); });
+    ok('Foam freezes a hound solid, and a boot shatters it', !!at && await waitFor(host, h => !KR.ents.has(h), hid, 8000) && await everyone(p => waitFor(p, h => !KR.ents.has(h), hid, 8000)), await kr(host, h => { const E = KR.ents.get(h); return E ? `hound at ${Math.round(E.x)},${Math.round(E.y)} foam ${(E.foam || 0).toFixed(1)}` : 'gone'; }, hid) + await kr(F2, () => `; miner at ${Math.round(KR.me.x)},${Math.round(KR.me.y)} facing ${KR.me.face}, dead ${KR.dead}`));
+    // lava on the floor: a miner standing in it loses most of a suit in two seconds
+    await kr(host, s => { for (let y = s.cy - 4; y < s.cy; y++) for (let x = s.cx + 10; x <= s.cx + 30; x++) KR.setCell(x, y, 21); }, room);
+    await waitFor(F2, s => KR.w.mat[(s.cy - 2) * 800 + s.cx + 20] === 21, room, 10000);
+    await kr(F2, s => { KR.goto(s.x + 80, s.y - 2); KR.suit = 1; }, room);
+    const cooked = await waitFor(F2, () => KR.suit < 0.7 || KR.dead > 0, null, 6000), how = await kr(F2, () => `suit ${KR.suit.toFixed(2)}, dead ${KR.dead}, at ${Math.round(KR.me.x)},${Math.round(KR.me.y)}, in ${KR.w.mat[Math.floor((KR.me.y - 3) / 4) * 800 + Math.floor(KR.me.x / 4)]}`);
+    await kr(F2, () => { KR.home(); KR.suit = 1; });
+    ok('Lava cooks a suit fast', cooked, how);
+    await kr(host, s => { for (let y = s.cy - 8; y < s.cy; y++) for (let x = s.cx - 40; x <= s.cx + 40; x++) if (KR.w.mat[y * 800 + x] === 21) KR.setCell(x, y, 0); for (const E of [...KR.ents.values()]) if (E.k === 'ember') KR.ents.delete(E.id); }, room);
   }
   // ---- relics: one strange power each, sealed in a vault on the layer; whoever takes one gives it to the character they play ----
   let relicsHeld = '{}';

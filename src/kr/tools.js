@@ -158,7 +158,7 @@ export function createTools(c) {
     const x0 = Math.max(1, step ? gx0 - 3 : Math.floor((px - r) / CELL)), x1 = Math.min(CW - 2, step ? gx0 + 2 : Math.floor((px + r) / CELL)), y0 = Math.max(1, step ? gy0 - 1 : Math.floor((py - r) / CELL)), y1 = Math.min(CH - 2, step ? gy0 : Math.floor((py + r) / CELL));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const gx = (x + 0.5) * CELL, gy = (y + 0.5) * CELL; if (!step && (gx - px) * (gx - px) + (gy - py) * (gy - py) > r * r) continue;
-      const i = y * CW + x, m = w.mat[i]; if (m !== M.AIR && m !== M.WATER) continue;
+      const i = y * CW + x, m = w.mat[i]; if (m === M.LAVA) { setCell(w, i, M.ROCK); n++; continue; } if (m !== M.AIR && m !== M.WATER) continue; // (foam on lava sets it to rock: a bridge)
       if (bodies.some(([, bx, byy]) => Math.abs(gx - bx) < 8 && gy > byy - 29 && gy < byy + 2)) continue;
       setCell(w, i, M.FOAM); n++;
     }

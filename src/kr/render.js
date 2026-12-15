@@ -18,7 +18,7 @@ precision highp float; precision highp int;
 uniform sampler2D uCells, uAtlas; uniform vec2 uCam, uView, uRig; uniform float uTime, uPulse; uniform vec3 uRim[${NMAT}]; uniform vec3 uWall, uWater, uWaterTop;
 out vec4 fragColor;
 ivec4 C(ivec2 c){ if(c.x<0||c.y<0||c.x>=${CW}||c.y>=${CH}) return ivec4(3,3,0,0); return ivec4(texelFetch(uCells,c,0)*255.0+0.5); }
-bool sol(int m){ return m != 0 && m != ${M.WATER} && m != ${M.DOOR}; }
+bool sol(int m){ return m != 0 && m != ${M.WATER} && m != ${M.LAVA} && m != ${M.DOOR}; }
 float so(ivec2 c){ return sol(C(c).r) ? 1.0 : 0.0; }
 // is this pixel rock? The four nearest grains are blended, so edges run smooth and loose grains come out round
 bool S(vec2 p){ vec2 g = p / ${CELL}.0 - 0.5; ivec2 b = ivec2(floor(g)); vec2 f = g - vec2(b);
@@ -89,6 +89,19 @@ void main(){
       bool isTop = surface && float(l.y) < wave + 1.0;
       vec3 wc = isTop ? uWaterTop : mix(fragColor.rgb, uWater, 0.7);
       fragColor = enc(wc, 0.3, isTop ? 0.35 : 0.0);
+    }
+  }
+  // lava: a slow churn of orange and gold under a skin that crusts dark and cracks, bright all through (it lights itself)
+  if (c.r == ${M.LAVA}) {
+    bool surface = U.r != ${M.LAVA} && !sU;
+    float wave = surface ? floor(sin(uTime*0.9 + float(wp.x)*0.21) * 0.9 + 0.5) : -1.0;
+    if (float(l.y) >= wave) {
+      vec2 q = vec2(wp) * 0.09 + vec2(uTime * 0.12, -uTime * 0.05);
+      float n = hsh(floor(q)) * 0.6 + hsh(floor(q * 2.3 + 7.0)) * 0.4, f = 0.5 + 0.5 * sin(uTime * 1.7 + n * 6.283);
+      vec3 lc = mix(vec3(0.85, 0.2, 0.03), vec3(1.0, 0.72, 0.22), n * 0.7 + f * 0.3);
+      bool isTop = surface && float(l.y) < wave + 1.0, crust = surface && float(l.y) < wave + 3.0 && hsh(vec2(wp.x >> 2, floor(uTime * 0.4))) > 0.55;
+      if (crust) lc = mix(vec3(0.16, 0.07, 0.05), lc, isTop ? 0.15 : 0.45);
+      fragColor = enc(lc, 0.3, crust ? 0.25 : isTop ? 1.0 : 0.55 + 0.35 * f);
     }
   }
   // an airlock curtain: a field that holds the air in and lets a suit through
@@ -202,9 +215,9 @@ export function createView(renderer, colors) {
   let dirty0 = 0, dirty1 = CH - 1, first = true;
   // alpha says where a grain sits: 1 deep in rock, 2 well out in the open (every grain within two is the same), else 0 near an edge
   const mark = new Uint8Array(CW * CH); let todo = [];
-  const isSol = m => m !== 0 && m !== M.WATER && m !== M.DOOR;
+  const isSol = m => m !== 0 && m !== M.WATER && m !== M.LAVA && m !== M.DOOR;
   function flag(w, i) {
-    const x = i % CW, y = (i / CW) | 0, mat = w.mat, m = mat[i]; if (x < 2 || y < 2 || x >= CW - 2 || y >= CH - 2 || m === M.WATER || m === M.DOOR) return 0;
+    const x = i % CW, y = (i / CW) | 0, mat = w.mat, m = mat[i]; if (x < 2 || y < 2 || x >= CW - 2 || y >= CH - 2 || m === M.WATER || m === M.LAVA || m === M.DOOR) return 0;
     const s = isSol(m);
     for (let j = -2; j <= 2; j++) { const o = i + j * CW; for (let k = -2; k <= 2; k++) { const q = mat[o + k]; if (s ? !isSol(q) : q !== 0) return 0; } }
     return s ? 1 : 2;
