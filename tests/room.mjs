@@ -109,6 +109,21 @@ try {
     const orders = new Set(); let ends = true;
     for (let seed = 1; seed <= 60; seed++) { const o = [0, 1, 2, 3, 4, 5, 6].map(i => BIO.biomeOf(seed, i, 7)); ends = ends && o[0] === 'crust' && o[6] === 'living' && o.slice(1, 6).sort().join() === 'crystal,flooded,fungal,hot,ruins'; orders.add(o.join('>')); }
     ok('A descent is the Crust, then the Bloom, the Glass, the Sump, the Kiln and the Works in the order the planet\'s seed picks, then the Heart', ends && orders.size >= 10, `${orders.size} orders in 60 planets`);
+    { const SG = await import('../src/kr/sing.js'), solid = [M.DIRT, M.ROCK, M.BED, M.SAND, M.ORE, M.ICE, M.METAL, M.ALLOY, M.FUNGUS, M.FLESH, M.BONE], voices = solid.map(m => SG.voiceOf(m, 7, 2, 100).join());
+      const tune = (sd, l) => [...Array(32).keys()].map(r => SG.noteOf(sd, l, 400 + r).toFixed(4)), a = tune(7, 2), steps = new Set(a.map(r => Math.round(Math.log2(r / 0.75) * 12)));
+      ok('The drill sings: every material has its own voice under the bit, and crystal rings one tune for each planet and layer, a phrase of a pentatonic scale over and over, the same on every machine', new Set(voices).size === voices.length && SG.voiceOf(M.CRYST, 7, 2, 400)[0] === 'bell' && !SG.voiceOf(M.AIR, 7, 2, 1) && [...steps].every(n => [0, 2, 4, 7, 9, 12, 14, 16].includes(n)) && steps.size >= 3 && a.join() === tune(7, 2).join() && a.slice(0, 16).join() === a.slice(16).join() && a.join() !== tune(8, 2).join() && a.join() !== tune(7, 3).join(), [...steps].join(' ')); }
+    { const EC = await import('../src/kr/echo.js'), run = (E, at, secs) => { const said = []; for (let t = 0; t < secs; t += 0.05) { const k = EC.stepEcho(E, typeof at === 'function' ? at(E) : at, 0.05); if (k) said.push(k); } return said; };
+      const E = EC.echoAt(400, 300, { seed: 7, layer: 2, i: 0, biome: 'flooded', tgt: { x: 600, y: 260 } }), far = { x: 2000, y: 300 }, x0 = E.figs[0].x;
+      const s0 = run(E, far, 5), near = run(E, { x: 410, y: 290 }, EC.ECHO.rec + 0.2), s1 = E.st;
+      const lead = run(E, F => ({ x: F.figs[0].x - 40, y: F.figs[0].y }), 2), mid = E.figs[0].x, left = run(E, far, 3), still = E.figs[0].x, s2 = E.st;
+      const rest = run(E, F => ({ x: F.figs[0].x - 30, y: F.figs[0].y }), 40);
+      ok('An echo of an older crew waits for somebody to come near, stands where they stood, then sets off for what they found, stops and waits when the follower falls behind, and goes on', !s0.length && E.figs[0].x !== undefined && near.join() === 'start,go' && s1 === 2 && mid > x0 + 40 && left.includes('wait') && Math.abs(still - mid) < 3 && s2 === 2 && rest.includes('on') && rest.includes('here'), `${near} | ${left} | ${rest}`);
+      ok('At what they found the echo stops, then they die the way that layer kills (the Sump drowns them) and fade away for good', rest.slice(-3).join() === 'here,die,gone' && E.st === 6 && E.a === 0 && E.how === 'drowned' && E.figs.every(F => F.down === 1) && !run(E, { x: 600, y: 260 }, 3).length, rest.join());
+      const P = EC.echoAt(100, 100, { biome: 'hot', crew: [{ name: 'Zed', row: 2 }, { name: 'Ann', row: 5 }, { name: 'Bo', row: 0 }] }), ps = run(P, { x: 100, y: 100 }, 20), xs = P.figs.map(F => Math.round(F.x));
+      const n = new Set([...Array(40).keys()].map(i => EC.echoAt(0, 0, { seed: 9, layer: 1, i }).figs.length)), far2 = EC.echoAt(0, 0, { tgt: { x: 5000, y: 0 } });
+      ok('A lost crew\'s echo at its wreck is that crew, every one of them in their own suit: they climb out, spread along the floor and die where they stand (the Kiln burns them); an older crew is one to three, and a target too far off is not led to', ps.join() === 'start,die,gone' && P.figs.map(F => F.row).join() === '2,5,0' && P.names.join() === 'Zed,Ann,Bo' && xs[2] - xs[0] >= 30 && P.how === 'burned' && [...n].sort().join() === '1,2,3' && !far2.tgt, `${ps} x ${xs}`);
+      const v = { x: 900, y: 300 }, sp = [{ x: 400, y: 300 }, { x: 500, y: 320 }, { x: 1300, y: 300 }], picks = [...Array(30).keys()].map(i => EC.echoTarget(400, 300, { seed: 3, layer: 1, i, spots: sp, vault: v }));
+      ok('An echo leads to the vault or to the nearest other niche (never its own), by the niche', picks.some(q => q === v || (q && q.x === 900)) && picks.some(q => q && q.x === 500) && picks.every(q => q && q.x !== 400) && EC.echoTarget(400, 300, { spots: sp })?.x === 500 && EC.echoTarget(400, 300, { spots: [sp[0]] }) === null, picks.map(q => q && q.x).join(' ')); }
     { const STk = await import('../src/kr/story.js'); let ok6 = true; for (let seed = 1; seed <= 40; seed++) { const all = [0, 1, 2, 3, 4, 5, 6].map(l => STk.logIds(seed, l, 7)), flat = all.flat(); ok6 = ok6 && new Set(flat).size === flat.length && all.every(a => a.length >= 1); }
       ok('A seven-layer descent still hands out every recording at most once, and at least one on every layer', ok6); }
     { const CRm = await import('../src/kr/critters.js'), A = CRm.ANTI;
@@ -641,6 +656,11 @@ try {
   await f2.screenshot({ path: 'tests/out/wreck.png' });
   await waitFor(f2, () => KR.t > KR.menuT, null, 8000); await f2.keyboard.press('KeyE');
   ok('Use again stops the recording', await waitFor(f2, () => document.querySelector('.kr-log').hidden, null, 8000));
+  { const i = await kr(f2, () => { KR.echoOn = true; return KR.makeEcho(KR.me.x + 30, KR.me.y, { x: KR.me.x + 160, y: KR.me.y - 20 }); });
+    const went = await waitFor(f2, i => { const E = KR.echoes[i]; return E.st === 2 && E.figs[0].x > E.x + 15 && /An echo/.test(document.querySelector('.nk-feed').textContent) && /The echo sets off/.test(document.querySelector('.nk-feed').textContent); }, i, 15000);
+    const st = await kr(f2, i => { const E = KR.echoes[i]; return [E.st, Math.round(E.figs[0].x - E.x), E.figs.length, E.how]; }, i), elsewhere = await kr(host, () => (KR.echoes || []).filter(E => E.st > 0).length);
+    ok('An echo of an older crew starts when a miner comes near it, on that miner\'s own machine only: they stand a moment, then the one in front sets off for what they found', went && !elsewhere, `${st} | started on the host: ${elsewhere}`);
+    await kr(f2, i => { KR.echoes.splice(i, 1); KR.echoOn = false; }, i); }
 
   // ---- the story: what earlier crews left, the log book, and the planet's mood ----
   ok('The flight recorder is now in the descent\'s log on every machine, and in each browser\'s log book', (await Promise.all(all.map(p => waitFor(p, () => KR.run.logs.includes(0) && JSON.parse(localStorage.getItem('kr-book') || '[]').includes(0), null, 10000)))).every(Boolean));

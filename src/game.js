@@ -10,6 +10,8 @@ import { CONFIG, TEST } from './kit/config.js';
 import { Interp } from './kit/net.js';
 import { showResults } from './kit/ui.js';
 import { sfx, loadSound } from './kit/audio.js';
+import { voiceOf, noteOf } from './kr/sing.js';
+import { echoAt, echoTarget, stepEcho } from './kr/echo.js';
 import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, lavaPx, matPx, setCell, fillDisc, heal, garden, cathedral, furnace, cistern, armory, NEST_SILL, RIG_W } from './kr/world.js';
 import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon, relicIcon } from './kr/art.js';
@@ -132,6 +134,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     return null;
   };
+  G.makeEcho = (x, y, tgt = null, crew = null) => { const E = echoAt(x, y, { seed: G.run.seed, layer: G.run.layer, i: (G.echoes || []).length + 50, biome: G.w.biome, tgt, crew }); (G.echoes = G.echoes || []).push(E); return G.echoes.length - 1; }; // (tests: an echo of its own, with KR.echoOn)
   G.makePool = (far = 0) => { // (tests: a sealed room, half of it a pool of water, a rock bank to stand on beside it at the water's level)
     const w = G.w, okAt = i => { const m = w.mat[i]; return m === M.DIRT || m === M.ROCK || m === M.FLESH; }, rx = G.rig.cx, br = far ? bridgeSpot(3) : null;
     for (let cy = 190; cy < CH - 30; cy += 6) for (let cx = 40; cx < CW - 80; cx += 6) {
@@ -2357,7 +2360,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } if (G.cardSeed !== G.run.seed || !layer) { G.cards = []; G.cardSeed = G.run.seed; } /* (the camp nights' postcards: this browser's, for the wall) */ G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
     const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers), traits: G.run.traits, logN: logIds(G.run.seed, layer, layers, G.run.traits.includes('old')).length, past: layer === pastLayer(G.run) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath || w.gate) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.flood = null; G.outNow = false;
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
-    RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots(); G.pastSpot = w.past ? { past: 1, id: -1, x: w.past.x, y: w.past.y } : null; G.pastHeard = false;
+    RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots(); G.pastSpot = w.past ? { past: 1, id: -1, x: w.past.x, y: w.past.y } : null; G.pastHeard = false; G.echoes = makeEchoes();
     G.fin = null; G.finC = null; G.hwarn = null; G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.windUsed = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
     G.team = { hits: 0, found: false }; G.stats = {}; for (const P of G.players.values()) P.tag && P.tag.remove(); G.players.clear();
     if (net.host) { for (const b of w.boulders) spawnEnt('boulder', b.x, b.y); for (const l of w.loot) spawnEnt(l.k, l.x, l.y); if (w.vault) { const r = relicOf(G.run.seed, layer); if (!Object.values(G.run.rl).includes(r)) spawnEnt('relic', w.vault.x, w.vault.y - 5).rl = r; } for (const g of w.geodes) for (let k = 0; k < 3; k++) spawnEnt('shard', g.x + (k - 1) * 9, g.y); if (!TEST) { seedCrawlers(); if (w.biome === 'fungal') seedWalkers(); if (G.run.traits.includes('drowned') || w.biome === 'flooded') seedEels(); if (w.biome === 'hot') seedHounds(); seedMachines(); spawnQueen(); spawnBrood(); spawnFerry(); spawnWard(); } }
@@ -2524,6 +2527,37 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
   // every recorder in this layer, and the one a miner is standing at
   const logSpots = () => { const w = G.w, out = []; if (w.site && w.site.box) out.push({ id: 0, x: w.site.box.x, y: w.site.box.y }); const ids = logIds(G.run.seed, G.run.layer, G.run.layers, G.run.traits.includes('old')); (w.logs || []).forEach((L, k) => { if (ids[k] != null) out.push({ id: ids[k], x: L.x, y: L.y }); }); return out; };
+  // echoes (src/kr/echo.js): one at each of an older crew's niches, leading to the vault or the next niche, and one at an old
+  // crew's wreck with that crew in it. This machine's own: they start when this miner comes near, and nothing is sent
+  const makeEchoes = () => {
+    const w = G.w, R0 = G.run, nich = G.spots.filter(s => s.id > 0), out = nich.map((s, i) => echoAt(s.x, s.y, { seed: R0.seed, layer: R0.layer, i, biome: w.biome, tgt: echoTarget(s.x, s.y, { seed: R0.seed, layer: R0.layer, i, spots: nich, vault: w.vault }) }));
+    if (G.pastSpot && R0.past) out.push(echoAt(G.pastSpot.x, G.pastSpot.y, { biome: w.biome, crew: R0.past.crew.map((c, k) => { const q = CREW.findIndex(x => x.name === c.who); return { name: c.name, row: (q >= 0 ? q : k) % colors.length }; }) }));
+    return out;
+  };
+  const ECHO_SAY = { go: 'The echo sets off. Follow it: it is going where they went', wait: 'The echo has stopped. It is waiting for you', here: 'The echo stops here. Whatever they found, it is close' };
+  function echoStep(dt) {
+    if (!G.echoes || G.intro || G.over || (TEST && !G.echoOn)) return;
+    const B = G.me, me = { x: B.x, y: B.y - 13 };
+    for (const E of G.echoes) {
+      const k = stepEcho(E, me, dt); if (!k) continue;
+      if (k === 'start') { sfx('bell0', 0.3, E.past ? 0.42 : 0.5); feed(E.past ? `<span class="poop">An echo.</span> Your old crew, ${esc(E.names.join(', '))}, climbing out of their Rig one more time` : `<span class="poop">An echo.</span> ${E.figs.length > 1 ? 'An older crew, faint as breath, living' : 'One of an older crew, faint as breath, living'} their last minutes again${G.echoSaid ? '' : '. Watch them, or follow them'}`); G.echoSaid = true; }
+      else if (k === 'die') { feed(`<span class="poop">${esc(E.say)}.</span>${E.past && G.run.past.end ? ' ' + esc(G.run.past.end) + '.' : ''}`); }
+      else if (ECHO_SAY[k] && !(k === 'wait' && E.saidWait)) { if (k === 'wait') E.saidWait = true; feed(`<span class="poop">${ECHO_SAY[k]}.</span>`); }
+    }
+  }
+  // an echo: the figures pale and see-through (they flicker more as they fade), and how they died around them
+  const ECHO_FX = { buried: [[0.48, 0.42, 0.36], -40, 0, 60, 260, 0], spores: [[0.62, 0.82, 0.3], -16, 18, -8, -12, 1], glass: [[0.75, 0.95, 1], -46, 0, 80, 320, 1], drowned: [[0.5, 0.75, 1], -6, 6, -20, -60, 1], burned: [[1, 0.55, 0.15], -10, 10, -30, -80, 1], shot: [[1, 0.25, 0.15], -16, 90, 0, 0, 1], eaten: [[0.55, 0.08, 0.1], -14, 40, -10, 0, 0] };
+  function drawEcho(E, dt) {
+    const tint = E.past ? [0.45, 0.72, 0.56] : [0.78, 0.6, 0.36], fx = ECHO_FX[E.how] || ECHO_FX.buried;
+    E.figs.forEach((F, k) => {
+      if (Math.random() > 0.3 + 0.7 * E.a) return; // (fading: there less and less)
+      const bob = E.st === 2 || E.st === 3 ? Math.round(Math.sin(G.t * 2.6 + k * 1.3) * 1.5) : 0, fr = F.mv ? 1 + ((Math.floor(G.t * 6) + k) & 1) : 0, u = fr * MINER.cw + 3, v = F.row * MINER.ch + 2, flip = F.f < 0;
+      if (F.down > 0) { const sink = Math.round(F.down * 15); view.sprite(F.x - 9, F.y - 30 + sink, [u, v, 18, 30 - sink], flip, tint, true); }
+      else view.sprite(F.x - 9, F.y - 30 + bob, [u, v, 18, 30], flip, tint, true);
+      view.light(F.x, F.y - 15, 3, tint, 0.3 * E.a);
+      if (E.st === 4 && Math.random() < dt * 18) { const [c, oy, vx, vy, g, gl] = fx; part(F.x + (Math.random() - 0.5) * 14, F.y - 15 + oy + Math.random() * 8, (Math.random() - 0.5) * vx * 2, vy * (0.6 + Math.random() * 0.8), c, { t: 0.7, g, gl: !!gl }); }
+    });
+  }
   const nearLog = () => { if (G.over) return null; const B = G.me, P = G.pastSpot; for (const L of G.spots) if (Math.abs(B.x - L.x) < 16 && Math.abs(B.y - L.y) < 20) return L; if (P && G.run.past && Math.abs(B.x - P.x) < 16 && Math.abs(B.y - P.y) < 20) return P; return null; };
   const scratched = id => /^Scratched/.test(LOGS[id].what);
   function promptFor(T) {
@@ -2770,6 +2804,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (scratched(L.id)) { for (let k = 0; k < 11; k++) view.rect(L.x - 16 + k * 3, L.y - 38 + (k * 5) % 4, 1, 6 + (k * 3) % 4, [0.9, 0.86, 0.78]); view.rect(L.x - 17, L.y - 33, 33, 1, [0.9, 0.86, 0.78]); view.light(L.x, L.y - 32, 3.5, [0.85, 0.85, 1], found ? 0.2 : 0.45); continue; }
       view.sprite(L.x - 6, L.y - 9, SP.box[bl && !found ? 1 : 0]); if (found) view.light(L.x + 3, L.y - 5, 2, [0.3, 1, 0.5], 0.25); else if (bl) view.light(L.x + 3, L.y - 5, 3, [1, 0.72, 0.2], 0.8);
     }
+    if (G.echoes) for (const E of G.echoes) if (E.st && E.st < 6) drawEcho(E, dt);
     if (G.pastSpot && G.run.past) { const L = G.pastSpot, bl = (G.t * 0.9) % 1 < 0.25; view.sprite(L.x - 6, L.y - 9, SP.box[bl && !G.pastHeard ? 1 : 0]); if (!G.pastHeard && bl) view.light(L.x + 3, L.y - 5, 3, [0.6, 0.85, 1], 0.8); else view.light(L.x + 3, L.y - 5, 2, [0.6, 0.85, 1], 0.3); }
     // the crash site: the recorder's light blinks, and what is left of the fires
     if (w.site) {
@@ -2904,6 +2939,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if (G.blind > 0.01) { const p = view.toScreen(B.x, B.y - 14); sporeEl.hidden = false; sporeEl.style.opacity = G.blind.toFixed(2); sporeEl.style.background = `radial-gradient(circle at ${Math.round(p.x)}px ${Math.round(p.y)}px, rgba(110,140,50,0.3) 0, rgba(74,104,36,0.93) 9vmin, rgba(38,60,20,0.98) 24vmin)`; if (inC && G.blind > 0.5 && G.t - (G.sporeBarkT ?? -99) > 25) { G.sporeBarkT = G.t; net.send({ t: 'bark', k: 'spores' }); } if (inC && !G.sporeSaid) { G.sporeSaid = true; feed('<span class="poop">Spores.</span> You can\'t see and your filters are clogging. Get out of the cloud, or burn it off'); } }
       else if (!sporeEl.hidden) sporeEl.hidden = true; }
     if (R.drop > 0 && !G.over) { const out = !aboard && !G.dead, n = Math.ceil(R.drop), key = n + (out ? 'o' : 'i'); if (dropEl._k !== key) { dropEl._k = key; dropEl.className = 'kr-drop' + (out ? ' out' : ''); dropEl.innerHTML = `DROP IN ${n}<small>${out ? 'You are outside. Get aboard or get left behind' : 'Aboard. Hold on to something'}</small>`; } dropEl.hidden = false; } else if (!dropEl.hidden) { dropEl.hidden = true; dropEl._k = ''; }
+    echoStep(dt);
     const T = G.near, nearHeart = hd < 4.5, nearRock = [...G.ents.values()].some(E => E.k === 'boulder' && Math.hypot(E.x - B.x, E.y - B.y + 10) < 26);
     if (G.intro) hud.prompt(null);
     else if (T) hud.prompt(...promptFor(T));
@@ -2968,7 +3004,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
         if (G.toolT > 0) break;
         G.toolT = BURN_DT; net.send({ t: 'dig', a, x: r1(B.x), y: r1(B.y) });
         // what it is on, by my own copy of the grains: the sound of it, and whether a level tunnel is being cut (then the boots wait for the face)
-        let n = 0, hard = 0; scanBurn(G.w, B.x, B.y - BURN_UP, dx, dy, (i, m) => { if (MAT[m].hard) n++; else hard++; });
+        let n = 0, hard = 0, cry = -1; scanBurn(G.w, B.x, B.y - BURN_UP, dx, dy, (i, m) => { if (MAT[m].hard) n++; else hard++; if (m === M.CRYST) cry = (i / CW) | 0; });
+        if (cry >= 0 && cry >> 1 !== G.burnNote) { G.burnNote = cry >> 1; sfx('bell0', 0.28, noteOf(G.run.seed, G.run.layer, cry)); } // (crystal rings under the burner too)
         G.burnFlat = n > 0 && burnKind(dx, dy) === 0;
         if ((G.humT || 0) < G.t) {
           G.humT = G.t + 0.3; play('burn', n ? 0.5 : 0.22, n ? 1 : 1.5);
@@ -3113,7 +3150,13 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     // the drill head, turning
     for (let k = 0; k < 13; k++) view.sprite(x0 + k * 16, y0 + p.h, drillFrame(turning ? Math.floor(t * 14) + k : k));
     if (turning && Math.random() < 0.5) { const sx = x0 + Math.random() * p.w, sy = y0 + p.h + RIG.BIT * CELL; if (bodyPx(G.w, sx, sy + 2)) { sparks(sx, sy, 2); if (Math.random() < 0.3) debris(sx, sy, matPx(G.w, sx, sy + 2), 2, 2); } }
-    if (turning && (G.grindT || 0) < t) { G.grindT = t + 0.3; playAt('mine', x0 + p.w / 2, y0 + p.h, 0.3, 0.55); }
+    if (turning) { // the drill sings: the voice of what is under the bit, and a note for each pair of rows of crystal it goes through
+      const cx = Math.floor((x0 + p.w / 2) / CELL), r0 = Math.floor((y0 + p.h) / CELL) + RIG.BIT; let row = r0, m = 0;
+      for (; row < r0 + 4 && row < CH; row++) { m = G.w.mat[row * CW + cx]; if (m) break; }
+      const v = voiceOf(m, G.run.seed, G.run.layer, row), B = G.me, near = B ? Math.max(0, 1 - Math.hypot(B.x - x0 - p.w / 2, B.y - y0 - p.h) / 420) : 0;
+      if (v && v[0] === 'bell') { if (row >> 1 !== G.noteRow && near > 0) { G.noteRow = row >> 1; sfx('bell0', 0.45 * near, v[1]); } if ((G.grindT || 0) < t) { G.grindT = t + 0.3; playAt('glass', x0 + p.w / 2, y0 + p.h, 0.18, 0.7); } }
+      else if ((G.grindT || 0) < t) { G.grindT = t + 0.3; const [k, rate] = v || ['mine', 0.55]; playAt(k, x0 + p.w / 2, y0 + p.h, k === 'mine' ? 0.3 : 0.22, rate); }
+    }
     if (R.heat > 0.8 && Math.random() < 0.3) steam(x0 + 132, y0 + F3 - 50, 1);
     // holes in the hull
     for (const b of R.breaches) { const q = RIG.breachPx(R, b); view.sprite(q.x - 6, q.y - 8, RG.breach); if (Math.random() < 0.2) steam(q.x, q.y, 1); }
