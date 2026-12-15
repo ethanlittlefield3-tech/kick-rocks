@@ -9,7 +9,7 @@ export const cleanEntry = e => {
   const depth = Number.isFinite(e.depth) ? Math.max(0, Math.min(99999, Math.round(e.depth))) : 0;
   const at = /^\d{4}-\d{2}-\d{2}$/.test(e.at) ? e.at : '';
   if (!crew.length) return null; // (a crew of nobody was never a crew)
-  return { at, planet: str(e.planet, 60), crew, depth, layer: Number.isInteger(e.layer) ? Math.max(0, Math.min(16, e.layer)) : 0, layers: Number.isInteger(e.layers) ? Math.max(1, Math.min(16, e.layers)) : 1, end: str(e.end, 40), won: !!e.won, best: str(e.best, 140), cards: Array.isArray(e.cards) ? e.cards.slice(-3).filter(c => c && typeof c.u === 'string' && c.u.length < CARD_MAX && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.u)).map(c => ({ u: c.u, l: Number.isInteger(c.l) ? Math.max(0, Math.min(16, c.l)) : 0 })) : [] };
+  return { at, planet: str(e.planet, 60), crew, depth, layer: Number.isInteger(e.layer) ? Math.max(0, Math.min(16, e.layer)) : 0, layers: Number.isInteger(e.layers) ? Math.max(1, Math.min(16, e.layers)) : 1, end: str(e.end, 40), won: !!e.won, deep: Number.isInteger(e.deep) ? Math.max(0, Math.min(3, e.deep)) : 0, best: str(e.best, 140), cards: Array.isArray(e.cards) ? e.cards.slice(-3).filter(c => c && typeof c.u === 'string' && c.u.length < CARD_MAX && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.u)).map(c => ({ u: c.u, l: Number.isInteger(c.l) ? Math.max(0, Math.min(16, c.l)) : 0 })) : [] };
 };
 export function readWall() { try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a.map(cleanEntry).filter(Boolean).slice(0, MOST) : []; } catch (e) { return []; } }
 export function addToWall(entry) {

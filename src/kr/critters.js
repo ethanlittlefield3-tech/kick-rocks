@@ -265,7 +265,7 @@ function stepTurret(E, dt, ctx) {
   if (E.st === 0) { if (T) { E.st = 1; E.ft = TURRET.aim; ctx.fx({ k: 'mwake', x: Math.round(E.x), y: Math.round(E.y) }); ctx.say('turret'); } return; }
   if (!T) { E.ft = Math.max(E.ft, TURRET.aim * 0.5); return; }
   E.a = Math.atan2(T.y - E.y, T.x - E.x); E.f = T.x < E.x ? 1 : 0;
-  if ((E.ft -= dt) <= 0) { E.ft = TURRET.every; ctx.bolt(E, E.a); }
+  if ((E.ft -= dt) <= 0) { E.ft = E.every || TURRET.every; ctx.bolt(E, E.a); } /* (every: a kit turret of a mastered hand fires faster) */
 }
 function stepStrider(E, dt, ctx) {
   const { w } = ctx, r = CRITTER.strider.r; ctx.fall(E, dt);

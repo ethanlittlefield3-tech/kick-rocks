@@ -1002,7 +1002,7 @@ export function checksum(w) { let h = 2166136261; for (let i = 0; i < NC; i++) h
 // a grain comes back only into air, with rock on at least two sides (now and then on one), once it was dug before
 // `before` (on the world's clock, `w.now`), and where `clear(x, y)` says nothing is in the way. Returns how many grains
 // closed, and where one was. Host only, so it may use Math.random.
-function dugOut(w, i, m) { if (!HEALS[m]) return; if (!w.was[i]) w.dug.push(i, w.now); w.was[i] = m; }
+export function dugOut(w, i, m) { if (!HEALS[m]) return; if (!w.was[i]) w.dug.push(i, w.now); w.was[i] = m; }
 export function heal(w, n, before, clear) {
   const D = w.dug, out = { n: 0, x: 0, y: 0 }; if (!D.length || n <= 0) return out;
   let at = w.healAt < D.length ? w.healAt : 0, gone = 0;
@@ -1021,3 +1021,31 @@ export function heal(w, n, before, clear) {
   if (gone > 300) { let k = 0; for (let j = 0; j < D.length; j += 2) if (D[j] >= 0) { D[k++] = D[j]; D[k++] = D[j + 1]; } D.length = k; w.healAt = 0; } // tidy the list now and then
   return out;
 }
+
+// ---- the gadgets' work on the grains (host only) ----
+// the tuning fork: every crystal grain in a cone along the aim (reach px, cos of the half angle) shatters. Answers how many
+export function ring(w, x, y, ax, ay, reach, cosHalf) {
+  let n = 0; const x0 = Math.max(1, Math.floor((x - reach) / CELL)), x1 = Math.min(CW - 2, Math.floor((x + reach) / CELL)), y0 = Math.max(1, Math.floor((y - reach) / CELL)), y1 = Math.min(CH - 2, Math.floor((y + reach) / CELL));
+  for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+    const dx = (gx + 0.5) * CELL - x, dy = (gy + 0.5) * CELL - y, d = Math.hypot(dx, dy); if (d > reach || d < 2 || (dx * ax + dy * ay) / d < cosHalf) continue;
+    const i = gy * CW + gx; if (w.mat[i] !== M.CRYST) continue; dugOut(w, i, M.CRYST); setCell(w, i, M.AIR); n++;
+  }
+  return n;
+}
+// the cryo gun: in a disc, water freezes to ice and lava sets to rock. Answers how many
+export function freeze(w, x, y, r) {
+  let n = 0; const x0 = Math.max(1, Math.floor((x - r) / CELL)), x1 = Math.min(CW - 2, Math.floor((x + r) / CELL)), y0 = Math.max(1, Math.floor((y - r) / CELL)), y1 = Math.min(CH - 2, Math.floor((y + r) / CELL));
+  for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+    if (Math.hypot((gx + 0.5) * CELL - x, (gy + 0.5) * CELL - y) > r) continue;
+    const i = gy * CW + gx, m = w.mat[i]; if (m === M.WATER) { setCell(w, i, M.ICE); n++; } else if (m === M.LAVA) { setCell(w, i, M.ROCK); n++; }
+  }
+  return n;
+}
+// the arc prod: the water that touches a point (within 3 grains), followed grain to grain up to most grains. Answers a Set of grain indexes (empty: no water there)
+export function waterBody(w, x, y, most) {
+  const out = new Set(), gx = Math.floor(x / CELL), gy = Math.floor(y / CELL), q = [];
+  for (let j = -3; j <= 3 && !q.length; j++) for (let i = -3; i <= 3; i++) { const k = (gy + j) * CW + gx + i; if (gx + i > 0 && gx + i < CW - 1 && gy + j > 0 && gy + j < CH - 1 && w.mat[k] === M.WATER) { q.push(k); out.add(k); break; } }
+  while (q.length && out.size < most) { const k = q.shift(); for (const d of [1, -1, CW, -CW]) { const n = k + d; if (n > 0 && n < w.mat.length && !out.has(n) && w.mat[n] === M.WATER) { out.add(n); q.push(n); } } }
+  return out;
+}
+

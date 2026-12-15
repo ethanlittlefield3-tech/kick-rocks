@@ -17,9 +17,16 @@ export const TOOLS = {
   grapple: { name: 'Grapple', blurb: 'Hook rock and reel in. Hook a loose thing, or a friend, and yank.' },
   foam: { name: 'Foam gun', blurb: 'Sprays foam that sets hard: plugs, steps, bridges, stuck creatures.', ammo: 40, unit: '' },
   launcher: { name: 'Ore launcher', blurb: 'Fires chunks out of your pack. Feed the drill from across the cave.' },
+  // the gadgets (unlocks.js): won from the guardians, kept between descents, on the rack once unlocked
+  flare: { name: 'Flare gun', blurb: 'Fires a flare that sticks where it lands and burns bright for a long while. Everything hungry comes to look.', ammo: 5, unit: '', gadget: 1 },
+  pod: { name: 'Spore lobber', blurb: 'Lobs a pod that bursts into a spore cloud. Creatures in it reel blind; so would you.', ammo: 3, unit: '', gadget: 1 },
+  fork: { name: 'Tuning fork', blurb: 'Rings a note that shatters crystal in front of you and leaves anything alive there ringing too.', gadget: 1 },
+  prod: { name: 'Arc prod', blurb: 'A shock up close. Touch it to water and the whole pool lights up with whatever swims in it. Battery.', gadget: 1 },
+  cryo: { name: 'Cryo gun', blurb: 'Sprays cold: water freezes, lava sets to rock, creatures stiffen and stop.', ammo: 30, unit: '', gadget: 1 },
+  kit: { name: 'Turret kit', blurb: 'Sets down a little turret of the Works\' own make that shoots creatures for a minute. Two kits.', ammo: 2, unit: '', gadget: 1 },
 };
 export const DEFAULT_BELT = ['jack', 'charge'];
-export const fullAmmo = () => ({ charge: TOOLS.charge.ammo, foam: TOOLS.foam.ammo });
+export const fullAmmo = () => ({ charge: TOOLS.charge.ammo, foam: TOOLS.foam.ammo, flare: TOOLS.flare.ammo, pod: TOOLS.pod.ammo, cryo: TOOLS.cryo.ammo, kit: TOOLS.kit.ammo });
 export const REACH = 30;          // how far a jackhammer reaches from the chest
 export const CUT_REACH = 48, LANCE_START = 34, LANCE_LEN = 64, HOOK_RANGE = 190, BLAST_R = 40;
 const r1 = v => Math.round(v * 10) / 10;
@@ -94,6 +101,7 @@ export function createTools(c) {
         c.fx({ k: 'hook', x: r1(E.x), y: r1(E.y), by: from });
         return true;
       }
+      default: return c.gadget ? c.gadget(from, m, cx, cy, ax, ay, sk, muzzle) : undefined; // (the gadgets: hostGadget in game.js)
     }
   };
 

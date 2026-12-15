@@ -2,6 +2,7 @@
 // Both come from the planet's seed, so every machine works them out the same and nothing goes over the network (a test can
 // hand the traits over in the start message instead: `tr`). Three traits change how the rock is made (world.js reads
 // w.traits: hollow, drowned, old); three change how it behaves (game.js: feverish, restless, hungry).
+import { NASTY } from './deeper.js';
 const h = (a, b) => { let x = (Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263)) >>> 0; x = Math.imul(x ^ (x >>> 13), 1274126177) >>> 0; return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 
 export const TRAITS = {
@@ -12,7 +13,8 @@ export const TRAITS = {
   restless: { name: 'Restless', does: 'Quakes every few minutes shake rock loose from the roofs' },
   hungry: { name: 'Hungry', does: 'Its creatures eat loose ore, and there are more of them' },
 };
-export const TRAIT_IDS = Object.keys(TRAITS);
+export const TRAIT_IDS = Object.keys(TRAITS); // (the ones any planet may roll)
+Object.assign(TRAITS, NASTY); // (and the nastier ones only a Deeper descent brings: deeper.js)
 // numbers the traits change by
 export const TR = {
   hollow: 0.05,           // how much lower the cave line is (more of the noise is air)

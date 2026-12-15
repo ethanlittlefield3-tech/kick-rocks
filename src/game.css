@@ -74,6 +74,7 @@ body[data-device="touch"] .kr-build { bottom: calc(max(8px, env(safe-area-inset-
 .kr-tool b { color: #ffe9a8; font-weight: 400; font-size: 20px; } .kr-tool em { font-style: normal; font-size: 13px; color: #06100b; background: #ffd23f; padding: 0 4px; margin-left: 6px; } .kr-tool em:empty { display: none; }
 .kr-tool span { display: block; font-size: 15px; color: #7fc79f; }
 .kr-tool small { display: block; font-size: 13px; color: #ffd23f; margin-top: 1px; } .kr-tool small i { font-style: normal; color: #06100b; background: #ffd23f; padding: 0 4px; margin-right: 5px; } .kr-tool small u { text-decoration: none; color: #5f9d7c; }
+.kr-tool.locked { cursor: default; border-style: dashed; opacity: .55; } .kr-tool.locked canvas { filter: grayscale(1) brightness(.6); } .kr-tool.locked em { background: #2c5a41; color: #b9f5cf; } .kr-tool.locked:hover { border-color: #1d3d2c; }
 .kr-tool.own { cursor: default; border-style: dashed; } .kr-tool.own:hover { border-color: #1d3d2c; }
 .kr-tool.on { border-color: #ffd23f; background: #18260f; } .kr-tool:hover, .kr-tool.nk-foc { border-color: #5fd08a; } .kr-tool.on:hover, .kr-tool.on.nk-foc { border-color: #fff2b0; }
 .kr-locker-f { margin-top: 8px; text-align: right; } .kr-close { font: 20px KPixel, monospace; color: #06100b; background: #5fd08a; border: 0; padding: 4px 18px 6px; cursor: pointer; }

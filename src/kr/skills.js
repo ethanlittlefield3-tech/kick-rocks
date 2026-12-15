@@ -188,8 +188,9 @@ export const givePoints = (sk, n, only) => { const o = {}; for (const c in TREES
 
 // one character's numbers. Multipliers start at 1 and adders at 0, so `st.dig` is always safe to multiply by.
 const MULS = ['dig', 'jack', 'lance', 'heat', 'batt', 'speed', 'jump', 'fall', 'pin', 'air', 'under', 'murk', 'armor', 'blast', 'kick', 'shot', 'toss', 'stun', 'knock', 'boom', 'boomDmg', 'boomStun', 'lamp', 'quiet', 'back', 'threat', 'hook', 'patch', 'hold', 'sour', 'senseR',
-  'd_pick', 'k_jack', 's_jack', 'd_lance', 'd_cut', 'lanceRate', 'cutR', 'reel', 'yank', 'foamHold']; // (the second row: what tool mastery changes, see mastery.js. d_, k_ and s_ are the harm, the throw and the stun of that kind of hit)
-const ADDS = ['jumps', 'spare', 'vote', 'mark', 'rally2', 'pack', 'chute', 'regen', 'stomp2', 'cost', 'foam', 'charges', 'hose', 'sonar2', 'patch2', 'patch3', 'save', 'rise', 'sense', 'read', 'shotDmg', 'shotFree', 'foamStep'];
+  'd_pick', 'k_jack', 's_jack', 'd_lance', 'd_cut', 'lanceRate', 'cutR', 'reel', 'yank', 'foamHold',
+  'flareT', 'd_flare', 'podR', 's_pod', 'forkR', 'forkRate', 'd_ring', 'prodBatt', 'prodR', 'd_shock', 's_cryo', 'cryoR', 'kitT', 'kitRate']; // (the second row: what tool mastery changes, see mastery.js. d_, k_ and s_ are the harm, the throw and the stun of that kind of hit)
+const ADDS = ['jumps', 'spare', 'vote', 'mark', 'rally2', 'pack', 'chute', 'regen', 'stomp2', 'cost', 'foam', 'charges', 'hose', 'sonar2', 'patch2', 'patch3', 'save', 'rise', 'sense', 'read', 'shotDmg', 'shotFree', 'foamStep', 'flares', 'pods', 'cryo', 'kits'];
 const TMULS = ['rigHeat', 'rigWork', 'rigTrip', 'rigJam', 'rigCool', 'rigBurn', 'backAll', 'moodUp', 'raid'], TADDS = ['unjam', 'hullFix', 'airBrk'];
 export const NONE = Object.freeze(statsOf(null, null));
 // (ms: the crew's tool mastery, which changes the same numbers)

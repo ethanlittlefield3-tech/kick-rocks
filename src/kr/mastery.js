@@ -39,10 +39,35 @@ export const MASTER = {
     { name: 'Rifled', does: 'Chunks fly a fifth faster', m: { shot: 1.2 } },
     { name: 'Heavy load', does: 'Every chunk hits one harder', a: { shotDmg: 1 } },
     { name: 'Recycler', does: 'Every fourth shot costs nothing', a: { shotFree: 4 } }] },
+  // the gadgets (unlocks.js)
+  flare: { use: 'flares', at: [5, 16, 40], mods: [
+    { name: 'Long burn', does: 'Flares burn half as long again', m: { flareT: 1.5 } },
+    { name: 'Sixth flare', does: 'One more flare in the gun', a: { flares: 1 } },
+    { name: 'Hot load', does: 'A flare that hits something alive burns it twice as hard', m: { d_flare: 2 } }] },
+  pod: { use: 'pods', at: [4, 12, 30], mods: [
+    { name: 'Fat pods', does: 'Clouds a quarter wider', m: { podR: 1.25 } },
+    { name: 'Fourth pod', does: 'One more pod in the sling', a: { pods: 1 } },
+    { name: 'Rank spores', does: 'Creatures in your clouds reel half as long again', m: { s_pod: 1.5 } }] },
+  fork: { use: 'notes', at: [20, 70, 180], mods: [
+    { name: 'Long tines', does: 'The note carries a quarter further', m: { forkR: 1.25 } },
+    { name: 'Quick hands', does: 'Rings again a third sooner', m: { forkRate: 0.67 } },
+    { name: 'Shatter', does: 'Double harm to anything alive', m: { d_ring: 2 } }] },
+  prod: { use: 'shocks', at: [15, 50, 130], mods: [
+    { name: 'Fat cell', does: 'A shock takes a third less battery', m: { prodBatt: 0.67 } },
+    { name: 'Long arc', does: 'The shock runs through half as much water again', m: { prodR: 1.5 } },
+    { name: 'Hot spark', does: 'Double harm to anything alive', m: { d_shock: 2 } }] },
+  cryo: { use: 'of spraying', at: [60, 220, 520], mods: [
+    { name: 'Big tank', does: 'Ten more in the tank', a: { cryo: 10 } },
+    { name: 'Deep freeze', does: 'Creatures stay frozen 60% longer', m: { s_cryo: 1.6 } },
+    { name: 'Wide nozzle', does: 'Freezes a wider patch', m: { cryoR: 1.3 } }] },
+  kit: { use: 'turrets', at: [3, 9, 22], mods: [
+    { name: 'Long battery', does: 'A turret lasts half as long again', m: { kitT: 1.5 } },
+    { name: 'Third kit', does: 'One more turret kit', a: { kits: 1 } },
+    { name: 'Hair trigger', does: 'Turrets fire a third faster', m: { kitRate: 0.67 } }] },
 };
 export const RANK = ['', 'I', 'II', 'III'];
 // the word a tool message uses for a tool, to the tool's id
-export const TOOL_OF = { jack: 'jack', lance: 'lance', cut: 'cutter', charge: 'charge', foam: 'foam', shot: 'launcher', hook: 'grapple' };
+export const TOOL_OF = { jack: 'jack', lance: 'lance', cut: 'cutter', charge: 'charge', foam: 'foam', shot: 'launcher', hook: 'grapple', flare: 'flare', pod: 'pod', fork: 'fork', prod: 'prod', cryo: 'cryo', kit: 'kit' };
 
 export const rankOf = (k, n) => { const T = MASTER[k]; let r = 0; if (T) for (const a of T.at) if (n >= a) r++; return r; };
 // how far along to the next rank, 0 to 1 (1 at the top)

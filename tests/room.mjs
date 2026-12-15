@@ -124,6 +124,26 @@ try {
       ok('A lost crew\'s echo at its wreck is that crew, every one of them in their own suit: they climb out, spread along the floor and die where they stand (the Kiln burns them); an older crew is one to three, and a target too far off is not led to', ps.join() === 'start,die,gone' && P.figs.map(F => F.row).join() === '2,5,0' && P.names.join() === 'Zed,Ann,Bo' && xs[2] - xs[0] >= 30 && P.how === 'burned' && [...n].sort().join() === '1,2,3' && !far2.tgt, `${ps} x ${xs}`);
       const v = { x: 900, y: 300 }, sp = [{ x: 400, y: 300 }, { x: 500, y: 320 }, { x: 1300, y: 300 }], picks = [...Array(30).keys()].map(i => EC.echoTarget(400, 300, { seed: 3, layer: 1, i, spots: sp, vault: v }));
       ok('An echo leads to the vault or to the nearest other niche (never its own), by the niche', picks.some(q => q === v || (q && q.x === 900)) && picks.some(q => q && q.x === 500) && picks.every(q => q && q.x !== 400) && EC.echoTarget(400, 300, { spots: sp })?.x === 500 && EC.echoTarget(400, 300, { spots: [sp[0]] }) === null, picks.map(q => q && q.x).join(' ')); }
+    { const UN = await import('../src/kr/unlocks.js'), TL = await import('../src/kr/tools.js'), MSm = await import('../src/kr/mastery.js'), ART = await import('../src/kr/art.js');
+      const froms = UN.GADGET_IDS.map(id => UN.GADGETS[id].from).sort().join(), rows = UN.GADGET_IDS.map(id => ART.toolFrame(ART.TOOL_IDS.indexOf(id), 0)[1]);
+      const whole = UN.GADGET_IDS.every(id => TL.TOOLS[id] && TL.TOOLS[id].gadget && MSm.MASTER[id] && MSm.MASTER[id].mods.length === 3 && MSm.TOOL_OF[id] === id && ART.TOOL_IDS.includes(id)) && !['pick', 'jack', 'charge', 'lance', 'cutter', 'grapple', 'foam', 'launcher'].some(id => TL.TOOLS[id].gadget);
+      ok('Six gadgets, one held by each layer\'s guardian or disaster (the Crust, the Bloom, the Glass, the Sump, the Kiln, the Works): each is a whole tool, with its own picture, its mastery and its upgrades; the eight on the rack are never locked', froms === 'crust,crystal,flooded,fungal,hot,ruins' && whole && new Set(rows).size === 6 && rows.every(y => y >= 832 && y + 28 <= ART.SPR_H), froms);
+      const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+      const a1 = UN.addUnlock('cryo'), a2 = UN.addUnlock('cryo'), a3 = UN.addUnlock('nonsense'); store['kr-unlocks'] = JSON.stringify(['kit', 'cryo', 'ray-gun', 7]); const back = UN.readUnlocks().join(); store['kr-unlocks'] = '{oops'; const broken = UN.readUnlocks().length; delete globalThis.localStorage;
+      ok('A browser keeps its gadgets for good: one unlocked twice is one, and a list somebody edited keeps only real gadgets', a1 && !a2 && !a3 && back === 'cryo,kit' && broken === 0, back);
+      const lab = WD.createWorld(4243, { layer: 1, last: false, biome: 'crust' }), at = (x, y) => lab.mat[y * 800 + x], put = (x, y, m) => WD.setCell(lab, y * 800 + x, m);
+      for (let y = 200; y < 230; y++) for (let x = 300; x < 360; x++) put(x, y, M.ROCK);
+      for (let y = 210; y < 214; y++) for (let x = 310; x < 350; x++) put(x, y, M.CRYST);
+      const rung = WD.ring(lab, 300 * 4, 212 * 4, 1, 0, 120, 0.9); let ahead = 0, past = 0; for (let y = 210; y < 214; y++) for (let x = 310; x < 350; x++) if (at(x, y) === M.CRYST) { if (x < 330) ahead++; else past++; }
+      for (let y = 216; y < 220; y++) for (let x = 310; x < 320; x++) put(x, y, M.WATER); for (let y = 216; y < 220; y++) for (let x = 330; x < 340; x++) put(x, y, M.LAVA); put(325, 218, M.WATER);
+      const fz = WD.freeze(lab, 315 * 4, 218 * 4, 12) + WD.freeze(lab, 335 * 4, 218 * 4, 12), iced = at(315, 218) === M.ICE && at(335, 218) === M.ROCK && at(310, 216) === M.WATER;
+      const body = WD.waterBody(lab, 312 * 4, 217 * 4, 900), none = WD.waterBody(lab, 300 * 4, 205 * 4, 900);
+      ok('The tuning fork shatters only crystal, and only in its cone and reach; the cryo gun freezes water to ice and sets lava to rock where it sprays; the arc prod\'s shock follows the water that touches and no further', rung >= 70 && ahead === 0 && past > 0 && fz > 10 && iced && body.size > 0 && body.size < 40 && ![...body].includes(218 * 800 + 325) && none.size === 0, `rang ${rung}, left ${past}; froze ${fz}; water ${body.size}`); }
+    { const DP = await import('../src/kr/deeper.js'), PL2 = await import('../src/kr/planet.js'), WL = await import('../src/kr/wall.js');
+      let fine = true; for (let seed = 1; seed <= 40; seed++) for (let d = 0; d <= 3; d++) { const a = DP.nastyOf(seed, d); fine = fine && a.length === d && new Set(a).size === d && a.join() === DP.nastyOf(seed, d).join() && a.every(t => PL2.TRAITS[t]) && DP.nastyOf(seed, d + 1).slice(0, d).join() === a.join(); }
+      const rolled = new Set(); for (let seed = 1; seed <= 300; seed++) for (const t of PL2.traitsOf(seed)) rolled.add(t);
+      const won = d => ({ crew: [{ name: 'Zed' }], won: true, deep: d }), lost = d => ({ crew: [{ name: 'Zed' }], won: false, deep: d });
+      ok('Deeper opens one level at a time, each past the deepest descent this browser has seen through to an ending, three at most; each level adds one nastier trait the seed picks, and an ordinary planet never rolls one', fine && ![...rolled].some(t => DP.NASTY[t]) && DP.deepOpen([]) === 0 && DP.deepOpen([lost(2)]) === 0 && DP.deepOpen([won(0)]) === 1 && DP.deepOpen([won(1), lost(3)]) === 2 && DP.deepOpen([won(3)]) === 3 && WL.cleanEntry(won(2)).deep === 2 && WL.cleanEntry(won(9)).deep === 3 && DP.cleanDeep(-1) === 0 && DP.cleanDeep('2') === 0, [...rolled].join()); }
     { const STk = await import('../src/kr/story.js'); let ok6 = true; for (let seed = 1; seed <= 40; seed++) { const all = [0, 1, 2, 3, 4, 5, 6].map(l => STk.logIds(seed, l, 7)), flat = all.flat(); ok6 = ok6 && new Set(flat).size === flat.length && all.every(a => a.length >= 1); }
       ok('A seven-layer descent still hands out every recording at most once, and at least one on every layer', ok6); }
     { const CRm = await import('../src/kr/critters.js'), A = CRm.ANTI;
@@ -181,6 +201,10 @@ try {
   await kr(host, () => { KR.simOff = false; });
   await host.screenshot({ path: 'tests/out/start-host.png' });
   ok('Everyone starts on the Rig\'s bridge, with the hub strip showing', (await Promise.all(all.map(p => kr(p, () => { const s = KR.station('throttle'); return Math.abs(KR.me.y - s.y) < 3 && Math.abs(KR.me.x - s.x) < 90 && !document.querySelector('.kr-strip').hidden && /DEPTH/.test(document.querySelector('.kr-strip').textContent); })))).every(Boolean));
+  { // the vault's relic, looked at before any of the test's own set pieces (a garden, a cistern, a hall) is built over the layer, perhaps over the vault
+    const V = await kr(host, () => KR.w.vault);
+    ok('The vault\'s relic lies on its plinth on every machine', !!V && (await Promise.all(all.map(p => waitFor(p, v => [...KR.ents.values()].some(E => E.k === 'relic' && Math.abs(E.x - v.x) < 6 && Math.abs(E.y - v.y) < 14), V, 10000)))).every(Boolean), JSON.stringify(V) + '; ' + (await Promise.all(all.map(p => kr(p, () => `${KIT.net.myId.slice(-3)}: ` + [...KR.ents.values()].filter(E => E.k === 'relic').map(E => `${E.rl || '?'} ${Math.round(E.x)},${Math.round(E.y)}`).join(' '))))).join(' | '));
+  }
 
   // ---- the crew: seven people, one for each miner ----
   const f1 = friends[0], f1id = await kr(f1, () => KIT.net.myId);
@@ -404,7 +428,7 @@ try {
   await at(f4, 'locker');
   ok('At the locker in the airlock, the prompt offers it', await waitFor(f4, () => /Tool locker/.test(document.querySelector('.nk-prompt').textContent), null, 8000));
   await f4.keyboard.press('KeyE');
-  ok('Use opens the locker with the seven tools', await waitFor(f4, () => { const l = document.querySelector('.kr-locker'); return !l.hidden && l.querySelectorAll('button.kr-tool').length === 7 && l.querySelectorAll('.kr-tool.own').length === 1 && l.querySelectorAll('.kr-tool.on').length === 2; }, null, 8000));
+  ok('Use opens the locker with the seven tools, and the six gadgets locked until the crew wins them', await waitFor(f4, () => { const l = document.querySelector('.kr-locker'); return !l.hidden && l.querySelectorAll('button.kr-tool').length === 13 && l.querySelectorAll('button.kr-tool.locked').length === 6 && l.querySelectorAll('.kr-tool.own').length === 1 && l.querySelectorAll('.kr-tool.on').length === 2; }, null, 8000));
   await f4.screenshot({ path: 'tests/out/locker.png' });
   await f4.click('.kr-tool[data-id="lance"]', CLICK);
   ok('Picking a tool puts it on the belt in place of the older one', await waitFor(f4, () => KR.belt.join() === 'charge,lance' && /lance/i.test(document.querySelectorAll('.kr-belt .kr-slot')[2].textContent), null, 8000), (await kr(f4, () => KR.belt)).join());
@@ -1111,8 +1135,9 @@ try {
     await kr(host, v => { const x = Math.floor(v.x / 4), fl = KR.w.gate.fl; for (let d = 0; d < 6; d++) if (KR.w.mat[(fl + d) * 800 + x + (d & 1)] === 21) KR.setCell(x + (d & 1), fl + d, 2); }, N.vents[0]);
     ok('A vent sealed (foam sets magma to rock) stops spitting, and the magma comes up slower', await waitFor(host, n => KR.floodState().open === n - 1, open0, 5000), await gs());
     // through: the drop counts down by itself and the magma comes faster
-    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; }))); await kr(host, () => { KR.rigSet({ plug: 40, thr: 2, jam: 0, brk: 0, fuel: 1, heat: 0, scram: 0 }); });
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; }))); await kr(host, () => { KR.rigSet({ plug: 40, thr: 2, jam: 0, brk: 0, fuel: 1, heat: 0, scram: 0 }); KR.unjamT = setInterval(() => { if (KR.rig.jam) KR.rigSet({ jam: 0 }); }, 50); }); // (a jam is the drill's luck, not what this check is about: a rehearsal on planet 214596268 jammed at 30 and stopped)
     ok('Through the gate, the floor goes: the drop counts down by itself on every machine and the magma comes faster', await everyone(p => waitFor(p, () => KR.rig.done && KR.rig.drop > 0 && KR.todo()[0] === 'drop', null, 10000)) && await kr(host, () => KR.floodState().out === 1), await gs());
+    await kr(host, () => clearInterval(KR.unjamT));
     // put away: no magma, no gate, no drop
     await kr(host, () => { KR.simOff = true; KR.rigSet({ drop: 0, plug: 0, done: 1, thr: 0, jam: 0, brk: 0, scram: 0, heat: 0, hull: 1, breaches: [] }); KR.floodOff(); const g = KR.w.gate; for (let y = g.top - 4; y < g.fl + 8; y++) for (let x = Math.floor(g.x0 / 4) - 2; x <= Math.floor(g.x1 / 4) + 2; x++) if (KR.w.mat[y * 800 + x] === 21) KR.setCell(x, y, y >= g.fl ? 2 : 0); KR.simOff = false; });
     await Promise.all(all.map(p => kr(p, () => { KR.w.gate = null; })));
@@ -1408,6 +1433,15 @@ try {
     } else ok('A cave eel in a pool leaps at a miner on the bank and bites, and everyone sees it', false, 'no room for a pool');
     await agree(() => !KR.run.traits.length && Math.abs(KR.tm.rigHeat - 1) < 0.5, null, 10000);
   }
+  // ---- Deeper: a harder descent's nastier traits act, on every machine and on the host ----
+  {
+    const was = await Promise.all(all.map(p => kr(p, () => [KR.my.air, KR.my.lamp])));
+    await kr(host, () => { KR.setTraits(['starving', 'dark', 'savage']); KR.setDeep(2); });
+    const thin = (await Promise.all(all.map((p, i) => waitFor(p, w => Math.abs(KR.my.air - w[0] * 0.75) < 0.01 && Math.abs(KR.my.lamp - w[1] * 0.67) < 0.01, was[i], 8000)))).every(Boolean);
+    const hp = await kr(host, () => { const id = KR.spawnEnt('eater', KR.me.x, KR.me.y - 400), h = KR.ents.get(id).hp; KR.ents.delete(id); return h; });
+    ok('A Deeper descent\'s nastier traits act: a Starving planet\'s thin air leaves every suit a smaller tank, a Dark one\'s lamps reach less, and a Savage one\'s creatures, deeper down, take more killing', thin && Math.abs(hp - 3 * 1.3 * 1.5) < 0.01, `eater hp ${hp}`);
+    await kr(host, () => { KR.setTraits([]); KR.setDeep(0); }); await Promise.all(all.map((p, i) => waitFor(p, w => Math.abs(KR.my.air - w[0]) < 0.01, was[i], 8000)));
+  }
   // ---- the Kiln: magma hounds run a miner down and leave embers; foam freezes one and a boot shatters it. Lava cooks a suit ----
   {
     const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), F2 = friends[1], f2i = await kr(F2, () => KIT.net.myId);
@@ -1431,6 +1465,72 @@ try {
     await kr(F2, () => { KR.home(); KR.suit = 1; });
     ok('Lava cooks a suit fast', cooked, how);
     await kr(host, s => { for (let y = s.cy - 8; y < s.cy; y++) for (let x = s.cx - 40; x <= s.cx + 40; x++) if (KR.w.mat[y * 800 + x] === 21) KR.setCell(x, y, 0); for (const E of [...KR.ents.values()]) if (E.k === 'ember') KR.ents.delete(E.id); }, room);
+  }
+  // ---- the gadgets: one won from each guardian, kept by every browser in the crew, a tool like the eight on the rack ----
+  {
+    const everyone = async f => (await Promise.all(all.map(f))).every(Boolean);
+    const hostHas = async p => { const i = await kr(p, () => KIT.net.myId), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
+    const F2 = all.find(p => p !== host && p !== pad && p !== phone), f2i = await kr(F2, () => KIT.net.myId);
+    // locked until won: a click on it in the locker does nothing; the guardian beaten, everyone has it, and then it goes on the belt
+    await kr(F2, () => { KR.openLocker(true); KR.openLocker(false); });
+    const was = await kr(F2, () => { document.querySelector('.kr-tool[data-id=pod]').click(); return [document.querySelector('.kr-tool[data-id=pod]').classList.contains('locked'), KR.belt.includes('pod'), KR.unl.includes('pod')]; });
+    await kr(host, () => KR.winGadget('pod')); // (the Broodmother's: the test descent has no Bloom)
+    const got = await everyone(p => waitFor(p, () => KR.unl.includes('pod') && /New gadget: Spore lobber/.test(document.querySelector('.nk-feed').textContent), null, 8000));
+    const now = await kr(F2, () => { KR.openLocker(true); KR.openLocker(false); document.querySelector('.kr-tool[data-id=pod]').click(); return [KR.belt.includes('pod'), JSON.parse(localStorage.getItem('kr-unlocks') || '[]').includes('pod')]; });
+    ok('A gadget is locked until the crew beats the guardian that holds it; then every browser in the crew keeps it for good, and it goes on the belt like any tool', was[0] && !was[1] && !was[2] && got && now[0] && now[1], `before: locked ${was[0]} on belt ${was[1]}; after: on belt ${now[0]}, kept ${now[1]}`);
+    await kr(F2, () => KR.setBelt('jack', 'charge'));
+    const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 20; y < cy; y++) for (let k = cx - 40; k <= cx + 40; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2, cx, cy }; });
+    await waitFor(F2, s => { for (let y = s.cy - 19; y < s.cy; y++) for (const dx of [-36, -18, 0, 18, 36]) if (KR.w.mat[y * 800 + s.cx + dx] !== 0) return false; return true; }, room, 15000);
+    const ent = (id, f) => kr(host, ([id, f]) => { const E = KR.ents.get(id); return E ? new Function('E', 'return ' + f)(E) : null; }, [id, f]);
+    const mk = (k, x, y, o = {}) => kr(host, ([k, x, y, o]) => { const id = KR.spawnEnt(k, x, y); Object.assign(KR.ents.get(id), o); return id; }, [k, x, y, o]);
+    const clear = () => kr(host, () => { for (const E of [...KR.ents.values()]) if (['flare', 'pod', 'spore', 'bolt', 'eater', 'crawler', 'turret', 'shard'].includes(E.k)) KR.ents.delete(E.id); });
+    // the flare gun: a flare sticks where it lands and burns, and the crawlers come to look
+    await kr(F2, s => { KR.goto(s.x - 70, s.y); KR.suit = 1; }, room); await hostHas(F2);
+    const cr = await mk('crawler', room.x + 110, room.y - 7, { st: 0 });
+    await kr(F2, () => KR.fire('flare', -0.6));
+    const stuck = await waitFor(host, () => [...KR.ents.values()].some(E => E.k === 'flare' && E.stuck), null, 8000), called = await waitFor(host, id => { const E = KR.ents.get(id), F = [...KR.ents.values()].find(q => q.k === 'flare'); return !!E && !!F && E.st !== 0 && Math.hypot(E.hx - F.x, E.hy - F.y) < 20; }, cr, 10000);
+    ok('The flare gun\'s flare sticks where it lands and burns, everyone sees it, and a sleeping glass crawler wakes and comes to look at it', stuck && called && await everyone(p => waitFor(p, () => [...KR.ents.values()].some(E => E.k === 'flare'), null, 8000)), JSON.stringify(await kr(host, () => [...KR.ents.values()].filter(E => E.k === 'flare' || E.k === 'crawler').map(E => [E.k, Math.round(E.x), Math.round(E.y), E.st, E.stuck | 0, Math.round(E.hx || 0)]))));
+    await clear();
+    // the tuning fork: crystal in front of it shatters, and a glass crawler there loses its shell
+    await kr(F2, s => { KR.goto(s.x - 40, s.y); }, room); await hostHas(F2);
+    await kr(host, s => { for (let y = s.cy - 9; y < s.cy - 3; y++) for (let x = s.cx - 2; x <= s.cx + 1; x++) KR.setCell(x, y, 6); }, room);
+    const c2 = await mk('crawler', room.x + 14, room.y - 7, { st: 0 });
+    await waitFor(F2, s => KR.w.mat[(s.cy - 6) * 800 + s.cx] === 6, room, 8000); await kr(F2, () => KR.fire('fork', 0));
+    const rang = await waitFor(host, s => { let n = 0; for (let y = s.cy - 9; y < s.cy - 3; y++) for (let x = s.cx - 2; x <= s.cx + 1; x++) if (KR.w.mat[y * 800 + x] === 6) n++; return n === 0; }, room, 6000), bare = await waitFor(host, id => { const E = KR.ents.get(id); return !E || !(E.shell > 0); }, c2, 6000);
+    ok('The tuning fork\'s note shatters the crystal in front of it and cracks a glass crawler\'s shell', rang && bare, await ent(c2, '`shell ${E.shell} st ${E.st} at ${Math.round(E.x)}`') || 'crawler gone');
+    await clear();
+    // the cryo gun: a creature in the spray freezes where it is, and everyone sees it in the ice
+    const e1 = await mk('eater', room.x - 6, room.y - 8);
+    const shots = []; for (let k = 0; k < 14 && !(await ent(e1, 'E.ice === 1 && E.foam > 0')); k++) { const a = await kr(host, ([e, id]) => { const E = KR.ents.get(e), q = (KR.players.get(id) || {}).last; return E && q ? Math.atan2(E.y - (q.y - 13), E.x - q.x) : 0; }, [e1, f2i]); await kr(F2, a => KR.fire('cryo', a), a); await pause(F2, 150); shots.push(await kr(host, ([e, id]) => { const E = KR.ents.get(e), q = (KR.players.get(id) || {}).last; return `${E ? Math.round(E.x) + ',' + Math.round(E.y) + ' f' + (E.frost || 0).toFixed(1) : '-'}/${q ? Math.round(q.x) + ',' + Math.round(q.y) : '?'}`; }, [e1, f2i])); } // (aimed at the creature as a player would: a rock-eater burrows down out of a level spray. Only a shot that finds it counts: spray till it is frozen)
+    const froze = await waitFor(host, id => { const E = KR.ents.get(id); return !!E && E.ice === 1 && E.foam > 0; }, e1, 6000);
+    ok('The cryo gun freezes a creature where it stands, and everyone sees it in the ice', froze && await everyone(p => waitFor(p, id => { const E = KR.ents.get(id); return !!E && !!((KIT.net.host ? (E.ice && E.foam > 0 ? 128 : 0) : E.f) & 128); }, e1, 8000)), (await ent(e1, '`frost ${(E.frost || 0).toFixed(2)} ice ${E.ice | 0} foam ${(E.foam || 0).toFixed(1)} at ${Math.round(E.x)}`') || 'eater gone') + ` room ${room.x}; shots (eater/miner on the host) ${shots.join(' ')}`);
+    await clear();
+    // the spore lobber: a pod bursts into a cloud, and a creature in it reels and sickens
+    const e2 = await mk('eater', room.x + 30, room.y - 8, { foam: 0 }), hp0 = await ent(e2, 'E.hp');
+    await kr(F2, () => KR.fire('pod', 0.15)); // (thrown flat, it comes down on the creature; thrown up it sails over)
+    const reeled = await waitFor(host, ([id, h]) => { const E = KR.ents.get(id); return !E || (E.st === 2 && E.hp < h - 0.05); }, [e2, hp0], 10000);
+    ok('The spore lobber\'s pod bursts into a cloud of the crew\'s own, and a creature in it reels and sickens', reeled && await kr(host, () => [...KR.ents.values()].some(E => E.k === 'spore' && E.by != null)), (await ent(e2, '`st ${E.st} hp ${E.hp.toFixed(2)} at ${Math.round(E.x)},${Math.round(E.y)}`') || 'eater gone') + '; ' + JSON.stringify(await kr(host, () => [...KR.ents.values()].filter(E => E.k === 'spore' || E.k === 'pod').map(E => [E.k, Math.round(E.x), Math.round(E.y), E.by != null]))) + ` miner ${await kr(F2, () => Math.round(KR.me.x) + ',' + Math.round(KR.me.y))}`);
+    await clear(); await kr(F2, () => { KR.home(); KR.blind = 0; KR.suit = 1; });
+    // the turret kit: a little turret of the Works' make at the boots shoots the creatures; a second kit folds the first one up
+    await kr(F2, s => { KR.goto(s.x - 60, s.y); KR.suit = 1; }, room); await hostHas(F2);
+    const e3 = await mk('eater', room.x + 10, room.y - 8, { foam: 60 });
+    await kr(F2, () => KR.fire('kit', 0));
+    const set = await waitFor(host, i => [...KR.ents.values()].some(E => E.k === 'turret' && E.kit === i && E.ally), f2i, 6000), shotAt = await waitFor(host, id => { const E = KR.ents.get(id); return !E || E.hp < 2.5; }, e3, 15000);
+    await kr(F2, () => KR.fire('kit', 0)); await pause(F2, 600);
+    const one = await kr(host, i => [...KR.ents.values()].filter(E => E.k === 'turret' && E.kit === i).length, f2i);
+    ok('The turret kit sets a little turret down that shoots the creatures and leaves the crew alone; a miner has one out at a time', set && shotAt && one === 1 && await kr(F2, () => KR.suit > 0.99), `turrets ${one}, ` + (await ent(e3, '`eater hp ${E.hp.toFixed(1)}`') || 'eater gone'));
+    await clear();
+    // the arc prod: touched to a pool, it shocks what swims in it
+    const pool = await kr(host, () => KR.makePool(400));
+    if (pool) {
+      await waitFor(F2, P => KR.w.mat[(P.y1) * 800 + P.x0 + 4] === 12, pool, 15000);
+      await kr(F2, P => { KR.goto(P.x + 6, P.y - 2); KR.suit = 1; }, pool); await hostHas(F2);
+      const eel = await kr(host, P => KR.spawnEnt('eel', P.wx + 40, P.wy + 6), pool), h0 = await ent(eel, 'E.hp');
+      await kr(F2, () => KR.fire('prod', 0.7));
+      const zapped = await waitFor(host, ([id, h]) => { const E = KR.ents.get(id); return !E || E.hp < h - 0.2; }, [eel, h0], 6000);
+      ok('The arc prod touched to a pool shocks whatever swims in it, a long way off', zapped, (await ent(eel, '`eel hp ${E.hp.toFixed(2)} at ${Math.round(E.x)},${Math.round(E.y)}`') || 'eel gone') + await kr(F2, () => ` miner ${Math.round(KR.me.x)},${Math.round(KR.me.y)}`));
+      await kr(host, ([P, e]) => { KR.ents.delete(e); KR.drainPool(P); }, [pool, eel]); await kr(F2, () => { KR.home(); KR.suit = 1; });
+    } else ok('The arc prod touched to a pool shocks whatever swims in it, a long way off', false, 'no room for a pool');
   }
   // ---- the Works: the first people's machines. A turret wakes and shoots; stunned, anyone can rewire one; awake, only the engineer ----
   {
@@ -1477,19 +1577,21 @@ try {
     const everyone = async f => (await Promise.all(all.map(f))).every(Boolean), RLm = await import('../src/kr/relics.js');
     const hostHas = async p => { const i = await kr(p, () => KIT.net.myId), h = await kr(p, () => [KR.me.x, KR.me.y]); return waitFor(host, ([i, h]) => { const q = (KR.players.get(i) || {}).last; return q && Math.hypot(q.x - h[0], q.y - h[1]) < 16; }, [i, h], 10000); };
     const take = async (p, x, y) => { await caveAt(p, { x, y }); await kr(p, ([x, y]) => { KR.goto(x, y); KR.suit = 1; }, [x, y]); await hostHas(p); await p.bringToFront(); await pause(p, 300); await p.keyboard.press('KeyE'); };
-    const V = await kr(host, () => KR.w.vault), want = await kr(host, () => [...KR.ents.values()].find(E => E.k === 'relic')?.rl);
-    ok('The vault\'s relic lies on its plinth on every machine', !!V && await everyone(p => waitFor(p, v => [...KR.ents.values()].some(E => E.k === 'relic' && Math.abs(E.x - v.x) < 6 && Math.abs(E.y - v.y) < 14), V, 10000)), JSON.stringify(V));
+    // (the vault itself was looked at as the dig started: by now the test's garden, cistern or hall may have been built over it, so its relic is carried to a room of the test's own)
+    const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 30; y < cy; y++) for (let k = cx - 32; k <= cx + 32; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2 }; });
+    const want = await kr(host, () => [...KR.ents.values()].find(E => E.k === 'relic')?.rl), V = want ? { x: room.x - 40, y: room.y - 7, d: -1 } : null; // (like a vault: the relic at x, y, and whoever takes it stands 12 px to the d side with their boots 7 px lower)
+    if (V) await kr(host, ([r, s]) => { for (const E of [...KR.ents.values()]) if (E.k === 'relic') KR.ents.delete(E.id); KR.spawnRelic(r, s.x, s.y - 4); }, [want, V]);
+    ok('The vault\'s relic is there to take, on every machine', !!V && await everyone(p => waitFor(p, v => [...KR.ents.values()].some(E => E.k === 'relic' && Math.abs(E.x - v.x) < 6 && Math.abs(E.y - v.y) < 14), V, 10000)), `${want}; ` + (await Promise.all(all.map(p => kr(p, () => `${KIT.net.myId.slice(-3)} at ${Math.round(KR.me.x)},${Math.round(KR.me.y)}${KR.dead ? ' dead' : ''}: ` + [...KR.ents.values()].filter(E => E.k === 'relic').map(E => `${E.rl || '?'} ${Math.round(E.x)},${Math.round(E.y)}`).join(' '))))).join(' | '));
     const c1 = await kr(f1, () => KR.cast[KIT.net.myId]); if (V) await take(f1, V.x + V.d * 12, V.y + 7);
     ok('Taking it gives its power to the character the miner plays, on every machine, and the crew hears who took what', await everyone(p => waitFor(p, ([c, r]) => KR.run.rl[c] === r && ![...KR.ents.values()].some(E => E.k === 'relic'), [c1, want], 10000)) && await waitFor(f2, r => [...document.querySelectorAll('.nk-feed div')].some(d => d.textContent.includes('took the ' + r)), RLm.RELICS[want].name, 8000), `${await kr(host, () => JSON.stringify(KR.run.rl))}; miner ${await kr(f1, () => `at ${Math.round(KR.me.x)},${Math.round(KR.me.y)} ground ${KR.me.ground} prompt ${document.querySelector('.nk-prompt').textContent} dead ${KR.dead} menu ${Math.max(0, KR.menuT - KR.t).toFixed(1)}`)}; host has them at ${await kr(host, id => { const q = (KR.players.get(id) || {}).last; return q ? `${Math.round(q.x)},${Math.round(q.y)}` : '?'; }, await kr(f1, () => KIT.net.myId))}; relics ${await kr(host, () => [...KR.ents.values()].filter(E => E.k === 'relic').map(E => `${E.rl} ${Math.round(E.x)},${Math.round(E.y)}`).join(' '))}`);
     // a character holds one relic: the one they had is left where the new one lay
     const R1 = want === 'eye' ? 'lung' : 'eye', at1 = V ? { x: V.x + V.d * 12, y: V.y + 7 } : null;
     if (V) { await kr(host, ([r, s]) => KR.spawnRelic(r, s.x, s.y - 14), [R1, at1]); await pause(f1, 600); await take(f1, at1.x, at1.y); }
-    ok('A character holds one relic: taking another leaves the old one where the new one lay, for anyone', !!V && await everyone(p => waitFor(p, ([c, r, s]) => KR.run.rl[c] === r && [...KR.ents.values()].some(E => E.k === 'relic' && Math.abs(E.x - s.x) < 14 && Math.abs(E.y - s.y) < 20), [c1, R1, at1], 10000)), await kr(host, () => JSON.stringify(KR.run.rl)));
+    ok('A character holds one relic: taking another leaves the old one where the new one lay, for anyone', !!V && await everyone(p => waitFor(p, ([c, r, s]) => KR.run.rl[c] === r && [...KR.ents.values()].some(E => E.k === 'relic' && Math.abs(E.x - s.x) < 14 && Math.abs(E.y - s.y) < 20), [c1, R1, at1], 10000)), await kr(host, () => JSON.stringify(KR.run.rl)) + '; ' + (await Promise.all(all.map(p => kr(p, () => `${KIT.net.myId.slice(-3)}: ` + [...KR.ents.values()].filter(E => E.k === 'relic').map(E => `${E.rl || '?'} ${Math.round(E.x)},${Math.round(E.y)}`).join(' ') || 'none')))).join(' | ') + `; miner ${await kr(f1, () => `at ${Math.round(KR.me.x)},${Math.round(KR.me.y)} dead ${KR.dead} prompt ${document.querySelector('.nk-prompt')?.textContent || '-'}`)}`);
     await kr(host, () => { for (const E of [...KR.ents.values()]) if (E.k === 'relic') KR.ents.delete(E.id); });
     // a relic of numbers: the Deep Pouch, for a second miner, and both machines work it out the same
     const c2 = await kr(f2, () => KR.cast[KIT.net.myId]), f2id2 = await kr(f2, () => KIT.net.myId), pk0 = await kr(f2, () => KR.my.pack);
     // a flat room tall enough to jump twice in, far from the Rig
-    const room = await kr(host, () => { const s = KR.makeSpot(600), x = s.x + 30, cx = Math.floor(x / 4), cy = Math.floor(s.y / 4); KR.fillDisc(x, s.y - 60, 170, 2); for (let y = cy - 30; y < cy; y++) for (let k = cx - 32; k <= cx + 32; k++) KR.setCell(k, y, 0); return { x, y: cy * 4 - 2 }; });
     const sp = { x: room.x - 96, y: room.y };
     await kr(host, s => KR.spawnRelic('pouch', s.x, s.y - 5), sp); await take(f2, sp.x, sp.y);
     ok('The Deep Pouch makes that character\'s pack six chunks bigger, on their machine and in the host\'s sums', await waitFor(f2, n => KR.my.pack === n + 6, pk0, 10000) && await waitFor(host, ([id, n]) => KR.mods.get(id).pack === n + 6, [f2id2, pk0], 10000), `${pk0} to ${await kr(f2, () => KR.my.pack)}`);

@@ -167,7 +167,7 @@ export const rimFor = R => RIM.map((c, m) => (R && R[m]) || c);
 export const RIM = [[0, 0, 0], [0.72, 0.5, 0.36], [0.55, 0.53, 0.6], [0.2, 0.19, 0.24], [0.86, 0.72, 0.5], [0.62, 0.55, 0.52], [0.45, 0.8, 0.9], [0.9, 0.97, 1], [0.6, 0.63, 0.7], [0.75, 0.2, 0.25], [0.7, 0.48, 0.34], [0.6, 0.58, 0.66], [0.55, 0.85, 1], [0.9, 0.7, 0.3], [0.95, 1, 0.8], [0.8, 0.83, 0.9], [0.62, 0.55, 0.5], [0.55, 1, 0.8], [0.95, 0.45, 0.45], [1, 0.97, 0.88], [0.5, 0.95, 0.72], [1, 0.55, 0.2], [0.45, 0.62, 0.58]];
 
 // ---------- sprites ----------
-export const SPR_W = 512, SPR_H = 832;
+export const SPR_W = 512, SPR_H = 1000;
 const BODY = [
   '......kkkkkk......',
   '....kkGGGGGGkk....',
@@ -228,8 +228,9 @@ export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 38
 
 // tools held in the hands: 28 x 28 cells, 16 angles each, the grip in the middle of the cell. Each tool is a shape
 // in its own space (u along the aim, v across it, in px) that answers a colour, a height and a glow, or nothing.
-export const TOOL_IDS = ['pick', 'jack', 'charge', 'lance', 'cutter', 'grapple', 'foam', 'launcher'];
-export const toolFrame = (k, f) => [(f & 15) * 28, 520 + (k - 1) * 28, 28, 28];
+export const TOOL_IDS = ['pick', 'jack', 'charge', 'lance', 'cutter', 'grapple', 'foam', 'launcher', 'flare', 'pod', 'fork', 'prod', 'cryo', 'kit'];
+// (the eight on the rack in their rows from 520; the gadgets, unlocked from the guardians, in theirs from 832)
+export const toolFrame = (k, f) => [(f & 15) * 28, k < 8 ? 520 + (k - 1) * 28 : 832 + (k - 8) * 28, 28, 28];
 const TOOL_SHAPE = {
   // the burner (its id is still 'pick': it took the pickaxe's place): a stubby hand laser with a fuel cell on its back and a hot throat
   pick(u, v) {
@@ -292,6 +293,56 @@ const TOOL_SHAPE = {
     if (u >= -5 && u <= -2 && v > 3 && v <= 6.6) return ['#2a2d33', 0.4];
     if (u > 8.6 && u <= 11 && a <= 4.2) return [a < 2 ? '#16110e' : '#8a9099', a < 2 ? 0.1 : 0.85];
     if (u >= -7 && u <= 8.6 && a <= 3.2) return [a > 2.1 ? '#3e424a' : '#5a606b', 0.7];
+    return null;
+  },
+  // the gadgets (unlocks.js). The flare gun: a fat orange pistol with a red flare showing in its mouth
+  flare(u, v) {
+    const a = Math.abs(v);
+    if (u >= -4.5 && u <= -1.5 && v > 2.2 && v <= 6.4) return ['#2a2d33', 0.4];
+    if (u >= -6 && u <= 5.5 && a <= 2.8) return [a > 1.9 ? '#b8501c' : '#ef7a2a', 0.7];
+    if (u > 5.5 && u <= 7.5 && a <= 2.2) return [a < 1.2 ? '#ff4030' : '#5a606b', a < 1.2 ? 0.5 : 0.75, a < 1.2 ? 1 : 0];
+    return null;
+  },
+  // the spore lobber: a sling with a fat green pod in its cup
+  pod(u, v) {
+    const a = Math.abs(v);
+    if (u >= -6 && u <= 2 && a <= 1.2) return ['#6b4a2e', 0.55];
+    if (u > 2 && u <= 5 && a <= 3.4 && a >= 2.2) return ['#6b4a2e', 0.6];
+    if (Math.hypot(u - 7, v) <= 3.2) return [Math.hypot(u - 6.4, v + 1) < 1.3 ? '#e3ff9a' : '#7ea83a', 0.6, Math.hypot(u - 6.4, v + 1) < 1.3 ? 0.8 : 0];
+    return null;
+  },
+  // the tuning fork: a grip and two long bright tines
+  fork(u, v) {
+    const a = Math.abs(v);
+    if (u >= -7 && u <= -1 && a <= 1.4) return ['#3a2e27', 0.5];
+    if (u > -1 && u <= 1.5 && a <= 2.8) return ['#8a9099', 0.75];
+    if (u > 1.5 && u <= 12 && a >= 1.6 && a <= 2.8) return [u > 9 ? '#e8fbff' : '#a9d8e8', 0.9, u > 9 ? 0.6 : 0];
+    return null;
+  },
+  // the arc prod: an insulated stick with two prongs and a spark between them
+  prod(u, v) {
+    const a = Math.abs(v);
+    if (u >= -7 && u <= 0 && a <= 1.8) return [(Math.floor(u) & 1) ? '#d8c23a' : '#1d1b19', 0.6];
+    if (u > 0 && u <= 5 && a <= 1.4) return ['#5a606b', 0.7];
+    if (u > 5 && u <= 10 && a >= 1 && a <= 2) return ['#c9ced4', 0.9];
+    if (u > 8 && u <= 10 && a < 1) return ['#bfe8ff', 0.5, 1];
+    return null;
+  },
+  // the cryo gun: a frosted tank under a stubby nozzle
+  cryo(u, v) {
+    const a = Math.abs(v);
+    if (u >= -5 && u <= 2.5 && v > 1.8 && v <= 6.6) return [v > 5.4 ? '#4f8fb8' : '#cfefff', 0.65];
+    if (u >= -6 && u <= 5 && a <= 2.2) return [a > 1.4 ? '#3e424a' : '#7a8794', 0.7];
+    if (u > 5 && u <= 9 && a <= 1.4) return [u > 8 ? '#e8fbff' : '#8fd4f0', 0.85, u > 8 ? 0.7 : 0];
+    return null;
+  },
+  // the turret kit: a folded little turret on a carry handle
+  kit(u, v) {
+    const a = Math.abs(v);
+    if (u >= -6 && u <= 4 && v >= -1 && v <= 4.5) return [v > 3.4 ? '#2a2d33' : (Math.floor(u + 6) & 3) === 0 ? '#e8a422' : '#5f6a54', 0.7];
+    if (u > 4 && u <= 10 && v >= 0 && v <= 1.6) return ['#8a9099', 0.85];
+    if (u >= -3 && u <= 1 && v < -1 && v >= -3.4 && a >= 2.4) return ['#6d727a', 0.6];
+    if (u >= -1.2 && u <= 0.4 && v < -1 && v >= -2.2) return ['#ff5030', 0.5, 1];
     return null;
   },
 };
