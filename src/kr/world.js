@@ -103,7 +103,7 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], vault: null, past: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], vault: null, past: null, gate: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
@@ -465,6 +465,7 @@ function generate(w) {
   }
   if (!sealed && !w.last) nest(w, s);
   if (B === 'fungal' && !w.last) garden(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
+  if (B === 'hot' && !w.last) furnace(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   if (B === 'crystal' && !w.last) cathedral(w, s, w.rigStart.cx + RIG_W / 2, w.rigStart.stopCy + NEST_SILL, (i, m) => { mat[i] = m; if (m === M.AIR && !back[i]) back[i] = M.ROCK; });
   // boulders sit on cave floors
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
@@ -538,6 +539,34 @@ export function cathedral(w, s, mid, fl, set) {
   // down the shaft: the roof over the Rig is the shaft it came down, and the glass round its mouth comes down onto the hull
   const shaft = [0.15, 0.4, 0.62, 0.86].map(f => ({ x: (rx0 + Math.round(f * (RIG_W - 1)) + 0.5) * CELL, y: (fl - 62) * CELL }));
   w.cath = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, spikes: spikes.map(({ cx, ...q }) => q), shaft };
+}
+
+// The Furnace Gate: where the Kiln ends, when there is another layer under it. A long low basalt chamber across the Rig's path,
+// its floor a crust over the magma, cracked at the vents. No guardian: once the drill is on the gate (the plug, rig.js) the magma
+// comes up through the vents and the chamber fills from the floor while the drill works (the host's, in game.js). The Rig's own
+// box is never carved or filled. Sets w.gate: the chamber in px, its floor row and top row in grains, and the vents
+export function furnace(w, s, mid, fl, set) {
+  const { mat } = w, half = RIG_W / 2 + 64, rx0 = w.rigStart.cx, rx1 = w.rigStart.cx + RIG_W - 1, H = 46;
+  const x0 = Math.max(30, Math.floor(mid - half)), x1 = Math.min(CW - 31, Math.ceil(mid + half));
+  const roofAt = x => { const end = Math.min(x - x0, x1 - x); return fl - Math.round(Math.min(H, 12 + end * 1.3) + vnoise(x * 0.11, 4.7, s + 99) * 4); };
+  for (let x = x0 - 12; x <= x1 + 12; x++) {
+    const inX = x >= x0 && x <= x1, top = inX ? roofAt(x) : fl;
+    for (let y = fl - H - 30; y <= fl + 10; y++) {
+      const i = y * CW + x, m = mat[i], shaft = x >= rx0 - 1 && x <= rx1 + 1 && y < fl - 8;
+      if (inX && y >= top && y < fl) set(i, M.AIR);
+      else if (!shaft && (inX ? y >= top - 7 : y >= fl - 30) && (!SOLID[m] || FALLS[m] || m === M.LAVA)) set(i, M.ROCK); // the shell, and no lava pool runs in through it
+    }
+  }
+  // the Rig's way down over the chamber is solid basalt for a stretch, so no cinder drift or lava runs down it into the chamber before the Rig does
+  for (let x = rx0 - 1; x <= rx1 + 1; x++) for (let y = Math.max(10, fl - H - 40); y < roofAt(x); y++) { const i = y * CW + x; if (!SOLID[mat[i]] || FALLS[mat[i]] || mat[i] === M.LAVA) set(i, M.ROCK); }
+  // the vents: cracks in the floor either side of the Rig, glowing, where the magma will come up
+  const vents = [];
+  for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const x = side < 0 ? rx0 - 14 - k * 20 - Math.floor(hash(k, 3, s + 98) * 8) : rx1 + 14 + k * 20 + Math.floor(hash(k, 4, s + 98) * 8); if (x <= x0 + 3 || x >= x1 - 3) continue;
+    for (let d = 0; d < 6; d++) set((fl + d) * CW + x + (d & 1), M.LAVA);
+    vents.push({ x: (x + 0.5) * CELL, y: fl * CELL });
+  }
+  w.gate = { x: mid * CELL, y: fl * CELL, x0: x0 * CELL, x1: (x1 + 1) * CELL, fl, top: fl - H, vents };
 }
 
 // The Broodmother's garden: where the Bloom ends, when there is another layer under it. A cavern across the Rig's path like the

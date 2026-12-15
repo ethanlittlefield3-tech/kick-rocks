@@ -97,6 +97,10 @@ export const SHAT = {
   every: (prog, crew, mood) => (5.5 - 3 * prog) * (1 + 0.4 * mood) / (0.8 + 0.1 * Math.max(1, crew)),
   glint: 1.3, hull: 0.04, breach: 0.3, hurt: 0.35, shard: 0.3, down: 0.55, shaft: 0.35,
 };
+// the Furnace Gate (the Kiln's end; the host's, in game.js): the magma's rise in grains a second while the drill works on the gate and
+// after it is through (the floor gone, it comes faster), how far up the chamber it can climb, the heat a second it puts into a hull
+// that is sunk in it (all the way: less as less of it is), and how often a vent spits
+export const FLOOD = { rise: 0.3, riseOut: 1.1, top: 40, hull: 0.03, spit: 0.7, wait: 4 };
 export const DROP_T = 15; // seconds from the drop lever to the drop
 export function createRig(cx, cy, stopCy, last = true) {
   return {
@@ -222,7 +226,7 @@ export function todo(R) {
   const L = [], add = (id, sev, text, where) => L.push({ id, sev, text, where });
   if (R.dead) return L;
   if (R.done && !R.last) { if (R.drop) add('drop', 3, R.drop > 0 ? `Dropping in ${Math.ceil(R.drop)}. Get inside` : 'Dropping', 'bridge'); else if (R.held) add('held', 3, R.held === 2 ? 'The Queen is sat on the hull and will not move. She is hungry: feed her ore, or fight her' : R.held === 3 ? 'The Broodmother has her roots round the hull. Burn the root she feeds from, then the next' : R.held === 4 ? 'The Broodmother has hold of the hull and is not angry. Burn the rot out of her: the black root, and no other' : 'The Queen has hold of the hull. No drop until she is dead', 'airlock'); else add('drop', 1, 'This layer is done. Get everyone aboard, then pull the drop lever', 'throttle'); for (const b of R.breaches) add('breach' + b[0], 3, 'Hull breach. Patch it', 'breach' + b[0]); return L; }
-  if (!R.done && R.plug > 0 && R.cy >= R.stopCy) add('plug', 3, R.plug >= TUNE.plug ? 'We are on the plug. Run the drill and get us through before the hall comes down' : `The hall is coming apart. Keep the drill running: ${Math.floor((1 - R.plug / TUNE.plug) * 100)}% through the plug`, 'throttle');
+  if (!R.done && R.plug > 0 && R.cy >= R.stopCy) add('plug', 3, R.plug >= TUNE.plug ? 'We are on the plug. Run the drill and get us through before this place comes down' : `It is coming down around us. Keep the drill running: ${Math.floor((1 - R.plug / TUNE.plug) * 100)}% through the plug`, 'throttle');
   if (R.done) { add('heart', 1, 'We are through. Go down and kick the heart', 'drill'); return L; }
   if (R.scram) add('scram', 3, 'Overheated: the drill is shut down. Flush the coolant', 'valve');
   if (R.fuel <= 0) add('dark', 3, R.ore > 0 ? 'Reactor is out. Stoke it' : 'Reactor is out and the hopper is empty. Bring ore', R.ore > 0 ? 'reactor' : 'chute');

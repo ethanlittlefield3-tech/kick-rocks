@@ -10,7 +10,7 @@ import { CONFIG, TEST } from './kit/config.js';
 import { Interp } from './kit/net.js';
 import { showResults } from './kit/ui.js';
 import { sfx, loadSound } from './kit/audio.js';
-import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, lavaPx, matPx, setCell, fillDisc, heal, garden, cathedral, NEST_SILL, RIG_W } from './kr/world.js';
+import { W, H, TILE, CELL, CW, CH, WPX, HPX, M, MAT, hash, createWorld, step, stepChips, bite, burn, scanBurn, burnKind, BURN_UP, pack, unpack, checksum, solidPx, bodyPx, waterPx, lavaPx, matPx, setCell, fillDisc, heal, garden, cathedral, furnace, NEST_SILL, RIG_W } from './kr/world.js';
 import { createView } from './kr/render.js';
 import { SP, MINER, RG, CR, pickFrame, drillFrame, TOOL_IDS, toolFrame, toolIcon, relicIcon } from './kr/art.js';
 import { RELICS, RELIC_IDS, relicOf, cleanRelics, SPARE_SUIT } from './kr/relics.js';
@@ -99,6 +99,8 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // the Glass's last hall: grow one round the Rig's floor in the world that is here, put the Rig on the plug, drop glass from a spike (the one nearest x) or down the shaft ('hull')
   G.makeCath = () => { const w = G.w, R = G.rig; cathedral(w, 91, R.cx + RIG.RW / 2, R.stopCy + NEST_SILL, net.host ? (i, m) => { const x = i % CW, y = (i / CW) | 0; if (x < R.cx - 1 || x > R.cx + RIG.RW || y < R.cy - 1 || y > R.cy + RIG.RH + RIG.BIT) setCell(w, i, m); } : () => {}); /* (everyone needs w.cath; only the host changes grains, and they reach the others as ever. A world being made has no Rig in it yet; this one has, and the hall must not carve its decks out) */ const N = w.cath; return { x: N.x, y: N.y, x0: N.x0, x1: N.x1, spikes: N.spikes, shaft: N.shaft }; };
   G.onPlug = () => { const R = G.rig, from = R.cy; if (from !== R.stopCy) { R.cy = R.stopCy; rigMoved(from); } R.done = 0; R.drop = 0; R.thr = 0; R.jam = 0; R.plug = RIG.TUNE.plug; G.shat = null; sendRig(); };
+  G.makeGate = () => { const w = G.w, R = G.rig; furnace(w, 93, R.cx + RIG.RW / 2, R.stopCy + NEST_SILL, net.host ? (i, m) => { const x = i % CW, y = (i / CW) | 0; if (x < R.cx - 1 || x > R.cx + RIG.RW || y < R.cy - 1 || y > R.cy + RIG.RH + RIG.BIT) setCell(w, i, m); } : () => {}); const N = w.gate; return { x: N.x, y: N.y, x0: N.x0, x1: N.x1, fl: N.fl, top: N.top, vents: N.vents }; }; // (like makeCath: everyone needs w.gate, only the host changes grains)
+  G.startFlood = () => startFlood(); G.floodOff = () => { G.flood = null; G.outNow = false; }; G.floodState = () => G.flood && { lvl: G.flood.lvl, fl: G.w.gate.fl, open: G.flood.open, out: G.flood.out };
   G.startShatter = () => startShatter(); G.shatOff = () => { G.shat = null; G.outNow = false; };
   G.dropGlass = x => { const S = G.shat, N = G.w.cath; if (!S || !N) return null; let g; if (x === 'hull') { const q = N.shaft[1]; g = { x: q.x, y: q.y, i: -1 }; } else { let k = 0, best = 1e9; S.hung.forEach((i, j) => { const d = Math.abs(N.spikes[i].x - x); if (d < best) { best = d; k = j; } }); const i = S.hung.splice(k, 1)[0], q = N.spikes[i]; if (!q) return null; g = { x: q.x, y: q.y - 6, i }; } glint(g); return g; };
   G.shatState = () => G.shat && { hung: G.shat.hung.length, due: G.shat.due.length, down: G.shat.down, falling: [...G.ents.values()].filter(E => E.k === 'spike').length, last: G.shat.last, rigTop: G.rig.cy * CELL };
@@ -1088,9 +1090,36 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
   // through the plug (host): the floor goes and the drop counts down by itself
   function drilledOut() {
-    const R = G.rig, N = G.w.cath; R.drop = RIG.DROP_T; G.lever = null; if (G.shat) { G.shat.down = 1; G.shat.downT = 1.2; }
-    net.broadcast({ t: 'fx', k: 'hallDown', x: r1(N ? N.x : R.cx * CELL), y: r1(N ? N.y - 100 : R.cy * CELL) }); poop('out', null, true);
-    diary(`The Rig drilled out of the Glass with the hull at ${Math.round(R.hull * 100)}%`);
+    const R = G.rig, N = G.w.cath || G.w.gate, gate = !!G.w.gate; R.drop = RIG.DROP_T; G.lever = null; if (G.shat) { G.shat.down = 1; G.shat.downT = 1.2; } if (G.flood) G.flood.out = 1;
+    net.broadcast({ t: 'fx', k: gate ? 'forgeDown' : 'hallDown', x: r1(N ? N.x : R.cx * CELL), y: r1(N ? N.y - 100 : R.cy * CELL) }); poop(gate ? 'gateOut' : 'out', null, true);
+    diary(`The Rig drilled out of the ${gate ? 'Kiln' : 'Glass'} with the hull at ${Math.round(R.hull * 100)}%`);
+  }
+  // ---------- the Furnace Gate (host): no guardian. Once the drill is on the gate (R.plug, rig.js) magma comes up through the vents in
+  // the chamber floor and fills it from the bottom, a row at a time (faster with every vent open, faster still once the drill is through
+  // and the floor goes). Whoever is out on the floor has to get up and aboard; a hull sunk in it heats; foam on a vent sets it and slows
+  // the rise. The Rig's own box is never filled ----------
+  function startFlood() {
+    const N = G.w.gate; if (!net.host || !N || G.flood) return;
+    G.flood = { lvl: N.fl, acc: -RIG.FLOOD.wait * RIG.FLOOD.rise, spit: 1.5, out: 0, open: N.vents.length, chk: 0 };
+    net.broadcast({ t: 'fx', k: 'forge', x: r1(N.x), y: r1(N.y - 40) }); noise(N.x, N.y - 40, 600);
+    poop('gate', null, true); diary('The Rig reached the bottom of the Kiln, and the magma started coming up');
+    const w = G.w; if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && barkNear(N.x, N.y, 700, 'gate', null, true), 2200);
+  }
+  const ventOpen = v => { const x = Math.floor(v.x / CELL), fl = G.w.gate.fl; for (let d = 0; d < 6; d++) if (G.w.mat[(fl + d) * CW + x + (d & 1)] === M.LAVA) return true; return false; };
+  function hostFlood(dt) {
+    const F = G.flood, N = G.w.gate, R = G.rig, w = G.w; if (!F || !N || G.over || G.simOff || R.drop < 0) return;
+    if ((F.chk -= dt) <= 0) { F.chk = 1; const was = F.open; F.open = N.vents.filter(ventOpen).length; if (F.open < was && !G.said.ventShut) { G.said.ventShut = true; poop('ventShut', null, true); } }
+    const top = N.fl - RIG.FLOOD.top, share = N.vents.length ? 0.25 + 0.75 * F.open / N.vents.length : 1;
+    F.acc += dt * (F.out ? RIG.FLOOD.riseOut : RIG.FLOOD.rise * share);
+    const cx0 = Math.ceil(N.x0 / CELL), cx1 = Math.floor(N.x1 / CELL) - 1;
+    while (F.acc >= 1 && F.lvl > top) {
+      F.acc -= 1; F.lvl--; const y = F.lvl;
+      for (let x = cx0; x <= cx1; x++) { if (x >= R.cx - 1 && x <= R.cx + RIG.RW && y >= R.cy - 1 && y <= R.cy + RIG.RH + RIG.BIT) continue; const i = y * CW + x; if (w.mat[i] === M.AIR) setCell(w, i, M.LAVA); }
+      if (N.fl - F.lvl === 6 && !G.said.gateRise) { G.said.gateRise = true; poop('gateRise', null, true); }
+    }
+    if (F.lvl <= top) F.acc = Math.min(F.acc, 1);
+    if ((F.spit -= dt) <= 0) { F.spit = RIG.FLOOD.spit * (0.5 + Math.random()); const open = N.vents.filter(ventOpen), v = open[Math.floor(Math.random() * open.length)]; if (v) net.broadcast({ t: 'fx', k: 'vent', x: r1(v.x), y: r1(Math.min(v.y, F.lvl * CELL)) }); }
+    if (!R.done) { const sunk = Math.max(0, Math.min(1, (N.fl - F.lvl) / RIG.FLOOD.top)); if (sunk > 0) R.heat = Math.min(1, R.heat + RIG.FLOOD.hull * sunk * dt); } // (a hull sunk in magma runs hot: the coolant has work to do)
   }
   // ---------- the Queen (everyone): how she is drawn, her bar, and feeding her ----------
   function drawQueen(E, f) {
@@ -1254,10 +1283,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     bossEl.style.left = Math.max(170, Math.min(innerWidth - 170, p.x)) + 'px'; bossEl.style.top = Math.max(low, Math.min(Math.max(low, innerHeight * 0.45), p.y)) + 'px';
   }
   function paintHall() {
-    const R = G.rig, N = G.w && G.w.cath, on = !!N && !R.done && R.plug > 0 && R.cy >= R.stopCy && !G.boss && !G.over && G.running;
-    if (!on) { if (bossEl.classList.contains('glass')) { bossEl.hidden = true; bossEl.classList.remove('glass'); } return; }
-    const pct = Math.floor((1 - R.plug / RIG.TUNE.plug) * 100), txt = R.jam ? 'The drill is jammed. Kick the motor!' : R.fuel <= 0 ? 'The reactor is out. Stoke it!' : R.scram ? 'Overheated. Flush the coolant!' : !R.thr ? 'The drill is off. Run it to drill out of here' : `Drilling out: ${pct}% through the plug`;
-    bossEl.hidden = false; bossEl.className = 'kr-boss glass'; bossEl.querySelector('b').textContent = R.plug >= RIG.TUNE.plug ? 'THE PLUG' : 'THE HALL IS COMING DOWN';
+    const R = G.rig, gate = !!(G.w && G.w.gate), N = G.w && (G.w.cath || G.w.gate), on = !!N && !R.done && R.plug > 0 && R.cy >= R.stopCy && !G.boss && !G.over && G.running;
+    if (!on) { if (bossEl.classList.contains('glass')) { bossEl.hidden = true; bossEl.classList.remove('glass'); bossEl.classList.remove('gate'); } return; }
+    const pct = Math.floor((1 - R.plug / RIG.TUNE.plug) * 100), txt = R.jam ? 'The drill is jammed. Kick the motor!' : R.fuel <= 0 ? 'The reactor is out. Stoke it!' : R.scram ? 'Overheated. Flush the coolant!' : !R.thr ? 'The drill is off. Run it to drill out of here' : `Drilling out: ${pct}% through the ${gate ? 'gate' : 'plug'}`;
+    bossEl.hidden = false; bossEl.className = gate ? 'kr-boss glass gate' : 'kr-boss glass'; bossEl.querySelector('b').textContent = gate ? (R.plug >= RIG.TUNE.plug ? 'THE FURNACE GATE' : 'THE MAGMA IS RISING') : R.plug >= RIG.TUNE.plug ? 'THE PLUG' : 'THE HALL IS COMING DOWN';
     bossEl.querySelector('u').style.width = pct + '%'; const sm = bossEl.querySelector('small'); if (sm.textContent !== txt) sm.textContent = txt;
     const p = view.toScreen((R.cx + RIG.RW / 2) * CELL, R.cy * CELL - 26); bossEl.style.left = Math.max(170, Math.min(innerWidth - 170, p.x)) + 'px'; bossEl.style.top = Math.max(96, Math.min(innerHeight * 0.45, p.y)) + 'px'; // (over the Rig, kept on the screen)
   }
@@ -1312,6 +1341,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     hall(m, g) { play('bell', g, 0.5); play('bell', g * 0.6, 0.75); play('field', g * 0.5, 1.6); G.shake = Math.max(G.shake, 0.7 * g); if (g > 0.3) input.rumble(0.5, 0.9, 500); },
     glint(m, g) { playAt('bell', m.x, m.y, 0.45, 2.2 + Math.random() * 0.6); playAt('glass', m.x, m.y, 0.4, 1.8); for (let k = 0; k < 14; k++) part(m.x + (Math.random() - 0.5) * 10, m.y - 6 + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 30, 10 + Math.random() * 30, k % 2 ? [0.7, 1, 1] : [1, 1, 1], { t: 1.3, g: 20, gl: true, s: k % 4 ? 1 : 2 }); G.glints.push({ x: m.x, y: m.y, t: G.t + RIG.SHAT.glint }); },
     spike(m, g) { const n = m.on === 'caught' ? 10 : 22; for (let k = 0; k < n; k++) part(m.x, m.y - 2, (Math.random() - 0.5) * 300, -Math.random() * 220, k % 3 ? [0.6, 0.92, 1] : [1, 1, 1], { s: Math.random() < 0.35 ? 2 : 1, gl: k % 2 === 0, stick: k % 3 === 0, t: 1 + Math.random() * 3 }); playAt('glass', m.x, m.y, 1, 0.6 + Math.random() * 0.3); playAt('glass', m.x, m.y, 0.8, 1.2); if (m.on === 'hull') { playAt('metalH', m.x, m.y, 0.9, 0.8); sparks(m.x, m.y, 14); } G.shake = Math.max(G.shake, (m.on === 'hull' ? 0.5 : 0.3) * g); },
+    // the Furnace Gate: the chamber wakes, a vent spits, the floor goes
+    forge(m, g) { play('thud', g, 0.3); play('field', g * 0.6, 0.5); play('boom', g * 0.4, 0.3); G.shake = Math.max(G.shake, 0.9 * g); if (g > 0.3) input.rumble(0.6, 0.9, 700); },
+    vent(m, g) { playAt('pop', m.x, m.y, 0.5, 0.45); for (let k = 0; k < 16; k++) part(m.x + (Math.random() - 0.5) * 6, m.y - 2, (Math.random() - 0.5) * 70, -90 - Math.random() * 140, k % 3 ? [1, 0.5, 0.12] : [1, 0.85, 0.35], { t: 0.5 + Math.random() * 0.5, gl: true, g: 380 }); },
+    forgeDown(m, g) { play('boom', g, 0.35); play('thud', g, 0.25); G.shake = Math.max(G.shake, 1.8 * g); if (g > 0.2) input.rumble(1, 1, 900); for (let k = 0; k < 60; k++) part(m.x + (Math.random() - 0.5) * 400, m.y + 60 + Math.random() * 40, (Math.random() - 0.5) * 80, -80 - Math.random() * 160, k % 3 ? [1, 0.45, 0.1] : [1, 0.8, 0.3], { t: 0.6 + Math.random() * 0.6, gl: true, g: 300 }); },
     hallDown(m, g) { play('boom', g, 0.4); play('bell', g, 0.3); play('glass', g, 0.5); G.shake = Math.max(G.shake, 1.8 * g); if (g > 0.2) input.rumble(1, 1, 900); for (let k = 0; k < 60; k++) part(m.x + (Math.random() - 0.5) * 400, m.y - 60 - Math.random() * 80, (Math.random() - 0.5) * 60, 40 + Math.random() * 120, k % 3 ? [0.6, 0.92, 1] : [1, 1, 1], { t: 2 + Math.random() * 2, g: 260, gl: k % 2 === 0, s: k % 5 ? 1 : 2 }); },
     bdie(m, g) {
       play('boom', g, 0.5); play('slime', g, 0.45); play('slime', g, 0.7); G.shake = Math.max(G.shake, 1.8 * g); if (g > 0.3) input.rumble(1, 1, 600);
@@ -1529,7 +1562,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (const e of ev) switch (e[0]) {
       case 'grind': RIG.deposit(R, RIG.grindRow(G.w, R, e[1])); break;
       case 'down': R.cy++; break;
-      case 'plug': tell = true; startShatter(); break;
+      case 'plug': tell = true; startShatter(); startFlood(); break;
       case 'plugAt': tell = true; if (e[1] <= 0.5 && e[1] > 0.25 && !G.said.plugHalf) { G.said.plugHalf = true; poop('plugHalf', null, true); } else if (e[1] <= 0.25 && e[1] > 0 && !G.said.plugNear) { G.said.plugNear = true; poop('plugNear', null, true); } break;
       case 'out': G.outNow = true; break;
       case 'done': tell = true; net.broadcast({ t: 'fx', k: 'rig', e: 'done' }); if (G.outNow) { G.outNow = false; drilledOut(); } else poop(R.last ? 'done' : 'floor', null, true); break;
@@ -1881,7 +1914,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos), tut: cleanTut(m.tut), rl: cleanRelics(m.rl), traits: Array.isArray(m.tr) ? cleanTraits(m.tr) : TEST ? [] : traitsOf(seed >>> 0), past: m.past !== undefined ? cleanEntry(m.past) : net.host && !layer && !TEST ? pickPast(readWall()) : null }; // (traits come from the seed; only a test hands them over)
     G.planetSaid = false; G.plT = 0; G.quakeT = null; G.quakeWarned = false; G.quakes = 0; G.tutC = {}; G.shiftGone = 0; G.hubTold = false; G.reading = []; shiftEl._k = null;
     if (!layer) { G.tally = {}; G.carry = null; G.saved = null; } if (G.cardSeed !== G.run.seed || !layer) { G.cards = []; G.cardSeed = G.run.seed; } /* (the camp nights' postcards: this browser's, for the wall) */ G.campS = null; G.lever = null; G.quietT = 0; G.moodSent = G.run.mood; G.calmT = G.run.mod.calm; G.beatPh = 0; G.beat = 0; addToBook(G.run.logs);
-    const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers), traits: G.run.traits, logN: logIds(G.run.seed, layer, layers, G.run.traits.includes('old')).length, past: layer === pastLayer(G.run) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.outNow = false;
+    const w = G.w = createWorld(seed, { layer, last: layer === layers - 1, biome: biomeOf(G.run.seed, layer, layers), traits: G.run.traits, logN: logIds(G.run.seed, layer, layers, G.run.traits.includes('old')).length, past: layer === pastLayer(G.run) }), rs = w.rigStart; view.setBiome(w.biome); G.tints = tintsOf(w.biome); G.bio = biome(w.biome); G.rig = RIG.createRig(rs.cx, rs.cy, rs.stopCy, w.last); if (w.cath || w.gate) G.rig.plug = RIG.TUNE.plug; G.shat = null; G.flood = null; G.outNow = false;
     if (net.host && G.carry && G.carry.layer === layer && G.carry.seed === G.run.seed) RIG.applyCarry(G.rig, G.carry.rig); // what the Rig brought down with it
     RIG.stampRig(w, G.rig); view.rig.x = rs.cx * CELL; view.rig.y = rs.cy * CELL; G.spots = logSpots(); G.pastSpot = w.past ? { past: 1, id: -1, x: w.past.x, y: w.past.y } : null; G.pastHeard = false;
     G.fin = null; G.finC = null; G.hwarn = null; G.ents.clear(); G.parts.length = 0; G.packs.clear(); G.burns = {}; G.msDirty = false; G.msT = 0; G.sayAt = null; G.entId = 1; G.over = false; G.wetSaid = false; G.pinned = false; G.half = false; G.called = false; G.call = null; G.callC = null; callEl.hidden = true; G.diedN = 0; G.momAsk = {}; G.momHold = 0; G.momWait = 0; if (G.momOpen) closeMoment(); if (G.skOpen) openSkills(false); G.spared = false; G.windUsed = false; G.sparedN = 0; G.rose = false; G.fell = null; G.rally = {}; G.rallyT = 0; G.ocT = 0; G.actT = 0; G.actAt = {}; G.sonar = null; G.lineSaid = false; G.ended = null; G.said = {}; G.dir = { t: 45 + Math.random() * 20 }; G.boss = null; G.bossT = 0; G.bossSt = null; bossEl.hidden = true;
@@ -2169,7 +2202,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       if ((G.stepT = (G.stepT || 0) + dt) > 0.25) { for (const P of G.players.values()) { const q = posOf(P.id); if (!q) continue; const o = P.heard; P.heard = [q.x, q.y]; if (o && !(P.id === net.myId ? G.dead : q.d)) { const v = Math.hypot(q.x - o[0], q.y - o[1]) / G.stepT; if (v > 75 && v < 900) noise(q.x, q.y - 13, 56); } } G.stepT = 0; }
       if ((G.tidyT += dt) > 1) { G.tidyT = 0; if (BUILD.tidy(w, G.things) || G.thingsDirty) { G.thingsDirty = false; sendThings(); } }
       for (const E of G.ents.values()) { if (CRITTER[E.k]) { if (G.simOff) continue; if (E.foam > 0) E.foam -= dt; else stepCritter(E, dt, critCtx); } else if (E.k === 'charge') tools.stepCharge(E, dt); else if (E.k === 'foam') tools.stepFoam(E, dt); else if (E.k === 'spore' || E.k === 'ember') { if ((E.life -= dt) <= 0) G.ents.delete(E.id); } else if (E.k === 'spike') stepSpike(E, dt); else if (STILL[E.k]) { /* rooted */ } else { stepEnt(E, dt); if (E.shot != null) tools.stepShot(E); else if (E.k === 'boulder') { if (E.kicked != null) boulderHits(E); E.lx = E.x; E.ly = E.y; } } } // (lx, ly: where it was last frame)
-      hostQueen(dt); hostShatter(dt); hostFin(dt); hostPlanet(dt);
+      hostQueen(dt); hostShatter(dt); hostFlood(dt); hostFin(dt); hostPlanet(dt);
       if (!G.simOff && !G.over && !G.calm && !G.fin) { if (G.calmT > 0) G.calmT -= dt; else director(G.dir, dt * (1 + G.run.mod.meaner) / raidEvery(G.run.mood) * G.tm.raid, critCtx); }
       if (G.msDirty && G.t > (G.msT || 0)) sendMastery(null, '', 0);
       G.w.now = G.t; if (!G.simOff && !G.over && (!TEST || G.healOn) && (G.healT = (G.healT || 0) + dt) >= 1) { G.healT = 0; healTick(); }

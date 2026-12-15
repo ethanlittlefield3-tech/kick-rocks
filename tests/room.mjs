@@ -82,6 +82,9 @@ try {
     { const RG = await import('../src/kr/rig.js'), lava = share(kiln, M.LAVA), c0 = kiln.rigStart.cx - 8, c1 = kiln.rigStart.cx + RG.RW + 8; let inWay = 0;
       for (let y = kiln.rigStart.cy; y < 900; y++) for (let x = c0; x <= c1; x++) if (kiln.mat[y * 800 + x] === M.LAVA) inWay++;
       ok('The Kiln is basalt and ash with lava lying in its tubes, none of it in the Rig\'s way down and no water anywhere', lava > 0.004 && !share(kiln, M.WATER) && !share(kiln, M.FUNGUS) && inWay === 0, `${(lava * 100).toFixed(2)}% lava, ${inWay} grains in the Rig's way`);
+      { const Gt = kiln.gate; let air = 0, cols = 0; if (Gt) for (let x = Math.floor(Gt.x0 / 4) + 2; x < Math.floor(Gt.x1 / 4) - 2; x++) { cols++; if (kiln.mat[(Gt.fl - 3) * 800 + x] === M.AIR || kiln.mat[(Gt.fl - 3) * 800 + x] === M.METAL) air++; }
+        ok('The Kiln ends at the Furnace Gate: an open chamber across the Rig\'s path, its floor level with the side doors\' sills, with glowing vents in it', !!Gt && Gt.fl === kiln.rigStart.stopCy + WD.NEST_SILL && air > cols * 0.85 && Gt.vents.length >= 4 && Gt.vents.every(v => kiln.mat[Gt.fl * 800 + Math.floor(v.x / 4)] === M.LAVA), Gt ? `${air} of ${cols} columns open, ${Gt.vents.length} vents` : 'no gate');
+        ok('No other layer ends in one', !bloom.gate && !glass.gate && !sump.gate && !heart.gate && !WD.createWorld(4242, { layer: 4, last: true, biome: 'hot' }).gate); }
       ok('Magma hounds are the Kiln\'s own creature', BIO.biome('hot').crit.hound > 0 && !BIO.biome('flooded').crit.hound);
       // lava that meets water sets to rock and the water goes up as steam; foam sets it too
       const lab = WD.createWorld(4242, { layer: 1, last: false, biome: 'crust' }), at = (x, y) => lab.mat[y * 800 + x];
@@ -1047,6 +1050,39 @@ try {
     ok('Through the plug, the floor goes: the drop counts down by itself on every machine, and the rest of the roof starts to come down', await everyone(p => waitFor(p, () => KR.rig.done && KR.rig.drop > 0 && KR.todo()[0] === 'drop' && document.querySelector('.kr-boss').hidden, null, 10000)) && await kr(host, () => (KR.shatState() || {}).down === 1 && KR.run.diary.some(e => /drilled out of the Glass/.test(e.x))), await hs());
     // put away before the drop happens: the floor of the first layer is checked next
     await kr(host, () => { KR.simOff = true; KR.rigSet({ drop: 0, plug: 0, done: 1, thr: 0, jam: 0, brk: 0, scram: 0, hull: 1, breaches: [] }); KR.shatOff(); for (const E of [...KR.ents.values()]) if (E.k === 'spike' || E.k === 'shard') KR.ents.delete(E.id); KR.simOff = false; });
+    await everyone(p => waitFor(p, () => KR.rig.drop === 0 && KR.rig.plug === 0, null, 10000));
+  }
+
+  // ---- the Furnace Gate: no guardian. While the drill grinds the gate at the bottom of the Kiln, magma comes up through the vents and fills the chamber. The test's descent has no Kiln, so the chamber is made here ----
+  {
+    const RGm = await import('../src/kr/rig.js'), PLUG = RGm.TUNE.plug, everyone = async f => (await Promise.all(all.map(f))).every(Boolean);
+    const gs = () => kr(host, () => `plug ${Math.round(KR.rig.plug)}, done ${KR.rig.done}, drop ${KR.rig.drop.toFixed(1)}, heat ${KR.rig.heat.toFixed(3)}, thr ${KR.rig.thr}, jam ${KR.rig.jam}, flood ${JSON.stringify(KR.floodState())}, list ${KR.todo().join()}`);
+    await Promise.all(all.map(p => kr(p, () => { KR.w.cath = null; })));
+    await kr(host, () => { KR.calm = true; KR.simOff = true; });
+    await Promise.all(all.filter(p => p !== host).map(p => kr(p, () => KR.makeGate())));
+    const N = await kr(host, () => { const N = KR.makeGate(); KR.onPlug(); KR.rigSet({ hull: 1, breaches: [], fuel: 1, heat: 0, cool: 1, jam: 0, brk: 0, scram: 0 }); return N; });
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; })));
+    const barSays = (re, ms = 10000) => everyone(p => waitFor(p, src => { const el = document.querySelector('.kr-boss'); return !el.hidden && el.classList.contains('gate') && new RegExp(src).test(el.textContent); }, re.source, ms));
+    ok('The Kiln ends at the Furnace Gate: a chamber over the gate with glowing vents in its floor, and a bar for it on every machine', N.vents.length >= 4 && await everyone(p => waitFor(p, v => KR.w.mat[(KR.w.gate.fl + 1) * 800 + Math.floor(v.x / 4) + 1] === 21 || KR.w.mat[KR.w.gate.fl * 800 + Math.floor(v.x / 4)] === 21, N.vents[0], 10000)) && await barSays(/THE FURNACE GATE/), await gs());
+    await kr(host, () => { KR.simOff = false; KR.rigSet({ thr: 1 }); KR.unjamT = setInterval(() => { if (KR.rig.jam) KR.rigSet({ jam: 0 }); }, 50); });
+    const rose = await waitFor(host, () => { const F = KR.floodState(); return !!F && F.lvl <= F.fl - 2; }, null, 25000);
+    const x = await kr(host, () => { const R = KR.rig, g = KR.w.gate; return Math.floor((g.x0 + 16) / 4) < R.cx - 4 ? Math.floor((g.x0 + 16) / 4) : Math.floor((g.x1 - 16) / 4); });
+    ok('Running the drill on the gate brings the magma up through the vents: the chamber floor floods on every machine, and the bar says it is rising', rose && await everyone(p => waitFor(p, x => KR.w.mat[(KR.w.gate.fl - 1) * 800 + x] === 21, x, 10000)) && await barSays(/MAGMA IS RISING.*through the gate/) && await kr(host, () => KR.run.diary.some(e => /magma started coming up/.test(e.x))), await gs());
+    await kr(host, () => { clearInterval(KR.unjamT); KR.rigSet({ thr: 0, jam: 0, heat: 0.1 }); });
+    // a hull sunk in it runs hot
+    await kr(host, () => { KR.flood.acc = 26; }); await waitFor(host, () => KR.floodState().lvl <= KR.floodState().fl - 25, null, 5000);
+    const h0 = await kr(host, () => KR.rig.heat); await pause(host, 3000);
+    ok('A hull sunk in magma heats up, even with the drill off', await kr(host, h => KR.rig.heat > h + 0.025, h0), `from ${h0.toFixed(3)}: ${await gs()}`);
+    // foam on a vent shuts it
+    const open0 = await kr(host, () => KR.floodState().open);
+    await kr(host, v => { const x = Math.floor(v.x / 4), fl = KR.w.gate.fl; for (let d = 0; d < 6; d++) if (KR.w.mat[(fl + d) * 800 + x + (d & 1)] === 21) KR.setCell(x + (d & 1), fl + d, 2); }, N.vents[0]);
+    ok('A vent sealed (foam sets magma to rock) stops spitting, and the magma comes up slower', await waitFor(host, n => KR.floodState().open === n - 1, open0, 5000), await gs());
+    // through: the drop counts down by itself and the magma comes faster
+    await Promise.all(all.map(p => kr(p, () => { KR.home(); KR.suit = 1; }))); await kr(host, () => { KR.rigSet({ plug: 40, thr: 2, jam: 0, brk: 0, fuel: 1, heat: 0, scram: 0 }); });
+    ok('Through the gate, the floor goes: the drop counts down by itself on every machine and the magma comes faster', await everyone(p => waitFor(p, () => KR.rig.done && KR.rig.drop > 0 && KR.todo()[0] === 'drop', null, 10000)) && await kr(host, () => KR.floodState().out === 1), await gs());
+    // put away: no magma, no gate, no drop
+    await kr(host, () => { KR.simOff = true; KR.rigSet({ drop: 0, plug: 0, done: 1, thr: 0, jam: 0, brk: 0, scram: 0, heat: 0, hull: 1, breaches: [] }); KR.floodOff(); const g = KR.w.gate; for (let y = g.top - 4; y < g.fl + 8; y++) for (let x = Math.floor(g.x0 / 4) - 2; x <= Math.floor(g.x1 / 4) + 2; x++) if (KR.w.mat[y * 800 + x] === 21) KR.setCell(x, y, y >= g.fl ? 2 : 0); KR.simOff = false; });
+    await Promise.all(all.map(p => kr(p, () => { KR.w.gate = null; })));
     await everyone(p => waitFor(p, () => KR.rig.drop === 0 && KR.rig.plug === 0, null, 10000));
   }
 
