@@ -281,6 +281,15 @@ function generate(w) {
       const cave = fbm(u * 0.078, v * 0.044, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
       if (cave > 0.645 - hol) m = M.AIR;
     }
+    else if (B === 'flooded') {
+      // the Sump: wet slate and silt, long low galleries one over another, and the water standing deep in all of them (the pools, below)
+      m = b = vnoise(u * 0.07, v * 0.09, s + 2) > 0.7 ? M.DIRT : M.ROCK;
+      if (vnoise(u * 0.11, v * 0.13, s + 3) > 0.8) m = M.SAND;
+      else if (vnoise(u * 0.19, v * 0.19, s + 4) > 0.77 && vnoise(u * 1.1, v * 1.1, s + 41) > 0.3) m = M.ORE;
+      else if (vnoise(u * 0.12, v * 0.12, s + 5) > 0.87) m = M.ICE;
+      const cave = fbm(u * 0.03, v * 0.085, s + 6) + (vnoise(u * 0.8, v * 0.8, s + 42) - 0.5) * 0.035;
+      if (cave > 0.6 - hol) m = M.AIR;
+    }
     else if (B === 'living') {
       // the Heart's layer: the planet's shell thins out into meat, with vessels winding through it and a few wide chambers
       const meat = Math.min(1, Math.max(0, (v - 10) / 40));
@@ -362,17 +371,23 @@ function generate(w) {
     if (open) mat[i] = M.FUNGUS;
   }
   // pools of water in cave floors, filled level
-  for (let k = 0, pools = Math.round((B === 'fungal' ? 26 : B === 'crystal' ? 10 : B === 'living' ? 9 : 14) * (wet ? TR.pools : 1)); k < pools; k++) {
+  const sump = B === 'flooded' ? 2.5 : 1; // (the Sump's pools are deep: two and a half times the depth, and room for it)
+  const soak = wet && B === 'flooded' ? 1.25 : 1, wet2 = wet && B !== 'flooded'; // a Drowned planet's Sump is only a little wetter, or there is no air left in it
+  for (let k = 0, pools = Math.round((B === 'fungal' ? 26 : B === 'crystal' ? 10 : B === 'living' ? 9 : B === 'flooded' ? 44 : 14) * (wet2 ? TR.pools : soak)); k < pools; k++) {
     let x = 16 + Math.floor(R() * (CW - 32)), top = sealed ? 2 : surf[x], y = Math.floor((top + 18) * CPT + R() * (CH - top * CPT - 160));
     if (mat[y * CW + x] !== M.AIR) continue;
     while (y < CH - 10 && mat[(y + 1) * CW + x] === M.AIR) y++;
-    const level = y - Math.floor(R() * 11 * (wet ? TR.deep : 1));
-    const q = [y * CW + x], seen = new Set(q); let n = 0, qi = 0;
-    while (qi < q.length && n < (wet ? 1900 * TR.deep : 1900)) {
+    const level = y - Math.floor(R() * 11 * (wet2 ? TR.deep : 1) * sump);
+    // what this pool's water could reach below its level, then filled from the lowest row up, so it is lying where it would
+    // settle and the settle below has little to do (a pool filled outward from one grain stood in walls and took seconds to slump)
+    const need = (wet2 ? 1900 * TR.deep : 1900) * sump * sump, q = [y * CW + x], seen = new Set(q), got = []; let qi = 0;
+    while (qi < q.length && got.length < need * 3) {
       const i = q[qi++], yy = (i / CW) | 0; if (mat[i] !== M.AIR || yy < level) continue;
-      mat[i] = M.WATER; n++;
+      got.push(i);
       for (const j of [i - 1, i + 1, i + CW, i - CW]) if (!seen.has(j)) { seen.add(j); q.push(j); }
     }
+    got.sort((a, b) => ((b / CW) | 0) - ((a / CW) | 0) || a - b);
+    for (let n = 0; n < got.length && n < need; n++) mat[got[n]] = M.WATER;
   }
   // where the Rig starts: sunk into the bottom of the crater, its roof level with the ground, open sky above it
   {

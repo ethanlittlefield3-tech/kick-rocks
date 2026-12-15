@@ -9,7 +9,7 @@
 
 const h = (a, b) => { let x = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 
-export const POOL = ['fungal', 'crystal'];
+export const POOL = ['fungal', 'crystal', 'flooded'];
 export function biomeOf(seed, layer, layers) {
   if (layer <= 0) return 'crust';
   if (layer >= layers - 1) return 'living';
@@ -53,6 +53,21 @@ export const BIOMES = {
     },
     rim: { 1: [0.5, 0.6, 0.95], 2: [0.5, 0.62, 0.92], 3: [0.16, 0.18, 0.34], 4: [0.8, 0.86, 1], 10: [0.5, 0.58, 0.9], 11: [0.55, 0.62, 0.92] },
     crit: { eater: 1, crawler: 2 },
+  },
+  flooded: {
+    name: 'The Sump', say: 'Everything down here is wet, and some of the wet has teeth.',
+    amb: [0.03, 0.05, 0.062], wall: [0.3, 0.42, 0.46], water: [0.05, 0.22, 0.3], waterTop: [0.45, 0.9, 0.85],
+    pal: {
+      dirt: ['#2e3a36', '#36443f', '#27322f', '#3f4e48', '#32403b'],  // silt-black mud
+      rock: ['#3a4848', '#445454', '#323f40', '#4e5f5e'],             // wet slate
+      bed: ['#111818', '#151d1d', '#0d1313'],
+      sand: ['#5d6b63', '#69786f', '#515e57', '#76857b'],             // grey silt
+      ore: ['#384545', '#414f4f', '#303c3c'],
+      soil: ['#34433e', '#3d4d47', '#2c3934', '#465751'],
+      gravel: ['#475757', '#526363', '#3e4d4d', '#5c6e6e'],
+    },
+    rim: { 1: [0.38, 0.62, 0.56], 2: [0.45, 0.66, 0.66], 3: [0.14, 0.22, 0.22], 4: [0.6, 0.72, 0.66], 10: [0.4, 0.62, 0.56], 11: [0.48, 0.66, 0.66] },
+    crit: { eater: 1, eel: 2 },
   },
   living: {
     name: 'The Heart', say: 'That is not rock. Rock does not flinch.',

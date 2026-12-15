@@ -55,6 +55,15 @@ export function openSpot(w, x, y, r0, r1, room = 8) {
   }
   return null;
 }
+// deep water (a body's worth all round) between r0 and r1 of x, y, or null
+export function wetSpot(w, x, y, r0, r1) {
+  const deep = (px, py) => [[0, 0], [-12, 0], [12, 0], [0, 8], [-8, 6], [8, 6]].every(([dx, dy]) => matPx(w, px + dx, py + dy) === M.WATER);
+  for (let k = 0; k < 160; k++) {
+    const a = Math.random() * 6.283, d = r0 + Math.random() * (r1 - r0), px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+    if (px > 40 && px < WPX - 40 && py > 40 && py < HPX - 40 && deep(px, py)) return { x: px, y: py };
+  }
+  return null;
+}
 // when the next thing turns up, what it is, and where. D: { t }. ctx: { w, R, ents, crew, crit, spawn(k, x, y), say(k) }
 // crit is the layer's mix (biome.js): how likely each family is when the director sends something
 export function director(D, dt, ctx) {
@@ -63,7 +72,7 @@ export function director(D, dt, ctx) {
   D.t -= dt * (RIG.drilling(R) ? 1 : 0.3);                 // it's the noise that brings them
   if (D.t > 0) return;
   D.t = (60 + Math.random() * 45) / (0.75 + 0.1 * crew);
-  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler', 'anti'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
+  const mix = ctx.crit || { eater: 1 }, fams = ['eater', 'walker', 'crawler', 'anti', 'eel'].filter(k => mix[k]); let roll = Math.random() * fams.reduce((a, k) => a + mix[k], 0), fam = fams[0];
   for (const k of fams) { roll -= mix[k]; if (roll <= 0) { fam = k; break; } }
   const alive = k => { let n = 0; for (const E of ents.values()) if (E.k === k) n++; return n; };
   const p = RIG.rigPx(R);
@@ -77,6 +86,12 @@ export function director(D, dt, ctx) {
     const q = openSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 200, 440); if (!q) return;
     for (let n = 0, want = ANTI.group(ctx.mood || 0); n < want; n++) ctx.spawn('anti', q.x + (Math.random() - 0.5) * 16, q.y - 10 - Math.random() * 12);
     ctx.say('anti'); return;
+  }
+  if (fam === 'eel') { // something in the water near the Rig has felt the drill through it
+    if (alive('eel') >= 4 + Math.floor(crew / 2)) return;
+    const q = wetSpot(w, p.x + p.w / 2, p.y + p.h * 0.6, 170, 460); if (!q) return;
+    for (let n = 0, want = crew >= 4 ? 2 : 1; n < want; n++) ctx.spawn('eel', q.x + (n ? 14 : 0), q.y);
+    ctx.say('eel1'); return;
   }
   if (fam === 'crawler') { // one that was asleep out there has heard the drill
     if (alive('crawler') >= 5 + Math.floor(crew / 2)) return;

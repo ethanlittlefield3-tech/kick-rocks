@@ -50,8 +50,8 @@ try {
     const WD = await import('../src/kr/world.js'), BIO = await import('../src/kr/biome.js'), { M, NC } = WD;
     const share = (w, m) => { let n = 0; for (let i = 0; i < NC; i++) if (w.mat[i] === m) n++; return n / NC; };
     const twice = (layer, last, biome) => { const a = WD.createWorld(4242, { layer, last, biome }), b = WD.createWorld(4242, { layer, last, biome }); return [a, WD.checksum(a) === WD.checksum(b)]; };
-    const [bloom, s1] = twice(1, false, 'fungal'), [glass, s2] = twice(2, false, 'crystal'), [heart, s3] = twice(3, true, 'living');
-    ok('The Bloom, the Glass and the Heart\'s layer each build the same every time', s1 && s2 && s3);
+    const [bloom, s1] = twice(1, false, 'fungal'), [glass, s2] = twice(2, false, 'crystal'), [sump, s4] = twice(3, false, 'flooded'), [heart, s3] = twice(4, true, 'living');
+    ok('The Bloom, the Glass, the Sump and the Heart\'s layer each build the same every time', s1 && s2 && s3 && s4);
     {
       // the Queen's nest: only under a first layer that has another below it
       const RG = await import('../src/kr/rig.js'), [top, s0] = twice(0, false, 'crust'), N = top.nest, CW = 800, fl = N ? N.y / 4 : 0, c0 = N ? N.x0 / 4 : 0, c1 = N ? N.x1 / 4 : 0;
@@ -76,9 +76,12 @@ try {
     ok('The Bloom is loam and caverns full of glowing fungus', share(bloom, M.FUNGUS) > 0.015 && share(bloom, M.AIR) > 0.25 && !share(bloom, M.HEART), `${(share(bloom, M.FUNGUS) * 100).toFixed(1)}% fungus`);
     ok('The Glass is slabs seamed with crystal, with geodes shut in the rock', share(glass, M.CRYST) > 0.025 && glass.geodes.length >= 3 && !share(glass, M.FUNGUS), `${(share(glass, M.CRYST) * 100).toFixed(1)}% crystal, ${glass.geodes.length} geodes`);
     ok('The Heart\'s layer is flesh with ribs of bone through it, and the heart at the bottom', share(heart, M.FLESH) > 0.35 && share(heart, M.BONE) > 0.02 && share(heart, M.HEART) > 0, `${(share(heart, M.FLESH) * 100).toFixed(0)}% flesh, ${(share(heart, M.BONE) * 100).toFixed(1)}% bone`);
+    { const crust0 = WD.createWorld(4242, { layer: 3, last: false, biome: 'crust' }), wet = share(sump, M.WATER), dry = share(crust0, M.WATER);
+      ok('The Sump is wet slate and silt, with far more water standing in it than the Crust', wet > dry * 3 && wet > 0.03 && !share(sump, M.FUNGUS) && !share(sump, M.HEART), `${(wet * 100).toFixed(1)}% water against ${(dry * 100).toFixed(1)}%`);
+      ok('Eels are the Sump\'s own creature', BIO.biome('flooded').crit.eel > 0 && !BIO.biome('crust').crit.eel); }
     const orders = new Set(); let ends = true;
-    for (let seed = 1; seed <= 40; seed++) { const o = [0, 1, 2, 3].map(i => BIO.biomeOf(seed, i, 4)); ends = ends && o[0] === 'crust' && o[3] === 'living' && o.slice(1, 3).sort().join() === 'crystal,fungal'; orders.add(o.join('>')); }
-    ok('A descent is the Crust, then the Bloom and the Glass in the order the planet\'s seed picks, then the Heart', ends && orders.size === 2, [...orders].join(' | '));
+    for (let seed = 1; seed <= 40; seed++) { const o = [0, 1, 2, 3, 4].map(i => BIO.biomeOf(seed, i, 5)); ends = ends && o[0] === 'crust' && o[4] === 'living' && o.slice(1, 4).sort().join() === 'crystal,flooded,fungal'; orders.add(o.join('>')); }
+    ok('A descent is the Crust, then the Bloom, the Glass and the Sump in the order the planet\'s seed picks, then the Heart', ends && orders.size >= 5, [...orders].join(' | '));
     { const CRm = await import('../src/kr/critters.js'), A = CRm.ANTI;
       ok('Antibodies are the Heart\'s own creature, and how far one notices a miner follows the planet\'s mood: a kind planet\'s leave everyone be', BIO.biome('living').crit.anti > 0 && !BIO.biome('crust').crit.anti && A.sense(0.6) === 0 && A.sense(0) > 60 && A.sense(-1) > A.sense(0) && A.group(-1) > A.group(0), `${A.sense(0.6)}, ${A.sense(0)}, ${A.sense(-1)} px`); }
     { const FI = await import('../src/kr/finale.js'), STm = await import('../src/kr/story.js'), five = ['crack', 'wake', 'keep', 'truth', 'ghosts'];
@@ -93,7 +96,7 @@ try {
     // ---- what earlier crews left: two recordings to a layer ----
     const ST = await import('../src/kr/story.js'), crust = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' }), crust2 = WD.createWorld(4242, { layer: 0, last: false, biome: 'crust' });
     const room = w => w.logs.length === 2 && w.logs.every(L => { const x = Math.floor(L.x / WD.CELL), fy = Math.round(L.y / WD.CELL) - 1; for (let d = 0; d < 6; d++) if (w.mat[(fy - d) * WD.CW + x] !== M.AIR) return false; return w.mat[(fy + 1) * WD.CW + x] !== M.AIR; });
-    ok('Every kind of layer hides two recordings, each in a dry niche a miner can stand in, the same every time', [crust, bloom, glass, heart].every(room) && JSON.stringify(crust.logs) === JSON.stringify(crust2.logs), [crust, bloom, glass, heart].map(w => w.logs.length).join());
+    ok('Every kind of layer hides two recordings, each in a dry niche a miner can stand in, the same every time', [crust, bloom, glass, sump, heart].every(room) && JSON.stringify(crust.logs) === JSON.stringify(crust2.logs), [crust, bloom, glass, sump, heart].map(w => w.logs.length).join());
     let sorted = true; const firsts = new Set();
     for (let seed = 1; seed <= 40; seed++) { const ids = [0, 1, 2, 3].map(l => ST.logIds(seed, l, 4)), flat = ids.flat(); sorted = sorted && new Set(flat).size === 8 && flat.every(i => i >= 1 && i < ST.LOG_N) && ids[0].every(i => ST.LOGS[i].deep === 0) && ids[3].every(i => ST.LOGS[i].deep === 2) && flat.every((i, k) => !k || ST.LOGS[flat[k - 1]].deep <= ST.LOGS[i].deep); firsts.add(ids[0].join()); }
     ok('Which recordings a descent holds is the seed\'s pick: eight of the eleven, none twice, the crews that got deepest at the bottom', sorted && firsts.size > 4, `${firsts.size} different first layers in 40 planets`);
@@ -262,7 +265,7 @@ try {
   ok('Using the throttle starts the drill, on the host', await waitFor(host, () => KR.rig.thr === 1, null, 10000));
   ok('Every miner sees the drill turning', (await Promise.all(all.map(p => waitFor(p, () => KR.rig.thr === 1, null, 10000)))).every(Boolean));
   await kr(host, () => KR.rigSet({ thr: 2 }));
-  ok('The drill grinds the rock under it and the Rig goes down', await waitFor(host, c => KR.rig.cy >= c + 3, cy0, 120000), `${await kr(host, () => KR.rig.cy)} from ${cy0}`);
+  ok('The drill grinds the rock under it and the Rig goes down', await waitFor(host, c => KR.rig.cy >= c + 3, cy0, 120000), `${await kr(host, () => KR.rig.cy)} from ${cy0}` + await kr(host, () => { const R = KR.rig; return `; thr ${R.thr} fuel ${R.fuel.toFixed(2)} heat ${R.heat.toFixed(2)} cool ${R.cool.toFixed(2)} jam ${R.jam} brk ${R.brk} scram ${R.scram} held ${R.held} work ${(+R.work || 0).toFixed(2)} prog ${(+R.prog || 0).toFixed(2)} sim ${KR.simOff ? 'off' : 'on'}`; }));
   await kr(host, () => KR.rigSet({ thr: 0 })); await pause(host, 1200);
   const cyNow = await kr(host, () => KR.rig.cy);
   ok('Every miner\'s Rig is at the same depth', (await Promise.all(all.map(p => waitFor(p, c => KR.rig.cy === c, cyNow, 10000)))).every(Boolean), `${cyNow}`);
