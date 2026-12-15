@@ -9,6 +9,7 @@ import { cleanSkills } from './skills.js';
 import { cleanMastery } from './mastery.js';
 import { cleanCombos } from './combos.js';
 import { cleanRelics } from './relics.js';
+import { cleanEntry } from './wall.js';
 const KEY = 'kr-save', V = 1;
 const num = v => typeof v === 'number' && isFinite(v);
 
@@ -23,7 +24,7 @@ export function check(S) {
     rig: Object.fromEntries(Object.entries(S.rig).filter(([k, v]) => /^[a-z]{1,10}$/i.test(k) && num(v)).slice(0, 24)),
     tally: S.tally && typeof S.tally === 'object' ? Object.fromEntries(Object.entries(S.tally).slice(0, 32).map(([n, t]) => [String(n).slice(0, 16), Object.fromEntries(Object.entries(t || {}).filter(([, v]) => num(v)).slice(0, 12))])) : {},
     hits: num(S.hits) ? S.hits : 0,
-    mood: num(S.mood) ? Math.max(-1, Math.min(1, S.mood)) : 0, logs: cleanLogs(S.logs), mod: cleanMod(S.mod), diary: cleanDiary(S.diary), flags: cleanFlags(S.flags), sk: cleanSkills(S.sk), ms: cleanMastery(S.ms), combos: cleanCombos(S.combos), rl: cleanRelics(S.rl),
+    mood: num(S.mood) ? Math.max(-1, Math.min(1, S.mood)) : 0, logs: cleanLogs(S.logs), mod: cleanMod(S.mod), diary: cleanDiary(S.diary), flags: cleanFlags(S.flags), sk: cleanSkills(S.sk), ms: cleanMastery(S.ms), combos: cleanCombos(S.combos), rl: cleanRelics(S.rl), past: cleanEntry(S.past),
   };
 }
 export const makeSave = S => ({ v: V, game: 'kick-rocks', at: Date.now(), ...S });

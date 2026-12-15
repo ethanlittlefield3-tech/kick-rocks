@@ -201,7 +201,7 @@ export const RG = {
 };
 export const drillFrame = f => [68 + (f % 3) * 16, 316, 16, 24];
 // creatures: two frames each, drawn facing right
-export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]], anti: [[232, 380, 14, 14], [250, 380, 14, 14], [268, 380, 14, 14]], knot: [[290, 380, 18, 18], [312, 380, 18, 18]],
+export const CR = { eater: [[0, 380, 20, 14], [24, 380, 20, 14]], mite: [[48, 380, 8, 7], [60, 380, 8, 7]], crawler: [[72, 380, 22, 16], [96, 380, 22, 16]], crawlerBare: [[120, 380, 22, 16], [144, 380, 22, 16]], walker: [[172, 380, 16, 20], [192, 380, 16, 20], [212, 380, 16, 20]], anti: [[232, 380, 14, 14], [250, 380, 14, 14], [268, 380, 14, 14]], knot: [[290, 380, 18, 18], [312, 380, 18, 18]], eel: [[334, 380, 24, 9], [362, 380, 24, 9]],
   // the Queen: two steps, jaws wide (chewing, lunging), reared up, and on her back
   queen: [[0, 404, 80, 48], [84, 404, 80, 48], [168, 404, 80, 48], [252, 404, 80, 48], [336, 404, 80, 48]],
   // the Broodmother: at rest, a breath in, spitting, wilted. Her bulbs: shut, open, burnt out, rotten
@@ -634,6 +634,20 @@ function drawCritters(put) {
     for (let y = 0; y < 5; y++) for (let x = 1; x < 7; x++) { const q = Math.hypot((x - 3.5) / 2.9, (y - 2.2) / 2.4); if (q > 1) continue; P(ox + x, oy + y, q > 0.75 ? '#5d8fa8' : y < 2 ? '#f2fdff' : '#bfe6f5', 0.6, q > 0.75 ? 0 : 0.35); }
     P(ox + 5, oy + 2, '#10222c', 0.2); P(ox + 6, oy + 3, '#ff7a6a', 0.5, 0.8);
     for (const lx of [1, 3, 5]) P(ox + lx + (f ? 1 : 0), oy + 5 + ((lx + f) & 1), '#10222c', 0.2);
+  });
+  // cave eel: a long dark body that tapers to a fin, a pale belly, a ridge of fin along its back, a wide mouth and a glowing lure over its head; it wriggles
+  CR.eel.forEach(([ox, oy], f) => {
+    for (let x = 0; x < 21; x++) { // x from the head back
+      const wave = Math.round(Math.sin((x + f * 3) * 0.6) * Math.min(1.4, x / 7)), th = x < 2 ? 3 : x < 13 ? 4 : x < 17 ? 3 : 2, cy = 5 + wave;
+      for (let k = 0; k < th; k++) {
+        const y = cy - (th >> 1) + k, top = k === 0, low = k === th - 1, spot = (x * 5 + k * 3) % 7 === 0 && !top && !low;
+        P(ox + 21 - x, oy + y, top ? '#11302b' : low ? '#a9ccb0' : spot ? '#5f9a86' : '#2d5a50', top ? 0.3 : low ? 0.5 : 0.55 + (k === 1 ? 0.1 : 0));
+      }
+      if (x > 4 && x < 15 && (x & 1)) P(ox + 21 - x, oy + cy - (th >> 1) - 1, '#1c4038', 0.25); // the ridge
+    }
+    for (let k = -2; k <= 2; k++) P(ox, oy + 5 + Math.round(Math.sin(f * 3 * 0.6 + 12) * 1.4) + k, '#1c4038', 0.3); // the tail fin
+    P(ox + 21, oy + 5, '#08100e', 0.1); P(ox + 20, oy + 6, '#08100e', 0.1); P(ox + 19, oy + 4, '#ffe9a0', 0.9, 0.8); // the mouth, an eye
+    P(ox + 18, oy + 2, '#1e403a', 0.4); P(ox + 19, oy + 1, '#1e403a', 0.4); P(ox + 20, oy + 0, '#1e403a', 0.4); P(ox + 22, oy + 0, '#b8ffcc', 0.9, 1); P(ox + 21, oy + 0, '#7dffb0', 0.8, 0.9); P(ox + 22, oy + 1, '#7dffb0', 0.8, 0.9); // the lure
   });
   // nerve knot: a swollen, veined lump grown out of the chamber wall, its core glowing; the second frame is it clenched on a beat
   CR.knot.forEach(([ox, oy], f) => {

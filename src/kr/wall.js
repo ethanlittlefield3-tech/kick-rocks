@@ -3,7 +3,7 @@
 // anyone can edit, so nothing on the wall is trusted until it has been cleaned, and the screen escapes all of it.
 const KEY = 'kr-wall', MOST = 40;
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '';
-const cleanEntry = e => {
+export const cleanEntry = e => {
   if (!e || typeof e !== 'object') return null;
   const crew = Array.isArray(e.crew) ? e.crew.slice(0, 7).map(c => ({ name: str(c && c.name, 24), who: str(c && c.who, 12) })).filter(c => c.name) : [];
   const depth = Number.isFinite(e.depth) ? Math.max(0, Math.min(99999, Math.round(e.depth))) : 0;
@@ -20,4 +20,22 @@ export function bestMoment(diary) {
   const lines = (Array.isArray(diary) ? diary : []).map(d => typeof d === 'string' ? d : d && d.x).filter(x => typeof x === 'string' && x);
   for (const re of TELLING) { const hit = lines.filter(x => re.test(x)).pop(); if (hit) return hit; }
   return lines[lines.length - 1] || '';
+}
+
+// ---------- your old crews come back: the newest crew on the host's wall that lost its Rig lies wrecked in a new descent ----------
+// The host picks it as a descent starts (pickPast) and it rides in every start message after that, so every machine
+// builds the wreck into the same layer (pastLayer: where that crew went down, never the first, at most the last).
+export const pickPast = wall => (Array.isArray(wall) ? wall : []).find(e => e && !e.won) || null;
+export const pastLayer = run => run && run.past && run.layers >= 2 ? Math.max(1, Math.min(run.layers - 1, run.past.layer)) : -1;
+// what their recorder says, in their own names
+export function pastLines(P) {
+  const nm = c => c.who ? `${c.who} (${c.name})` : c.name, crew = P.crew, lead = crew[0], last = crew[crew.length - 1];
+  const out = [`RIG RECORDER · YOUR OLD CREW${P.at ? ' · ' + P.at : ''}`,
+    `Recorder on. ${nm(lead)} here. Our dig was ${P.planet ? P.planet.replace(/:.*/, '') : 'some other rock'}.`,
+    `We made it ${P.depth} metres down. Layer ${P.layer + 1} of ${P.layers}. ${P.end || 'The Rig was lost'}.`,
+    crew.length > 1 ? `Crew: ${crew.map(nm).join(', ')}.` : 'Just me. Always was.'];
+  if (P.best) out.push(`What we'll be remembered for: ${P.best}.`);
+  out.push('Same planet or not, it pulls you down the same way. Take what is in the hold. We will not be needing it.');
+  if (crew.length > 1) out.push(`${nm(last)}: Tell them we were close.`);
+  return out;
 }

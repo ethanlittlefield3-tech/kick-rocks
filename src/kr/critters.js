@@ -7,7 +7,7 @@
 import { CELL, WPX, HPX, M, FALLS, solidPx, matPx, fillDisc, caveIn } from './world.js';
 import * as RIG from './rig.js';
 
-export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, queen: { r: 13, hp: 36 } };
+export const CRITTER = { anti: { r: 5, hp: 2 }, eater: { r: 6, hp: 3 }, mite: { r: 3, hp: 1 }, crawler: { r: 6, hp: 2, shell: 5 }, walker: { r: 7, hp: 1 }, eel: { r: 5, hp: 2 }, queen: { r: 13, hp: 36 } };
 // the Queen's numbers. hp: by the size of the crew. feed: lumps of ore a kind planet's Queen wants before she moves, by the size of the crew
 // jack: hits of a jackhammer on her plates that tip her over. most: the share of her health she can lose in one spell on her back
 export const QUEEN = { hp: n => 20 + 16 * Math.max(1, n), feed: n => 3 + Math.max(1, n), bite: 0.3, lunge: 0.42, stun: 3.2, guard: 4, chew: 3.4, most: 0.34, jack: 10 };
@@ -39,6 +39,7 @@ export function initCritter(E, R) {
   else if (E.k === 'crawler') { E.shell = CRITTER.crawler.shell; E.hx = E.x; E.hy = E.y; E.alert = 0; E.turn = Math.random() < 0.5 ? -1 : 1; E.ha = 0; E.best = 1e9; E.bestT = 0; E.follow = 0; E.lt = 0; }
   else if (E.k === 'walker') { E.t = 0.4 + Math.random(); E.dir = Math.random() < 0.5 ? -1 : 1; }
   else if (E.k === 'anti') { E.t = Math.random(); E.wa = Math.random() * 6.283; E.on = null; E.mad = 0; }
+  else if (E.k === 'eel') { E.t = Math.random(); E.ha = Math.random() * 6.283; E.dry = 0; E.leapT = 0; }
   else if (E.k === 'queen') { E.max = E.hp; E.side = E.x < p.x + p.w / 2 ? -1 : 1; E.f = E.side < 0 ? 0 : 1; E.rage = 0; E.guard = 0; E.n = 0; E.lt = 3; E.fed = 0; E.took = 0; E.jack = 0; E.bury = 0; E.eatT = 0; E.rest = 0; E.calm = 0; E.hit = {}; }
   else { E.life = 70; E.t = 0.3 + Math.random() * 0.5; }
 }
@@ -94,7 +95,7 @@ export function director(D, dt, ctx) {
 // one frame of one creature. ctx: { w, R, bodies: [[id, x, y, lamp, threat (skills: 3 draws them, 0.35 sends them to someone else)]], fall(E, dt), hurt(id, a, why), chew(E), remove(E) }
 export function stepCritter(E, dt, ctx) {
   E.t -= dt; E.bt -= dt;
-  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else if (E.k === 'anti') stepAnti(E, dt, ctx); else stepMite(E, dt, ctx);
+  if (E.k === 'eater') stepEater(E, dt, ctx); else if (E.k === 'crawler') stepCrawler(E, dt, ctx); else if (E.k === 'walker') stepWalker(E, dt, ctx); else if (E.k === 'queen') stepQueen(E, dt, ctx); else if (E.k === 'anti') stepAnti(E, dt, ctx); else if (E.k === 'eel') stepEel(E, dt, ctx); else stepMite(E, dt, ctx);
 }
 
 function stepEater(E, dt, ctx) {
@@ -188,6 +189,40 @@ function stepWalker(E, dt, ctx) {
     const stuck = Math.abs(E.x - (E.lx ?? -99)) < 1.5; E.lx = E.x; // the last hop got it nowhere: jump for it
     E.vx = E.dir * (best ? 48 : 24); E.vy = wall || stuck ? -150 : step ? -105 : -64; E.t = best ? 0.34 : 0.6 + Math.random() * 0.8; E.f = E.dir < 0 ? 1 : 0;
   }
+}
+
+// ---------- cave eels (a Drowned planet's pools) ----------
+// st: 0 nosing about, 1 after a miner, 2 out of the water (a leap at someone on the bank, or the pool drained from under it),
+// 3 backing off after a bite. They swim through water only, in steps of 3 px at most; a miner on the bank right above the
+// water gets leapt at. Out of the water one flops about and, left there EEL.dry seconds, dies: drain the pool and they are done
+export const EEL = { sense: 150, swim: 32, dart: 115, bite: 0.06, every: 1.4, leap: 285, reach: 52, dry: 7 };
+function stepEel(E, dt, ctx) {
+  const { w } = ctx, r = CRITTER.eel.r, wet = (x, y) => matPx(w, x, y) === M.WATER;
+  let best = null, bd = EEL.sense; for (const b of ctx.bodies) { if (b[0] == null) continue; const d = Math.hypot(b[1] - E.x, b[2] - 10 - E.y); if (d < bd) { bd = d; best = b; } }
+  if (best && bd < 12 && E.bt <= 0 && (E.leapT > 0 || wet(E.x, E.y))) { /* (flopping on the bank it only flops) */ E.bt = EEL.every; ctx.hurt(best[0], EEL.bite, 'eel'); if (E.st !== 2) { E.st = 3; E.t = 0.8; } }
+  if (E.leapT > 0 || !wet(E.x, E.y)) { // in the air, or left high and dry
+    E.leapT -= dt; if (E.st !== 2) { E.st = 2; E.dry = 0; } ctx.fall(E, dt);
+    if (!wet(E.x, E.y)) {
+      E.dry += dt; if (E.dry > EEL.dry) { ctx.die(E); return; }
+      if (E.vy === 0 && E.t <= 0 && onFloor(w, E, r)) { let to = 0; for (let d = 6; d <= 60 && !to; d += 6) to = wet(E.x - d, E.y + r + 2) ? -1 : wet(E.x + d, E.y + r + 2) ? 1 : 0; /* flops toward water it can see */ E.vx = to ? to * (50 + Math.random() * 40) : (Math.random() - 0.5) * 80; E.vy = -60 - Math.random() * 70; E.t = 0.4 + Math.random() * 0.6; E.f = E.vx < 0 ? 1 : 0; } // flop
+    }
+    return;
+  }
+  if (E.st === 2) { E.st = 0; E.vx = 0; E.vy = 0; } E.dry = 0;
+  let a = E.ha, sp = EEL.swim;
+  if (E.st === 3 && E.t > 0) { if (best) a = Math.atan2(E.y - best[2] + 10, E.x - best[1]); sp = EEL.dart * 0.7; }
+  else if (best) {
+    if (E.st !== 1) ctx.say('eel1'); E.st = 1; const tx = best[1], ty = best[2] - 10; a = Math.atan2(ty - E.y, tx - E.x); sp = EEL.dart;
+    // they're on the bank above: up to the surface, then out at them
+    if (!wet(tx, ty) && ty < E.y && Math.abs(tx - E.x) < EEL.reach && !wet(E.x, E.y - 6) && E.bt <= 0) { const up = Math.min(EEL.leap, Math.sqrt(1400 * Math.max(8, E.y - ty + 4))), tA = up / 700; E.vx = Math.max(-200, Math.min(200, (tx - E.x) / tA)); E.vy = -up; E.leapT = tA + 0.15; E.st = 2; E.f = E.vx < 0 ? 1 : 0; ctx.fx({ k: 'splash', x: Math.round(E.x), y: Math.round(E.y) }); return; }
+  } else { E.st = 0; if (E.t <= 0) { E.ha = Math.random() * 6.283; E.t = 1 + Math.random() * 2; } }
+  // swim: only through water, a sideways slip if the way ahead is not, else turn about
+  const vx = Math.cos(a) * sp, vy = Math.sin(a) * sp * 0.75, n = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy)) * dt / 3));
+  for (let k = 0; k < n; k++) {
+    const nx = E.x + vx * dt / n, ny = E.y + vy * dt / n;
+    if (wet(nx, ny)) { E.x = nx; E.y = ny; } else if (wet(nx, E.y)) E.x = nx; else if (wet(E.x, ny)) E.y = ny; else { E.ha = a + Math.PI * (0.6 + Math.random() * 0.8); E.t = 0.6; break; }
+  }
+  if (Math.abs(vx) > 2) E.f = vx < 0 ? 1 : 0; E.vx = 0; E.vy = 0;
 }
 
 // ---------- glass crawlers ----------

@@ -102,14 +102,14 @@ export function createWorld(seed, opt = {}) {
     edited: new Set(),  // grains changed since the world was made (what a late joiner needs)
     sent: null,         // host only: what everyone was last told about each grain
     chips: [], acc: new Float32Array(NMAT), dug: [], was: new Uint8Array(NC), healAt: 0, now: 0,
-    boulders: [], loot: [], geodes: [], logs: [], vault: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
+    boulders: [], loot: [], geodes: [], logs: [], vault: null, past: null, site: null, nest: null, garden: null, cath: null, heart: { x: 0, y: 0 }, rigStart: { cx: 0, cy: 0, stopCy: 0 }, ladders: [], rig: null, depth0: 0, tick: 0,
   };
   generate(w);
   w.back0 = w.back.slice(); // the back wall as the planet made it: what a shaft shows once the Rig has passed
   recount(w);
   // let loose sand slide and the pools find their level before anyone arrives (the same on every machine)
   w.awake.fill(6); for (let k = 0, still = 0; k < 4000 && still < 8; k++) still = step(w) ? 0 : still + 1;
-  placeLogs(w); if (!w.last) vault(w); recount(w);
+  placeLogs(w); if (!w.last) vault(w); if (opt.past) oldRig(w); recount(w);
   w.tick = 0; w.edited.clear(); w.changed.clear(); w.awake.fill(0);
   return w;
 }
@@ -165,6 +165,51 @@ function vault(w) {
     }
     for (let dy = -1; dy <= 0; dy++) for (let j = -1; j <= 1; j++) mat[(fy + dy) * CW + cx + j] = M.BONE; // the plinth
     w.vault = { x: (cx + 0.5) * CELL, y: (fy - 1) * CELL, d };
+  }
+}
+// one of this browser's own past crews (the host's Wall of Crews, wall.js): their Rig on its side in a cave, hull broken
+// open, drill bit still on, the recorder in the cabin ('x': w.past) and a little left in the hold ('c', put in w.loot).
+// Placed like the vault, after the settle and with a dice of its own; carved out of the rock where it lies, so one side
+// of it may be in the wall. Only the layer the start message names gets one (pastLayer in wall.js).
+const OLD_RIG = [
+  '      ####                 ',
+  '   ####..######            ',
+  '  ##.......x..#####        ',
+  ' ##..c..........#.###  ##  ',
+  ' #...#####......#...####DD ',
+  ' #.c.#   #..c...#......#DDD',
+  ' ##..#   #......#..c...#DD ',
+  '  ###########################',
+];
+function oldRig(w) {
+  const { mat, back } = w, R = rng((w.seed ^ 0x2545f491) >>> 0), W = Math.max(...OLD_RIG.map(r => r.length)), H = OLD_RIG.length;
+  const mid = w.rigStart.cx + RIG_W / 2, floorY = w.rigStart.stopCy + NEST_SILL;
+  const bad = m => m === M.WATER || m === M.SAND || m === M.GRAVEL || m === M.BED || m === M.METAL || m === M.HEART || m === M.DOOR || m === M.BONE || m === M.SCRAP || m === M.ROOT;
+  for (let k = 0; k < 3000 && !w.past; k++) {
+    const x = 40 + Math.floor(R() * (CW - 80)), y = 40 + Math.floor(R() * (CH - 100));
+    if (mat[y * CW + x] !== M.AIR || !back[y * CW + x]) continue;
+    let fy = y; while (fy < CH - 20 && mat[(fy + 1) * CW + x] === M.AIR) fy++;
+    if (fy >= CH - 20 || (w.last ? false : fy > floorY - 50) || !RIGID[mat[(fy + 1) * CW + x]]) continue;
+    const flip = R() < 0.5, x0 = x - (W >> 1), y0 = fy - H + 2; // the keel sits a grain into the floor
+    if (x0 < 8 || x0 + W >= CW - 8 || Math.abs(x0 + W / 2 - mid) < RIG_W / 2 + W / 2 + 30) continue;
+    if (Math.hypot((x0 + W / 2) / CPT - w.heart.x, fy / CPT - w.heart.y) < 30) continue;
+    if (w.logs.some(L => Math.abs(L.x / CELL - (x0 + W / 2)) < W && Math.abs(L.y / CELL - fy) < 30)) continue;
+    if (w.vault && Math.abs(w.vault.x / CELL - (x0 + W / 2)) < W + 20 && Math.abs(w.vault.y / CELL - fy) < 30) continue;
+    if (w.site && Math.abs((x0 + W / 2) * CELL - w.site.cx) < w.site.w + 60) continue;
+    let ok = true; for (let dy = -4; dy <= H + 2 && ok; dy++) for (let dx = -3; dx <= W + 3; dx++) { if (bad(mat[(y0 + dy) * CW + x0 + dx])) { ok = false; break; } }
+    if (!ok) continue;
+    const loot = [];
+    for (let py = -3; py < H; py++) for (let px = -2; px < W + 2; px++) {
+      const ch = py >= 0 ? (OLD_RIG[py][flip ? W - 1 - px : px] || ' ') : ' ', xx = x0 + px, yy = y0 + py, i = yy * CW + xx;
+      if (px < 0 || px >= W || ch === ' ') { if (py < H - 1 && mat[i] !== M.AIR) { mat[i] = M.AIR; if (!back[i]) back[i] = w.back0[i] = M.ROCK; } continue; } // room round it
+      if (ch === '#') { mat[i] = (px * 7 + py * 3) % 5 === 0 ? M.METAL : M.SCRAP; back[i] = M.METAL; continue; }
+      if (ch === 'D') { mat[i] = M.METAL; continue; }
+      mat[i] = M.AIR; back[i] = M.METAL;
+      if (ch === 'x') w.past = { x: (xx + 0.5) * CELL, y: (yy + 1) * CELL };
+      if (ch === 'c') loot.push({ k: loot.length === 1 ? 'ice' : 'ore', x: (xx + 0.5) * CELL, y: (yy + 1) * CELL - 3 });
+    }
+    for (let px = -2; px < W + 2; px++) { const i = (y0 + H) * CW + x0 + px; if (!RIGID[mat[i]]) mat[i] = M.ROCK; } // firm under it
+    w.loot.push(...loot);
   }
 }
 export const cidx = (x, y) => y * CW + x;
