@@ -44,6 +44,26 @@ const waitFor = async (page, fn, arg, ms = 45000) => { try { await page.waitForF
 const caveAt = (p, s, ms = 15000) => waitFor(p, s => { const w = KR.w, x = Math.floor(s.x / 4); return w.mat[Math.floor((s.y - 2) / 4) * 800 + x] === 0 && w.mat[Math.floor((s.y - 22) / 4) * 800 + x] === 0; }, { x: s.x, y: s.y }, ms);
 const pause = (p, ms) => p.waitForTimeout(ms * SLOW);
 
+// ----- zoom on a phone (see src/kit/nozoom.js) -----
+const zoomOf = p => p.evaluate(() => Math.round(document.documentElement.clientWidth / visualViewport.width * 100) / 100);
+// what fingers did reaches the page's own numbers with its next frame: wait for two of them, however slowly the machine draws
+const drawn = async p => { await p.waitForTimeout(350); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))); };
+// a browser that ignores what the page asks for, as Safari does on an iPhone: no scale limits, no touch-action. Answers with the way back to the page's own settings
+const likeSafari = async p => {
+  await p.evaluate(() => { const m = document.querySelector('meta[name=viewport]'); window.__vp = m.content; m.content = 'width=device-width,initial-scale=1'; const s = document.createElement('style'); s.id = 'like-safari'; s.textContent = '*{touch-action:auto!important}'; document.head.appendChild(s); });
+  await drawn(p);
+  return async () => { await p.evaluate(() => { document.querySelector('meta[name=viewport]').content = window.__vp; document.getElementById('like-safari').remove(); }); await drawn(p); };
+};
+const touch = (cdp, type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+// two real fingers on a line through x, y, from d0 to d1 px from the middle (apart, or together)
+const pinch = async (p, cdp, x, y, d0, d1) => {
+  const pts = d => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }];
+  await touch(cdp, 'touchStart', pts(d0)); for (let i = 1; i <= 12; i++) { await touch(cdp, 'touchMove', pts(d0 + (d1 - d0) * i / 12)); await p.waitForTimeout(16); }
+  await touch(cdp, 'touchEnd', []); await drawn(p);
+};
+// the middle of something on the page
+const mid = (p, sel) => p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]; }, sel);
+
 try {
   // ---- the kinds of layer, built here in node the way every machine builds them ----
   {
@@ -256,6 +276,36 @@ try {
   const fits = p => kr(p, () => { const c = document.getElementById('cv'), V = KR.view, s = c.height / 270 >= 2 ? Math.round(c.height / 270) : c.height / 270; return V.scale === s && V.vw === Math.ceil(c.width / s) && V.vh === Math.ceil(c.height / s) ? c.height : 0; });
   const q0 = await fits(phone); await kr(phone, () => KIT.quality.set('high')); await pause(phone, 1200); const q1 = await fits(phone); await kr(phone, () => KIT.quality.set('low')); await pause(phone, 1200); const q2 = await fits(phone);
   ok('On a sharp screen the picture still fits the canvas after the quality level changes', q0 > 0 && q1 > q0 && q2 === q0, `the canvas is ${q0} px tall, then ${q1}, then ${q2}`);
+
+  // ---- a phone: no zoom by accident (src/kit/nozoom.js) ----
+  // Two thumbs are a pinch to a phone's browser, and an iPhone ignores what the page says about zooming. The test
+  // browser obeys the page, so the page's own settings are taken away for these checks and put back after them.
+  {
+    const own0 = await likeSafari(phone), jb = await mid(phone, '#nk-touch .tb[data-act="jump"]');
+    await phone.bringToFront(); await waitFor(phone, () => KR.t > KR.menuT, null, 8000);
+    await touch(cdp, 'touchStart', [{ x: 150, y: 250, id: 1 }]); await touch(cdp, 'touchStart', [{ x: 150, y: 250, id: 1 }, { x: jb[0], y: jb[1], id: 2 }]);
+    for (let i = 1; i <= 10; i++) { await touch(cdp, 'touchMove', [{ x: 150 - i * 6, y: 250, id: 1 }, { x: jb[0], y: jb[1] - i * 4, id: 2 }]); await phone.waitForTimeout(30); }
+    const both = await waitFor(phone, () => KIT.input._tmove.x < -0.5 && KIT.input._touch.has('jump'), null, 5000), was = await kr(phone, () => `stick ${KIT.input._tmove.x.toFixed(2)}, JUMP held ${KIT.input._touch.has('jump')}`);
+    await touch(cdp, 'touchEnd', []); await drawn(phone);
+    ok('On a phone, the stick thumb and a thumb on JUMP moving apart do not zoom the game, and both keep working', both && (await zoomOf(phone)) === 1, `zoom ${await zoomOf(phone)}, ${was}`);
+    for (let i = 0; i < 3 && (await zoomOf(phone)) > 1; i++) await pinch(phone, cdp, 430, 180, 150, 20); // (a page the check above found zoomed: back out first, so the next check stands by itself)
+    // zoomed anyway: a pinch the page never sees as touches
+    await kr(phone, () => { window.__fits = 0; addEventListener('resize', () => window.__fits++); });
+    await cdp.send('Input.synthesizePinchGesture', { x: 430, y: 180, scaleFactor: 2, relativeSpeed: 800 });
+    const bar = await waitFor(phone, () => { const b = document.getElementById('nk-unzoom'); return !!b && /Pinch two fingers together/.test(b.textContent); }, null, 5000), z1 = await zoomOf(phone);
+    for (let i = 0; i < 3 && (await zoomOf(phone)) > 1; i++) await pinch(phone, cdp, 430, 180, 150, 20);
+    ok('A game page that is zoomed anyway says how to get back, and steps aside so a pinch zooms it back out', bar && z1 > 1.5 && (await zoomOf(phone)) === 1 && await waitFor(phone, () => !document.getElementById('nk-unzoom'), null, 5000), `zoomed to ${z1}, then ${await zoomOf(phone)}`);
+    ok('...and then the picture is fitted to the window again', await waitFor(phone, () => window.__fits > 0, null, 5000) && (await fits(phone)) === q0, `told to fit ${await kr(phone, () => window.__fits)} times, the canvas is ${await fits(phone)} px tall (it was ${q0})`);
+    // two quick taps in one place are a double tap to the browser, and must still be two taps to the game, each counted once.
+    // POOP's briefing turns its page at the first; its Next button moves with the page's text, so the second lands on a line of text
+    await kr(phone, () => { KR.openBrief(true); document.querySelector('.kr-brief .kr-next').click(); window.__taps = []; window.__tapped = e => window.__taps.push((e.target.className || e.target.tagName) + (e.isTrusted ? '' : ' (passed on by hand)')); document.addEventListener('click', window.__tapped, true); });
+    const nb = await mid(phone, '.kr-brief .kr-next');
+    for (let i = 0; i < 2; i++) { await touch(cdp, 'touchStart', [{ x: nb[0], y: nb[1], id: 1 }]); await phone.waitForTimeout(40); await touch(cdp, 'touchEnd', []); await phone.waitForTimeout(70); }
+    const two = await waitFor(phone, () => window.__taps.length >= 2, null, 5000); await drawn(phone);
+    const taps = await kr(phone, () => { document.removeEventListener('click', window.__tapped, true); return { reached: window.__taps, page: KR.briefP + 1 }; });
+    ok('Two quick taps in one place are two taps to the game: none is lost to a double tap, none counts twice, and nothing zooms', two && taps.reached.length === 2 && taps.page === 3 && (await zoomOf(phone)) === 1, `${JSON.stringify(taps.reached)}, the briefing went from page 2 to page ${taps.page}, zoom ${await zoomOf(phone)}`);
+    await kr(phone, () => KR.openBrief(false)); await own0();
+  }
 
   // ---- digging: hold the burner on the rock in front until it is gone, for everyone ----
   const spot = await kr(host, () => KR.makeSpot());
@@ -721,13 +771,32 @@ try {
   // ---- a call: something comes up mid-layer, and the crew has a few seconds to settle it ----
   const c0 = await kr(host, () => { KR.rigSet({ cool: 0.3, hull: 0.5 }); const m = KR.run.mood; KR.startCall('hulk'); return m; });
   ok('A call comes up on every screen: what it is, two choices and a clock', (await Promise.all(all.map(p => waitFor(p, () => { const e = document.querySelector('.kr-call'); return !e.hidden && e.querySelectorAll('.kr-call-o button').length === 2 && /dead rig/.test(e.textContent) && /\d+ s/.test(e.querySelector('.kr-call-h i').textContent); }, null, 10000)))).every(Boolean));
-  await f1.bringToFront(); await f1.keyboard.press('Digit1'); await f2.click('.kr-call-o button:nth-child(1)', CLICK);
+  await f1.bringToFront(); await f1.keyboard.press('Digit1');
+  await waitFor(f2, () => Object.keys((KR.callC || {}).v || {}).length === 1, null, 8000); // (the card is drawn afresh when a hand goes up, and a click on a button at the moment it is replaced finds nothing there: the run stopped on that once)
+  await f2.click('.kr-call-o button:nth-child(1)', CLICK);
   await f3.bringToFront(); await f3.keyboard.press('Digit2'); await pad.bringToFront(); await kr(pad, () => { window.__pad.buttons[14].pressed = true; }); await waitFor(pad, () => KR.callC && KR.callC.v[KIT.net.myId] === 0, null, 8000); await kr(pad, () => { window.__pad.buttons[14].pressed = false; });
   ok('Hands go up by key, by click and by controller, and everyone sees them', (await Promise.all(all.map(p => waitFor(p, () => { const v = Object.values((KR.callC || {}).v || {}); return v.length === 4 && v.filter(x => x === 0).length === 3 && document.querySelectorAll('.kr-call-o button:nth-child(1) span u').length === 3; }, null, 10000)))).every(Boolean));
+  // on a phone the choice itself is tapped: with one thumb, and with the other thumb resting on the stick
+  {
+    const lay = await kr(phone, () => { const box = q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; return { vote: box('.kr-call'), buttons: box('#nk-touch .btns'), strip: box('.kr-strip'), wide: innerWidth }; });
+    ok('On a phone the vote lies between the hub strip and the touch buttons, over neither', lay.vote[0] >= lay.strip[2] && lay.vote[2] <= lay.buttons[0] && lay.vote[2] - lay.vote[0] >= 240, JSON.stringify(lay));
+    const pid = await kr(phone, () => KIT.net.myId), c1 = await mid(phone, '.kr-call-o button:nth-child(2)');
+    await phone.bringToFront(); await touch(cdp, 'touchStart', [{ x: c1[0], y: c1[1], id: 1 }]); await phone.waitForTimeout(60); await touch(cdp, 'touchEnd', []);
+    const hand1 = await waitFor(host, id => !!KR.call && KR.call.v[id] === 1, pid, 6000);
+    ok('On a phone a tap on a choice puts a hand up', hand1, hand1 ? '' : `the tap landed on ${await kr(phone, ([x, y]) => { const e = document.elementFromPoint(x, y); return e ? e.id || e.className || e.tagName : 'nothing'; }, c1)}`);
+    const c0 = await mid(phone, '.kr-call-o button:nth-child(1)');
+    await touch(cdp, 'touchStart', [{ x: 120, y: 300, id: 1 }]); await phone.waitForTimeout(150);
+    await touch(cdp, 'touchStart', [{ x: 120, y: 300, id: 1 }, { x: c0[0], y: c0[1], id: 2 }]); await phone.waitForTimeout(60); await touch(cdp, 'touchEnd', [{ x: c0[0], y: c0[1], id: 2 }]);
+    const hand2 = await waitFor(host, id => !!KR.call && KR.call.v[id] === 0, pid, 6000), held = await kr(phone, () => document.querySelector('#nk-touch .stick').classList.contains('on'));
+    await touch(cdp, 'touchEnd', []);
+    ok('...and so does a tap while the other thumb rests on the stick', hand2 && held, `the hand is ${hand2 ? 'up' : 'not up'}, the stick is ${held ? 'still held' : 'let go'}`);
+    if (!hand2) await kr(phone, () => KIT.net.send({ t: 'hand', i: 0 })); // (so the count further down stands by itself)
+    await Promise.all(all.map(p => waitFor(p, () => Object.keys((KR.callC || {}).v || {}).length === 5, null, 8000)));
+  }
   await f2.screenshot({ path: 'tests/out/call.png' }); await phone.screenshot({ path: 'tests/out/call-phone.png' });
   await kr(host, () => { KR.call.left = 0.4; });
-  ok('When the clock runs out the most hands win, and the Rig gets what was voted', await waitFor(host, m => !KR.call && KR.rig.cool > 0.9 && KR.rig.hull > 0.66 && KR.run.mood < m - 0.08, c0, 10000) && (await Promise.all(all.map(p => waitFor(p, () => document.querySelector('.kr-call').hidden && /The dead rig: Strip her · 3 to 1/.test(document.querySelector('.nk-feed').textContent), null, 10000)))).every(Boolean));
-  ok('The crew\'s diary has the vote, the recordings and the planet\'s turn, the same on every machine', (await Promise.all(all.map(p => waitFor(p, () => { const d = KR.run.diary.map(e => e.x).join(' | '); return /Strip her \(3 to 1\)/.test(d) && /flight recorder/.test(d) && /left behind/.test(d) && /turned angry/.test(d); }, null, 10000)))).every(Boolean), `${await kr(host, () => KR.run.diary.length)} lines`);
+  ok('When the clock runs out the most hands win, and the Rig gets what was voted', await waitFor(host, m => !KR.call && KR.rig.cool > 0.9 && KR.rig.hull > 0.66 && KR.run.mood < m - 0.08, c0, 10000) && (await Promise.all(all.map(p => waitFor(p, () => document.querySelector('.kr-call').hidden && /The dead rig: Strip her · 4 to 1/.test(document.querySelector('.nk-feed').textContent), null, 10000)))).every(Boolean));
+  ok('The crew\'s diary has the vote, the recordings and the planet\'s turn, the same on every machine', (await Promise.all(all.map(p => waitFor(p, () => { const d = KR.run.diary.map(e => e.x).join(' | '); return /Strip her \(4 to 1\)/.test(d) && /flight recorder/.test(d) && /left behind/.test(d) && /turned angry/.test(d); }, null, 10000)))).every(Boolean), `${await kr(host, () => KR.run.diary.length)} lines`);
   await kr(f3, () => { KR.bookTab = 'diary'; KR.openBook(true); });
   ok('The log book\'s second page is the diary', await waitFor(f3, () => { const b = document.querySelector('.kr-book'), d = b.querySelector('.kr-diary'); return !b.hidden && !!d && d.querySelectorAll('p:not(.h)').length === KR.run.diary.length && b.querySelector('.kr-tabs .on').dataset.tab === 'diary'; }, null, 8000));
   await f3.screenshot({ path: 'tests/out/diary.png' }); await kr(f3, () => { KR.bookTab = 'rec'; KR.openBook(false); });
@@ -1705,7 +1774,7 @@ try {
   ok('Kicking the heart does nothing until the drill has it pinned', await kr(host, () => KR.team.hits === 0 && !KR.over));
   await kr(host, () => KR.rigSet({ done: 1, thr: 0 }));
   ok('When the Rig is through, the list says to go and kick it', await waitFor(friends[0], () => KR.todo()[0] === 'heart', null, 10000));
-  // the heart's final fight (Ethan's pick): its defences, the heart, then the kick
+  // the heart's final fight (the owner's pick): its defences, the heart, then the kick
   const BONE = (await import('../src/kr/world.js')).M.BONE;
   const boneAt = p => kr(p, B => { const h = KR.w.heart, hx = (h.x + 0.5) * 16, hy = (h.y + 0.5) * 16; let n = 0; for (let y = Math.floor((hy - 45) / 4); y <= (hy + 45) / 4; y++) for (let x = Math.floor((hx - 45) / 4); x <= (hx + 45) / 4; x++) { const d = Math.hypot((x + 0.5) * 4 - hx, (y + 0.5) * 4 - hy); if (d >= 38 && d <= 45 && KR.w.mat[y * 800 + x] === B) n++; } return n; }, BONE);
   ok('Then the heart fights back: nerve knots grow on the chamber\'s walls and hold a sheath of bone round it, on every machine', await agree(() => !!KR.finC && KR.finC.ph === 1 && KR.finC.n >= 3 && [...KR.ents.values()].filter(E => E.k === 'knot').length === KR.finC.n, null, 15000) && await boneAt(friends[0]) > 20, `${await kr(host, () => JSON.stringify(KR.finC))}, ${await boneAt(friends[0])} grains of bone`);

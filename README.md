@@ -200,7 +200,7 @@ Made from the Nunchuck Studios kit (three.js, PeerJS, host-authoritative). The f
 npm install
 npm run dev     # http://localhost:8080 ; add ?net=local to play a room across tabs with no internet
 npm run build   # dist/index.html + dist/assets/
-npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent: 416 checks
+npm test        # build, then a headless crew of 7 (keyboard, controller, phone) checking the whole descent, a phone that must not zoom its page, and a vote tapped on a phone: 423 checks
 ```
 
 Test switches: `?nosplash=1`, `?test=1` (no sounds or music, no opening; add `?intro=1` to see the opening anyway), `?net=local`, `?autohost=1`, `?room=CODE&autojoin=1`, `?name=Ana`, `?turn=off`, `?layers=N` (how many layers in a descent; the crew test runs 2: the Crust and the Heart's), `?seed=N` (the same planet every time).
@@ -238,4 +238,5 @@ In the console: `KR` is the game (`KR.w` the world, `KR.rig` the Rig, `KR.me` yo
 | `src/kr/art.js` | Rock textures and sprites drawn in code, with heights |
 | `src/kr/miner.js` | A miner's body against the grains: run, jump, climb, ladders, swim, getting buried |
 | `src/game.css` | The game's page bits on top of the kit's look |
+| `src/kit/nozoom.js` | No zoom by accident on a phone (the kit's): a button tapped twice or two thumbs moving apart must not zoom the page, whatever the phone's browser makes of the page's settings. Every tap still counts once, also with the other thumb on the stick, and a page that is zoomed anyway says how to get back |
 | `src/kit/` | The shared studio kit (fixes go back to nunchuck-kit) |
