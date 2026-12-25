@@ -257,8 +257,9 @@ try {
   const p1 = await own(pad);
   ok('An Xbox controller stick walks the miner', Math.abs(p1[0] - p0[0]) > 24, `${(p1[0] - p0[0]).toFixed(0)} px, device ${await kr(pad, () => KIT.input.device)}`);
   // (a probe between the game's own steps: what the game saw on the step the press arrived, and what the body did with it)
-  await kr(pad, () => { const f = KR.frame; KR.__jp = []; KR.__jf = f; KR.frame = (dt, d) => { const seen = KIT.input.pressed('jump'), mw = KR.menuT - KR.t, g0 = KR.me.ground; f(dt, d); if (seen && KR.__jp.length < 4) KR.__jp.push(`pressed seen: menu wait ${mw.toFixed(2)}, ground ${g0} then ${KR.me.ground}, vy ${Math.round(KR.me.vy)}, climb ${!!KR.me.climb}, hook ${!!KR.hook}, kit menu ${!!KIT.input._menu}, device ${KIT.input.device}`); }; window.__pad.buttons[0].pressed = true; });
-  const padJump = await waitFor(pad, () => KR.me.vy < 0 || !KR.me.ground, null, 5000);
+  await kr(pad, () => { const f = KR.frame; KR.__jp = []; KR.__jf = f; KR.__jumped = false; KR.frame = (dt, d) => { const seen = KIT.input.pressed('jump'), mw = KR.menuT - KR.t, g0 = KR.me.ground; f(dt, d); if (KR.me.vy < 0 || !KR.me.ground) KR.__jumped = true; if (seen && KR.__jp.length < 4) KR.__jp.push(`pressed seen: menu wait ${mw.toFixed(2)}, ground ${g0} then ${KR.me.ground}, vy ${Math.round(KR.me.vy)}, climb ${!!KR.me.climb}, hook ${!!KR.hook}, kit menu ${!!KIT.input._menu}, device ${KIT.input.device}`); }; window.__pad.buttons[0].pressed = true; });
+  // (the hop is over in half a second: a look from outside every 200 ms can come only after it, so the game's own steps keep the answer)
+  const padJump = await waitFor(pad, () => KR.__jumped, null, 5000);
   // (what the miner with the controller is up to, printed with the check: it missed once on the pipeline's first try and did not replay)
   const padHow = padJump ? '' : await kr(pad, async () => { const t0 = KR.t; await new Promise(r => setTimeout(r, 300)); const B = KR.me; return `A held ${KIT.input.down('jump')}, device ${KIT.input.device}, on the ground ${B.ground ? 'yes' : 'no'}, tall ${B.h}, at ${Math.round(B.x)},${Math.round(B.y)}, menu wait ${Math.max(0, KR.menuT - KR.t).toFixed(1)}, open: ${['castOpen', 'bookOpen', 'momOpen', 'skOpen', 'lockerOpen', 'logAt', 'intro', 'pinned', 'dead'].filter(k => KR[k]).join(' ') || 'nothing'}, the clock moved ${(KR.t - t0).toFixed(2)} s in 0.3, focus ${document.hasFocus()}`; });
   const padSaw = await kr(pad, () => { KR.frame = KR.__jf; return KR.__jp.length ? KR.__jp.join('; ') : 'the game never saw the press'; });
@@ -527,7 +528,8 @@ try {
   // The gun on its own at the wall, then a rock-eater dropped where the foam is landing)
   await kr(f4, s => { KR.setBelt('foam', 'launcher'); KR.hold(1); KR.goto(s.x, s.y); KR.me.face = -1; }, spot3); await pause(f4, 400); await f4.keyboard.down('KeyJ');
   ok('The foam gun sprays foam that sets where it lands', await waitFor(host, s => { const w = KR.w, cx = Math.floor(s.x / 4), cy = Math.floor(s.y / 4); let n = 0; for (let y = cy - 12; y <= cy + 2; y++) for (let x = cx - 12; x <= cx + 2; x++) if (w.mat[y * 800 + x] === 14) n++; return n >= 3; }, spot3, 20000) && await kr(f4, () => KR.ammo.foam < 40), `${await countIn(host, 14, spot3)} grains, ${await kr(f4, () => KR.ammo.foam)} shots left; ${await kr(host, ([s, id]) => { const q = KR.players.get(id).last, m = KR.w.mat; let all = 0; for (let i = 0; i < m.length; i++) if (m[i] === 14) all++; return `foam anywhere ${all}, miner ${q ? `${Math.round(q.x - s.x)},${Math.round(q.y - s.y)}${q.d ? ' down' : ''} suit ${q.h} air ${q.o}` : 'unknown'}`; }, [spot3, f4id])}`);
-  const e2 = await kr(host, s => KR.spawnEnt('eater', s.x - 16, s.y - 13), spot3);
+  // (the eater walked off at once and the gun's 40 shots last 4 seconds: on a slow machine either was gone before the foam met the eater. So it stays put, and the gun is filled once it is there)
+  const e2 = await kr(host, s => { KR.simOff = true; return KR.spawnEnt('eater', s.x - 16, s.y - 13); }, spot3); await kr(f4, () => { KR.ammo.foam = 40; });
   const stuck2 = await waitFor(host, id => { const E = KR.ents.get(id); return E && E.foam > 0; }, e2, 20000);
   // (it missed on both of CI's tries for 5a30d7f, planets 439938391 and 392799395, and did not replay here, even slowed: so it says what the gun and the foam were doing)
   ok('Foam sticks a creature where it is', stuck2, (await kr(host, ([s, id]) => { const E = KR.ents.get(id), F = [...KR.ents.values()].filter(e => e.k === 'foam').map(e => `${Math.round(e.x - s.x)},${Math.round(e.y - s.y)}`); return (E ? `eater ${Math.round(E.x - s.x)},${Math.round(E.y - s.y)} foam ${(E.foam || 0).toFixed(1)}` : 'eater gone') + `; foam flying ${F.length}${F.length ? ' at ' + F.slice(0, 4).join(' ') : ''}`; }, [spot3, e2])) + (stuck2 ? '' : await kr(f4, s => `; gun: ${KR.ammo.foam} shots, in hand ${KR.held ? KR.belt[KR.held - 1] : 'burner'}, J ${KIT.input.down('dig')}, dead ${KR.dead}, at ${Math.round(KR.me.x - s.x)},${Math.round(KR.me.y - s.y)} facing ${KR.me.face}, menu wait ${Math.max(0, KR.menuT - KR.t).toFixed(1)}, focus ${document.hasFocus()}`, spot3)));
@@ -681,6 +683,15 @@ try {
   const padPause = await kr(pad, () => !document.getElementById('nk-pause').classList.contains('hide') && !!document.querySelector('.nk-foc'));
   await press(1);
   ok('On a controller, Menu opens pause with a focus ring and B closes it', padPause && await kr(pad, () => document.getElementById('nk-pause').classList.contains('hide')));
+  // (the button that closed the menu was read as a new press on the game's next step: Esc and Menu opened it again at once)
+  { const open = p => kr(p, () => !document.getElementById('nk-pause').classList.contains('hide'));
+    await f2.bringToFront(); await f2.keyboard.down('Escape'); await frames(f2, 3); await f2.keyboard.up('Escape'); await frames(f2, 3); const o1 = await open(f2);
+    await f2.keyboard.down('Escape'); await frames(f2, 4); const o2 = await open(f2); await f2.keyboard.up('Escape'); await frames(f2, 3); const o3 = await open(f2);
+    ok('Esc closes the pause menu it opened, and it stays closed', o1 && !o2 && !o3, `open after the first press ${o1}, while the second is held ${o2}, after it ${o3}`);
+    if (o3) await f2.click('#nk-resume', CLICK);
+    await pad.bringToFront(); await press(9); const m1 = await open(pad); await kr(pad, () => { window.__pad.buttons[9].pressed = true; }); await frames(pad, 4); const m2 = await open(pad); await kr(pad, () => { window.__pad.buttons[9].pressed = false; }); await frames(pad, 3); const m3 = await open(pad);
+    ok('On a controller, Menu closes the pause menu it opened, and it stays closed', m1 && !m2 && !m3, `open after the first press ${m1}, while the second is held ${m2}, after it ${m3}`);
+    if (m3) await press(1); }
 
   // ---- draw calls ----
   const draws = await kr(host, () => KR.lastDraws);
@@ -769,7 +780,7 @@ try {
     ok('Rock the crew dug out grows back, even in a tunnel open at both ends, on every machine', h1 > h0 + 80 && h2 < h0 + 15 && same, `${h1 - h0} grains dug, ${h1 - h2} grown back in ${went[1]} looks through a list of ${went[2]} holes`);
   }
   // ---- a call: something comes up mid-layer, and the crew has a few seconds to settle it ----
-  const c0 = await kr(host, () => { KR.rigSet({ cool: 0.3, hull: 0.5 }); const m = KR.run.mood; KR.startCall('hulk'); return m; });
+  const c0 = await kr(host, () => { KR.rigSet({ cool: 0.3, hull: 0.5 }); const m = KR.run.mood; KR.startCall('hulk'); KR.call.left = 600; /* (held open: the steps below take longer than the vote's 25 seconds on a slow machine) */ return m; });
   ok('A call comes up on every screen: what it is, two choices and a clock', (await Promise.all(all.map(p => waitFor(p, () => { const e = document.querySelector('.kr-call'); return !e.hidden && e.querySelectorAll('.kr-call-o button').length === 2 && /dead rig/.test(e.textContent) && /\d+ s/.test(e.querySelector('.kr-call-h i').textContent); }, null, 10000)))).every(Boolean));
   await f1.bringToFront(); await f1.keyboard.press('Digit1');
   await waitFor(f2, () => Object.keys((KR.callC || {}).v || {}).length === 1, null, 8000); // (the card is drawn afresh when a hand goes up, and a click on a button at the moment it is replaced finds nothing there: the run stopped on that once)

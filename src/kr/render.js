@@ -293,18 +293,21 @@ export function createView(renderer, colors) {
   V.lightAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H ? LR[ty * W + tx] + LG[ty * W + tx] + LB[ty * W + tx] : 0;
 
   // ---- size: the picture is ~270 px tall, scaled up by a whole number when the screen allows ----
+  // (where the canvas lies on the page is asked once a frame: asked again for every name tag, straight after the last tag was moved, it had the browser lay the page out seven times a frame)
+  let box = null; const boxOf = () => box || (box = renderer.domElement.getBoundingClientRect());
   V.resize = () => {
-    const bw = renderer.domElement.width, bh = renderer.domElement.height; let s = bh / 270; if (s >= 2) s = Math.round(s);
+    box = null; const bw = renderer.domElement.width, bh = renderer.domElement.height; let s = bh / 270; if (s >= 2) s = Math.round(s);
     V.scale = s; V.vw = Math.ceil(bw / s); V.vh = Math.ceil(bh / s); V.bw = bw; V.bh = bh;
     rtA.setSize(V.vw, V.vh); rtB.setSize(V.vw, V.vh);
     blit.u.uOff.value.set((V.vw * s - bw) / 2, (V.vh * s - bh) / 2);
   };
   // screen (CSS px) to world px
   V.spritePix = sprPix; // the sprite sheet's pixels, for the screens that draw miners outside the game's picture
-  V.toWorld = (cx, cy) => { const r = renderer.domElement.getBoundingClientRect(), k = renderer.domElement.width / r.width; return { x: V.cam.x + ((cx - r.left) * k + blit.u.uOff.value.x) / V.scale, y: V.cam.y + ((cy - r.top) * k + blit.u.uOff.value.y) / V.scale }; };
-  V.toScreen = (x, y) => { const r = renderer.domElement.getBoundingClientRect(), k = renderer.domElement.width / r.width; return { x: r.left + ((x - V.cam.x) * V.scale - blit.u.uOff.value.x) / k, y: r.top + ((y - V.cam.y) * V.scale - blit.u.uOff.value.y) / k }; };
+  V.toWorld = (cx, cy) => { const r = boxOf(), k = renderer.domElement.width / r.width; return { x: V.cam.x + ((cx - r.left) * k + blit.u.uOff.value.x) / V.scale, y: V.cam.y + ((cy - r.top) * k + blit.u.uOff.value.y) / V.scale }; };
+  V.toScreen = (x, y) => { const r = boxOf(), k = renderer.domElement.width / r.width; return { x: r.left + ((x - V.cam.x) * V.scale - blit.u.uOff.value.x) / k, y: r.top + ((y - V.cam.y) * V.scale - blit.u.uOff.value.y) / k }; };
 
   V.render = (w, t, pulse) => {
+    box = null;
     // (the canvas changes its size in pixels without the window changing: the quality level sets the pixel ratio, and Auto moves it mid-dig)
     if (V.vw !== rtA.width || V.vh !== rtA.height || renderer.domElement.width !== V.bw || renderer.domElement.height !== V.bh) V.resize();
     uploadCells();
@@ -321,7 +324,7 @@ export function createView(renderer, colors) {
     renderer.autoClear = ac; n = 0;
   };
   // a frame nobody will see: drop what was queued for the picture
-  V.skip = () => { n = 0; V.lights.length = 0; };
+  V.skip = () => { n = 0; V.lights.length = 0; box = null; };
   V.resize();
   return V;
 }

@@ -204,7 +204,7 @@ function suitPal(col) {
   const c = [(col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255];
   return { k: hx('#16110e'), G: hx('#b9bfc6'), g: hx('#6d727a'), v: hx('#173247'), V: hx('#8fdcff'), y: hx('#fff2b0'), o: shade(c, 0.78), O: c, d: shade(c, 0.45), s: hx('#e9e1c9'), b: hx('#3a2e27') };
 }
-export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8], box: [[272, 0, 12, 9], [288, 0, 12, 9]], spike: [496, 454, 8, 22], relic: RELIC_IDS.map((_, i) => [i * 12, 524, 10, 10]) };
+export const SP = { boulder: [144, 0, 16, 16], ore: [160, 0, 8, 8], shard: [168, 0, 8, 8], white: [176, 0, 2, 2], aim: [180, 0, 16, 16], chunk: [196, 0, 6, 6], ice: [204, 0, 8, 8], charge: [[216, 0, 8, 10], [228, 0, 8, 10]], foam: [240, 0, 7, 7], hook: [250, 0, 7, 7], blamp: [260, 0, 8, 8], box: [[272, 0, 12, 9], [288, 0, 12, 9]], spike: [496, 454, 8, 22], relic: RELIC_IDS.map((_, i) => [400 + i * 12, 490, 10, 10]) };
 export const pickFrame = i => [144 + (i % 8) * 20, 32 + Math.floor(i / 8) * 20, 20, 20];
 // the Rig's machines and fittings
 export const RG = {

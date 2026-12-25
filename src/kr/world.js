@@ -148,7 +148,7 @@ function placeLogs(w) {
 function vault(w) {
   const { mat, back } = w, R = rng((w.seed ^ 0x7f4a7c15) >>> 0), mid = w.rigStart.cx + RIG_W / 2, floorY = w.rigStart.stopCy + NEST_SILL;
   const ok = m => m !== M.AIR && m !== M.WATER && m !== M.LAVA && m !== M.SAND && m !== M.GRAVEL && m !== M.BED && m !== M.METAL && m !== M.HEART && m !== M.SCRAP && m !== M.DOOR && m !== M.ALLOY;
-  for (let k = 0; k < 2500 && !w.vault; k++) {
+  for (let k = 0; k < 20000 && !w.vault; k++) { // (2,500 tries found no wall for it on one Crust in nine, and that layer had no relic)
     const x = 30 + Math.floor(R() * (CW - 60)), y = 40 + Math.floor(R() * (CH - 100)), d = R() < 0.5 ? -1 : 1;
     if (mat[y * CW + x] !== M.AIR || !back[y * CW + x] || Math.abs(x - mid) < RIG_W / 2 + 34) continue;
     let fy = y; while (fy < CH - 20 && mat[(fy + 1) * CW + x] === M.AIR) fy++;
@@ -249,7 +249,17 @@ export function setCell(w, i, m, quiet) {
 // two grains change places (the rules' only move); keeps the per-tile counts right
 function swap(w, i, j) {
   const a = w.mat[i], b = w.mat[j];
-  if (SOLID[a] !== SOLID[b]) { const ti = (((i / CW) | 0) >> 2) * TW + ((i % CW) >> 2), tj = (((j / CW) | 0) >> 2) * TW + ((j % CW) >> 2); if (ti !== tj) { w.fill[ti] += SOLID[b] ? 1 : -1; w.fill[tj] += SOLID[a] ? 1 : -1; } }
+  const ga = GLOW[a], gb = GLOW[b];
+  if (SOLID[a] !== SOLID[b] || ga !== gb) {
+    const ti = (((i / CW) | 0) >> 2) * TW + ((i % CW) >> 2), tj = (((j / CW) | 0) >> 2) * TW + ((j % CW) >> 2);
+    if (ti !== tj) {
+      if (SOLID[a] !== SOLID[b]) { w.fill[ti] += SOLID[b] ? 1 : -1; w.fill[tj] += SOLID[a] ? 1 : -1; }
+      if (ga !== gb) { // (lava that flowed kept its glow where it had been, on the host's screen only: everyone else is told grain by grain, through setCell)
+        if (ga >= 0) { if (w.glow[ti * 4 + ga]) w.glow[ti * 4 + ga]--; if (w.glow[tj * 4 + ga] < 255) w.glow[tj * 4 + ga]++; }
+        if (gb >= 0) { if (w.glow[tj * 4 + gb]) w.glow[tj * 4 + gb]--; if (w.glow[ti * 4 + gb] < 255) w.glow[ti * 4 + gb]++; }
+      }
+    }
+  }
   w.mat[i] = b; w.mat[j] = a; w.dmg[i] = w.dmg[j] = 0; w.stg[i] = w.stg[j] = 0;
   w.changed.add(i); w.changed.add(j); w.edited.add(i); w.edited.add(j);
 }
@@ -509,6 +519,7 @@ function generate(w) {
   for (let y = 16; y < CH - 12; y += 2) for (let x = 12; x < CW - 12; x += 4) {
     const i = y * CW + x;
     if (mat[i] !== M.AIR || !back[i] || !SOLID[mat[i + CW]] || mat[i - CW * 4] !== M.AIR || mat[i - CW * 2] !== M.AIR || y / CPT - surf[x] < 8) continue;
+    if (x >= rigCx - 2 && x < rigCx + RIG_W + 2 && y >= rigCy - 2 && y < rigCy + RIG_H + RIG_BIT + 2) continue; // (not where the Rig stands as the layer starts: about one layer in six began with a boulder inside the hull, in the reactor or the drill room or stuck in the plating)
     if (hash(x, y, s + 9) < 0.035) w.boulders.push({ x: (x + 0.5) * CELL, y: (y + 1) * CELL - 7 });
   }
 }
@@ -860,13 +871,17 @@ export function stepChips(w, dt) {
   const { chips, mat } = w;
   for (let k = chips.length - 1; k >= 0; k--) {
     const c = chips[k]; c.t += dt; c.vy += 600 * dt;
-    const nx = c.x + c.vx * dt, ny = c.y + c.vy * dt, cx = Math.floor(nx / CELL), cy = Math.floor(ny / CELL);
-    if (!inside(cx, cy) || SOLID[mat[cy * CW + cx]] || c.t > 3) {
+    // in steps of 3 px at most, like everything loose: a chip that only looked at where its frame ended went through the Rig's roof on a slow frame and lay on the bridge
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(c.vx), Math.abs(c.vy)) * dt / 3)); let stop = c.t > 3;
+    for (let q = 0; q < n && !stop; q++) {
+      const nx = c.x + c.vx * dt / n, ny = c.y + c.vy * dt / n, cx = Math.floor(nx / CELL), cy = Math.floor(ny / CELL);
+      if (!inside(cx, cy) || SOLID[mat[cy * CW + cx]]) stop = true; else { c.x = nx; c.y = ny; }
+    }
+    if (stop) {
       const ox = Math.floor(c.x / CELL), oy = Math.floor(c.y / CELL);
       if (inside(ox, oy) && mat[oy * CW + ox] === M.AIR && ox > 0 && ox < CW - 1 && oy > 0 && oy < CH - 1) setCell(w, oy * CW + ox, c.m);
-      chips.splice(k, 1); continue;
+      chips.splice(k, 1);
     }
-    c.x = nx; c.y = ny;
   }
 }
 

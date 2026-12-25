@@ -185,6 +185,7 @@ function stepMite(E, dt, ctx) {
 // They fly through open flesh only, in steps of 3 px at most; a roll or a kick throws them off (ctx.shake), anything that hurts one knocks it off
 function stepAnti(E, dt, ctx) {
   const { w } = ctx, r = CRITTER.anti.r, m = ctx.mood || 0; E.mad = Math.max(0, (E.mad || 0) - dt);
+  if (E.st === 2 && E.on == null) E.st = 3; // (a hook, a launcher's chunk and a blast say st 2 for "stunned" to every creature: on an antibody that is "latched", and with nobody to ride it took a crew lamp for its miner)
   if (E.st === 2) {
     const b = ctx.bodies.find(b => b[0] === E.on); if (!b) { E.st = 0; E.on = null; ctx.latch(); return; }
     E.x = b[1] + E.ox; E.y = b[2] - 13 + E.oy; E.vx = E.vy = 0;
