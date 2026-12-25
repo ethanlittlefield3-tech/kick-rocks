@@ -12,13 +12,13 @@ export const GADGETS = {
   kit: { from: 'ruins', by: 'the Warden' },
 };
 export const GADGET_IDS = Object.keys(GADGETS);
-export const isGadget = id => !!GADGETS[id];
+export const isGadget = id => typeof id === 'string' && Object.hasOwn(GADGETS, id);
 export const gadgetOf = biome => GADGET_IDS.find(id => GADGETS[id].from === biome) || null;
 const KEY = 'kr-unlocks';
 // what this browser has unlocked, in the table's order (anything else in storage is dropped: it is a stranger's to edit)
 export function readUnlocks() { try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? GADGET_IDS.filter(id => a.includes(id)) : []; } catch (e) { return []; } }
 // unlock one; answers true if it was new
 export function addUnlock(id) {
-  if (!GADGETS[id]) return false; const a = readUnlocks(); if (a.includes(id)) return false;
+  if (!isGadget(id)) return false; const a = readUnlocks(); if (a.includes(id)) return false;
   a.push(id); try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { } return true;
 }

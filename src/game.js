@@ -73,6 +73,10 @@ const WOUND_P = 2.2, LEAK = 1.8, PATCH_T = 3, MEND_T = 1.5, ROLL_CD = 0.75, REWI
 const GHOST_V = 150, GHOST_HOME = 230, GHOST_IDLE = 1.5, GHOST_SEE = 300, RAISE_T = 2, RAISE_SUIT = 0.5;
 const r1 = v => Math.round(v * 10) / 10;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// (a full storage throws: the write is lost, the rest of what was being done is not)
+const keepLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+// (an old crew rides in every start message and the save without its postcards: nothing draws them there)
+const noCards = e => e ? { ...e, cards: [] } : e;
 const sq = n => n * RIG.SQ * CELL;
 const THR = ['OFF', 'SLOW', 'FULL'];
 const INTRO = /[?&]intro=1/.test(location.search); // tests skip the opening unless they ask for it
@@ -186,7 +190,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const poop = (k, id, must) => { if (!must && G.t - G.poopT < 6) return; G.poopT = G.t; net.broadcast({ t: 'feed', poop: 1, text: poopLine(k, id ? nameOf(id) : '') }); };
   // pause menu: a Language and gore switch beside the kit's buttons
   const goreBtn = document.createElement('button'); const paintGore = () => { goreBtn.textContent = G.gore ? 'Gore + language: full' : 'Gore + language: mild'; };
-  goreBtn.onclick = () => { G.gore = !G.gore; localStorage.setItem('kr-gore', G.gore ? 'full' : 'mild'); paintGore(); }; paintGore();
+  goreBtn.onclick = () => { G.gore = !G.gore; keepLS('kr-gore', G.gore ? 'full' : 'mild'); paintGore(); }; paintGore();
   const crewBtn = document.createElement('button'); crewBtn.textContent = 'Crew'; crewBtn.id = 'kr-crewbtn'; crewBtn.onclick = () => { const r = document.getElementById('nk-resume'); r && r.click(); if (G.running && !G.dead && !G.over) openCast(true); };
   const prow = document.querySelector('#nk-pause .nk-row'); if (prow) { prow.insertBefore(goreBtn, prow.lastChild); prow.insertBefore(crewBtn, goreBtn); const bookBtn = document.createElement('button'); bookBtn.textContent = 'Log book'; bookBtn.id = 'kr-bookbtn'; bookBtn.onclick = () => { const r = document.getElementById('nk-resume'); r && r.click(); if (G.running && !G.over) openBook(true); }; prow.insertBefore(bookBtn, goreBtn); const skBtn = document.createElement('button'); skBtn.textContent = 'Skills'; skBtn.id = 'kr-skbtn'; skBtn.onclick = () => { const r = document.getElementById('nk-resume'); r && r.click(); if (G.running && !G.over) G.openSkills(true); }; prow.insertBefore(skBtn, bookBtn); const brBtn = document.createElement('button'); brBtn.textContent = 'Briefing'; brBtn.id = 'kr-briefbtn'; brBtn.onclick = () => { const r = document.getElementById('nk-resume'); r && r.click(); if (G.running && !G.over) G.openBrief(true); }; prow.insertBefore(brBtn, skBtn); }
   { const c = document.createElement('p'); c.className = 'nk-hint'; c.textContent = 'Music: Pascal Belisle (Warped Caves by Luis Zuno). Sounds and font: Kenney.'; const pp = document.querySelector('#nk-pause .nk-panel'); if (pp) pp.appendChild(c); }
@@ -194,7 +198,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // ---------- the belt (bottom of the screen) and the tool locker ----------
   const TIDX = Object.fromEntries(TOOL_IDS.map((id, k) => [id, k]));
   const heldId = () => G.held ? G.belt[G.held - 1] : 'pick';
-  try { const b = JSON.parse(localStorage.getItem('kr-belt')); if (Array.isArray(b) && b.length === 2 && b[0] !== b[1] && b.every(id => TOOLS[id] && id !== 'pick' && (!isGadget(id) || readUnlocks().includes(id)))) G.belt = b; } catch (e) { }
+  try { const b = JSON.parse(localStorage.getItem('kr-belt')); if (Array.isArray(b) && b.length === 2 && b[0] !== b[1] && b.every(id => typeof id === 'string' && Object.hasOwn(TOOLS, id) && id !== 'pick' && (!isGadget(id) || readUnlocks().includes(id)))) G.belt = b; } catch (e) { }
   G.unl = readUnlocks(); // (the gadgets this browser has won: unlocks.js)
   const beltEl = div('kr-belt'), lockerEl = div('kr-locker'); beltEl.hidden = lockerEl.hidden = true;
   const icons = {}, icon = id => { const c = icons[id] ||= toolIcon(id), n = document.createElement('canvas'); n.width = n.height = 28; n.getContext('2d').drawImage(c, 0, 0); return n; };
@@ -253,7 +257,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   }
   G.unlock = k => gotUnlock(k); // (tests: as if the host had said so)
   G.winGadget = k => winGadget(k); // (tests, on the host: as if this layer's guardian had been beaten; k: as if it held that one)
-  function pickTool(id) { if (G.belt.includes(id)) return; if (isGadget(id) && !G.unl.includes(id)) { sfx('buzz', 0.3); return; } G.belt = [G.belt[1], id]; G.held = 0; G.hook = null; localStorage.setItem('kr-belt', JSON.stringify(G.belt)); sfx('click', 0.5); paintLocker(); paintBelt(); }
+  function pickTool(id) { if (G.belt.includes(id)) return; if (isGadget(id) && !G.unl.includes(id)) { sfx('buzz', 0.3); return; } G.belt = [G.belt[1], id]; G.held = 0; G.hook = null; keepLS('kr-belt', JSON.stringify(G.belt)); sfx('click', 0.5); paintLocker(); paintBelt(); }
   function openLocker(on) {
     if (on === !!G.lockerOpen) return; G.lockerOpen = on; lockerEl.hidden = !on; G.menuT = G.t + 0.3;
     if (on) { G.ammo = ammoCap(); G.batt = 1; paintLocker(); input.menu(lockerEl); play('metal', 0.6, 0.8); } else { input.menu(null); sfx('click', 0.4); }
@@ -276,7 +280,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     for (const b of castEl.querySelectorAll('.kr-card')) { const id = holderOf(b.dataset.id), mine = id === net.myId; b.classList.toggle('on', mine); b.classList.toggle('taken', !!id && !mine); b.querySelector('em').textContent = mine ? 'YOU' : id ? nameOf(id) : 'ON THE RADIO'; }
   }
-  function pickCrew(c) { if (G.cast[net.myId] === c) return; G.castAsk = c; net.send({ t: 'pick', c }); }
+  function pickCrew(c) { if (G.cast[net.myId] === c) return; G.castAsk = c; G.castSoft = false; net.send({ t: 'pick', c }); }
   function openCast(on) {
     if (on === !!G.castOpen) return; if (on) { openLocker(false); hub.toggle(false); }
     G.castOpen = on; castEl.hidden = !on; G.menuT = G.t + 0.3;
@@ -302,9 +306,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (now && now !== was) {
       const c = crewById(now), first = was === undefined, pref = TEST ? now : localStorage.getItem('kr-crew'), asked = G.castAsk === now && !G.castSoft, fresh = first && !pref;
       G.iAm = now;
-      if (first && pref && pref !== now && CREW.some(x => x.id === pref) && !holderOf(pref)) { G.castAsk = pref; G.castSoft = true; net.send({ t: 'pick', c: pref, soft: 1 }); } // who this browser played last time, if nobody has them
+      if (first && pref && pref !== now && CREW.some(x => x.id === pref) && !holderOf(pref)) { G.castAsk = pref; G.castSoft = true; if (net.host) hostPick(net.myId, { c: pref, soft: 1 }); else net.send({ t: 'pick', c: pref, soft: 1 }); } // who this browser played last time, if nobody has them (the host asks itself: its own message came before the game counted as running, and was dropped)
       else {
-        if (asked || fresh) { G.belt = c.belt.slice(); G.held = 0; G.hook = null; paintBelt(); if (!TEST) { localStorage.setItem('kr-belt', JSON.stringify(G.belt)); localStorage.setItem('kr-crew', now); } }
+        if (asked || fresh) { G.belt = c.belt.slice(); G.held = 0; G.hook = null; paintBelt(); if (!TEST) { keepLS('kr-belt', JSON.stringify(G.belt)); keepLS('kr-crew', now); } }
         if (!TEST) feed(`You are <b style="color:${c.col}">${esc(c.full)}</b>, the ${esc(c.role.toLowerCase())}${asked ? '' : '. Change at the tool locker'}`);
         if (fresh) G.castWant = true; // a first-timer gets the roster once the opening is over
       }
@@ -319,7 +323,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   const sendStory = (by, i) => { G.moodSent = G.run.mood; net.broadcast({ t: 'story', mood: +G.run.mood.toFixed(3), logs: G.run.logs, flags: G.run.flags, by, i }); };
   function moodBy(d, drift) {
     if (!net.host || !d || G.over) return; const was = moodStep(G.run.mood); G.run.mood = clampMood(G.run.mood + d); if (d < 0 && !drift) G.quietT = 0;
-    const now = moodStep(G.run.mood); if (now !== was) { sendStory(); poop(now < was ? 'moodDown' : 'moodUp', null, true); diary(`The planet turned ${moodWord(G.run.mood).toLowerCase()}`); }
+    const now = moodStep(G.run.mood); if (now !== was) sendStory();
+    // POOP and the diary speak of a turn once the mood is 0.02 clear of the step they spoke of last. A mood that hung on a line (FULL's souring against a quiet crew's 0.012 every 20 s) had them announce a turn twice every 20 s for as long as it hung there, and the diary's 40 lines were all of it
+    if (was !== G.moodAt) G.moodSaid = was; /* (set from outside: a new layer, a save) */ G.moodAt = now; const said = G.moodSaid;
+    if (now !== said && moodStep(G.run.mood + (now < said ? 0.02 : -0.02)) !== said) { G.moodSaid = now; poop(now < said ? 'moodDown' : 'moodUp', null, true); diary(`The planet turned ${moodWord(G.run.mood).toLowerCase()}`); }
   }
   function hostLog(from, m) {
     const i = m.i | 0, q = posOf(from), L = G.spots.find(s => s.id === i); if (!L || !q || Math.hypot(q.x - L.x, q.y - L.y) > 44 || G.run.logs.includes(i)) return;
@@ -331,7 +338,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const C = G.run.past.crew; net.broadcast({ t: 'pasted', by: from }); diary(`${nameOf(from)} played the recorder of an old crew: ${C.map(c => c.who || c.name).join(', ')}`.slice(0, 140)); poop('past', from, true);
   }
   function gotStory(m) {
-    G.run.mood = clampMood(m.mood); if (m.flags) G.run.flags = cleanFlags(m.flags); if (Array.isArray(m.logs)) { G.run.logs = cleanLogs(m.logs); addToBook(G.run.logs); }
+    if (!net.host) G.run.mood = clampMood(m.mood); /* (the host keeps its own number: it took this one back, rounded to three places, and a mood drifting down through +0.25 was rounded up over the line again on every step, with a POOP line and a diary line each time) */ if (m.flags) G.run.flags = cleanFlags(m.flags); if (Array.isArray(m.logs)) { G.run.logs = cleanLogs(m.logs); addToBook(G.run.logs); }
     if (m.by && Number.isInteger(m.i) && LOGS[m.i]) { feed(`<b>${esc(nameOf(m.by))}</b> found a recording: ${esc(logTitle(m.i))} · ${G.run.logs.length} of ${LOG_N}`); sfx('ding', 0.4); }
     if (G.bookOpen) paintBook();
   }
@@ -458,7 +465,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function openBrief(on) {
     if (on === !!G.briefOpen) return; if (on) { openLocker(false); openCast(false); openBook(false); hub.toggle(false); }
     G.briefOpen = on; briefEl.hidden = !on; G.menuT = G.t + 0.3;
-    if (on) { G.briefP = 0; G.briefDev = input.device; paintBrief(); input.menu(briefEl); } else { input.menu(null); sfx('click', 0.4); if (!TEST) localStorage.setItem('kr-brief', '1'); }
+    if (on) { G.briefP = 0; G.briefDev = input.device; paintBrief(); input.menu(briefEl); } else { input.menu(null); sfx('click', 0.4); if (!TEST) keepLS('kr-brief', '1'); }
     if (G.running) net.send({ t: 'brief', on: on ? 1 : 0 });
   }
   // host: who is reading it, for everyone's list
@@ -731,7 +738,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (p.id !== net.myId) { P.tag = div('', tags); P.tag.style.color = '#' + p.color.toString(16).padStart(6, '0'); retag(P); }
     G.players.set(p.id, P); G.stats[p.id] ||= newStats(); return P;
   }
-  function dropPlayer(id) { const P = G.players.get(id); if (!P) return; P.tag && P.tag.remove(); G.players.delete(id); }
+  function dropPlayer(id) { const P = G.players.get(id); if (!P) return; P.tag && P.tag.remove(); G.gone = { id, name: P.name }; /* (for the line that says who left: the roster drops them before that line is written) */ G.players.delete(id); }
   const syncRoster = () => { for (const p of net.players.values()) { const P = G.players.get(p.id); if (!P) addPlayer(p); else if (P.color !== p.color) { P.color = p.color; P.row = rowOf(p.color); } } for (const id of [...G.players.keys()]) if (!net.players.has(id)) dropPlayer(id); };
   const nameOf = id => (net.players.get(id) || G.players.get(id) || {}).name || 'Someone';
   // where the host thinks a miner is (null when they're down)
@@ -938,7 +945,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
         E.hp -= 0.15 * dt; if (E.hp < 1e-6) killCritter(E, C.by, 'pod');
       }
     }
-    for (const E of [...G.ents.values()]) if (E.kit != null && E.k === 'turret' && (E.life -= dt) <= 0) { G.ents.delete(E.id); net.broadcast({ t: 'fx', k: 'fold', x: r1(E.x), y: r1(E.y) }); } // (a kit turret's battery runs out)
+    for (const E of G.ents.values()) if (E.kit != null && E.k === 'turret' && (E.life -= dt) <= 0) { G.ents.delete(E.id); net.broadcast({ t: 'fx', k: 'fold', x: r1(E.x), y: r1(E.y) }); } // (a kit turret's battery runs out)
   }
   // a guardian or a disaster beaten or got past: its gadget, for everyone in the crew, kept by every browser (once a layer)
   function winGadget(k = gadgetOf(G.w.biome)) {
@@ -1034,7 +1041,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // a kind planet's Queen sits by the door and takes ore out of a miner's hand. Enough of it and she goes back into the rock
   function feedQueen(from) {
     const E = queenOf(), s = posOf(from), p = packOf(from); if (!E || !s || !E.calm || E.st !== 6 || Math.abs(s.x - E.x) > 86 || Math.abs(s.y - 13 - E.y) > 50 || !p[0]) return false;
-    const want = QUEEN.feed(net.players.size), n = Math.min(p[0], want - E.fed); if (n <= 0) return false;
+    const want = QUEEN.feed(net.players.size), n = Math.max(0, Math.min(p[0], want - E.fed)); if (n <= 0 && E.fed < want) return false; // (she wants less when a miner leaves: if she has had it already, the next ore offered is not taken and she lets go)
     E.fed += n; setPack(from, [p[0] - n, p[1], p[2]]); net.broadcast({ t: 'fx', k: 'qfeed', x: r1(E.x), y: r1(E.y), n });
     if (E.fed >= want) {
       E.st = 7; E.t = 7; moodBy(0.12); poop('queenFed', from, true); winGadget(); diary(`${nameOf(from)} fed the Queen, and she let the Rig go`);
@@ -1248,7 +1255,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     if (F.lvl <= top) F.acc = Math.min(F.acc, 1);
     if ((F.spit -= dt) <= 0) { F.spit = RIG.FLOOD.spit * (0.5 + Math.random()); const open = N.vents.filter(ventOpen), v = open[Math.floor(Math.random() * open.length)]; if (v) net.broadcast({ t: 'fx', k: 'vent', x: r1(v.x), y: r1(Math.min(v.y, F.lvl * CELL)) }); }
-    if (!R.done) { const sunk = Math.max(0, Math.min(1, (N.fl - F.lvl) / RIG.FLOOD.top)); if (sunk > 0) R.heat = Math.min(1, R.heat + RIG.FLOOD.hull * sunk * dt); } // (a hull sunk in magma runs hot: the coolant has work to do)
+    if (!R.done && !R.scram) { const sunk = Math.max(0, Math.min(1, (N.fl - F.lvl) / RIG.FLOOD.top)); if (sunk > 0) R.heat = Math.min(1, R.heat + RIG.FLOOD.hull * sunk * dt); } // (a hull sunk in magma runs hot: the coolant has work to do. Not while it is shut down: the magma then heated it faster than a shut-down Rig cools, so a scram with the tank low never ended, and the layer could be neither finished nor lost)
   }
   // ---------- the Ferryman (host): the Sump's guardian. It sleeps at the bottom of one of the cistern's pools (w.ferry) and comes up
   // round the hull when the Rig lands: up the side nearest its pool, over the roof and down the other side, its head out past that
@@ -1309,12 +1316,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   function ferryOut(E) { E.st = 2; E.open = 0; E.pT = FERRY.punch * (E.rage ? FERRY.rage : 1); E.sT = 1.5; E.bx = -1; const b = E.x; net.broadcast({ t: 'fx', k: 'fout', x: r1(b), y: r1(E.y) }); sendBoss(); }
   function killFerry(E, by, kind) {
     winGadget();
-    const n = net.players.size, w = G.w; E.st = 7; E.t = 4; E.dead = 1; E.open = 1; E.bx = -1;
+    const n = net.players.size, w = G.w, inside = E.st === 4; E.st = 7; E.t = 4; E.dead = 1; E.open = 1; E.bx = -1;
     net.broadcast({ t: 'fx', k: 'fdie', x: r1(E.x), y: r1(E.y) }); noise(E.x, E.y, 600);
     for (let k = 0; k < 8 + n * 2; k++) spawnEnt(k % 4 === 3 ? 'shard' : 'ore', E.x + (Math.random() - 0.5) * 30, E.y - 6, (Math.random() - 0.5) * 260, -120 - Math.random() * 200);
     if (by != null) { const st = G.stats[by]; st && st.kills++; }
     moodBy(-0.12); poop('ferryDead', by, true);
-    diary(by != null ? `${nameOf(by)} killed the Ferryman${E.st === 4 || kind === 'kick' ? ' with its head in the Rig' : ''}` : 'The Ferryman died');
+    diary(by != null ? `${nameOf(by)} killed the Ferryman${inside || kind === 'kick' ? ' with its head in the Rig' : ''}` : 'The Ferryman died');
     G.run.sk = givePoints(G.run.sk, 1); net.broadcast({ t: 'sk', sk: G.run.sk, why: 1 }); // a skill point for every one of the seven
     if (!TEST) setTimeout(() => G.running && G.w === w && !G.over && (by != null ? bark(by, 'ferryDead', true) : radio('ferryDead')), 2600);
     sendBoss();
@@ -1700,7 +1707,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     }
     if (tr.includes('hungry') && (G.eatT = (G.eatT || 0) + dt) > 0.4) {
       G.eatT = 0;
-      for (const E of [...G.ents.values()]) { if (E.k !== 'ore' && E.k !== 'shard') continue; for (const C of G.ents.values()) if (CRITTER[C.k] && C.k !== 'anti' && C.k !== 'queen' && Math.hypot(C.x - E.x, C.y - E.y) < TR.eat + (KIND[C.k] ? KIND[C.k].r || 6 : 6)) { G.ents.delete(E.id); G.eaten = (G.eaten || 0) + 1; net.broadcast({ t: 'fx', k: 'chew', x: r1(E.x), y: r1(E.y) }); break; } }
+      for (const E of [...G.ents.values()]) { if (E.k !== 'ore' && E.k !== 'shard') continue; for (const C of G.ents.values()) if (CRITTER[C.k] && C.k !== 'anti' && C.k !== 'queen' && Math.hypot(C.x - E.x, C.y - E.y) < TR.eat + (KIND[C.k] ? KIND[C.k].r || 6 : 6)) { G.ents.delete(E.id); G.eaten = (G.eaten || 0) + 1; net.broadcast({ t: 'fx', k: 'gulp', x: r1(E.x), y: r1(E.y) }); break; } }
     }
   }
   // a quake: everyone is shaken, and over every miner out in the caves the roof lets go of a few lumps (they fall as gravel)
@@ -1959,7 +1966,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     wreck: (x, y, r) => { if (BUILD.wreck(G.things, x, y, r)) sendThings(); },
     combo: (k, a, b, x, y) => combo(k, a, b, x, y), duck: (E, by) => duckMul(E, by), now: () => G.t,
     broodHit: (E, by, dmg, kind) => stillHit(E, by, dmg, kind), still: E => !!STILL[E.k],
-    queenHit: (E, by, dmg, kind) => queenHit(E, by, dmg, kind), queenFoam: E => { if (G.t > (E.foamAt || 0) && E.st !== 3) { E.foam = 1.2; E.foamAt = G.t + 6; E.vx = 0; } }, // (foam holds her a second, and not again for six)
+    latch: () => sendLatch(), queenHit: (E, by, dmg, kind) => queenHit(E, by, dmg, kind), queenFoam: E => { if (G.t > (E.foamAt || 0) && E.st !== 3) { E.foam = 1.2; E.foamAt = G.t + 6; E.vx = 0; } }, // (foam holds her a second, and not again for six)
     gadget: (...a) => hostGadget(...a), crack: (E, by) => crack(E, by), clink: (E, by) => { const q = posOf(by); shellHit(E, by, 'shot', q ? q.x : E.x, q ? q.y - 13 : E.y); }, noise: (x, y, r) => noise(x, y, r),
   });
   // ---------- building ----------
@@ -2086,8 +2093,9 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     for (const P of G.players.values()) if (P.id !== id) { const L = P.id === net.myId ? G.line : P.line; if (L) net.sendTo(id, { t: 'line', id: P.id, d: L.d, p: L.p }); }
     net.broadcast({ t: 'feed', html: `<b>${esc(nameOf(id))}</b> woke up on the bridge` });
     if (G.campS) { campCrew(); net.sendTo(id, { t: 'camp', c: G.campS }); }
+    if (G.won && G.won.w === G.w) for (const k of G.won.ks) net.sendTo(id, { t: 'unlock', k }); // (a miner whose link was down when the guardian fell came back without its gadget, for good)
   });
-  net.on('leave', id => { if (!G.running || !net.host) return; G.packs.delete(id); if (G.cast[id]) { delete G.cast[id]; net.broadcast({ t: 'cast', c: G.cast }); } net.broadcast({ t: 'feed', html: `${esc(G.players.get(id) ? G.players.get(id).name : 'A miner')} left` }); });
+  net.on('leave', id => { if (!G.running || !net.host) return; G.packs.delete(id); if (G.cast[id]) { delete G.cast[id]; net.broadcast({ t: 'cast', c: G.cast }); } net.broadcast({ t: 'feed', html: `${esc(G.players.get(id) ? G.players.get(id).name : G.gone && G.gone.id === id ? G.gone.name : 'A miner')} left` }); });
 
   function applyCells(d) { const got = unpack(G.w, d), list = new Array(got.length); for (let k = 0; k < got.length; k++) list[k] = got[k][0]; view.syncCells(G.w, list); }
   function gotSnap(m) {
@@ -2215,7 +2223,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const p = RIG.rigPx(R), turning = RIG.drilling(R), bitY = p.y + p.h;
     for (const E of G.ents.values()) {
       // under the drill: ore goes up the pipe to the hopper, anything else is ground to dust
-      if (E.k === 'relic') continue; // (never ground up, never in a pack)
+      if (E.k === 'relic' || E.k === 'queen') continue; // (never ground up, never in a pack; and nothing ends the Queen but queenHit: the bit took her off the map with no fight won, no gadget and no word)
       if (turning && E.x > p.x && E.x < p.x + p.w && E.y > bitY - 6 && E.y < bitY + RIG.BIT * CELL + 6) { if (CRITTER[E.k]) { killCritter(E, null); continue; } G.ents.delete(E.id); if (E.k === 'charge') { tools.boom(E.x, E.y, 40, E.by); continue; } if (KIND[E.k].slot !== undefined) RIG.deposit(R, { [E.k]: 1 }); net.broadcast({ t: 'fx', k: 'ground', x: r1(E.x), y: r1(E.y), e: E.k }); continue; }
       if (CRITTER[E.k] || (KIND[E.k].slot === undefined && E.k !== 'boulder')) continue;
       for (const [id, bx, by] of bodies) {
@@ -2270,7 +2278,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (m.k === 'kitDown' || m.k === 'fold') { playAt('metalH', m.x, m.y, 0.5, m.k === 'fold' ? 1.6 : 1); sparks(m.x, m.y, 4); return; }
     if (m.k === 'rumble') { G.shake = Math.max(G.shake, 0.45); sfx('thud', 0.5, 0.3); input.rumble(0.3, 0.2, 900); return; }
     if (m.k === 'quake') { G.shake = Math.max(G.shake, 2.2); sfx('boom', 0.6, 0.35); sfx('thud', 1, 0.3); input.rumble(1, 0.9, 900); G.quaked = (G.quaked || 0) + 1; return; }
-    if (m.k === 'chew') { playAt('slime', m.x, m.y, 0.5, 1.3); for (let k = 0; k < 6; k++) part(m.x + (Math.random() - 0.5) * 6, m.y, (Math.random() - 0.5) * 60, -20 - Math.random() * 40, [0.85, 0.55, 0.2], { t: 0.4 }); return; }
+    if (m.k === 'gulp') { playAt('slime', m.x, m.y, 0.5, 1.3); for (let k = 0; k < 6; k++) part(m.x + (Math.random() - 0.5) * 6, m.y, (Math.random() - 0.5) * 60, -20 - Math.random() * 40, [0.85, 0.55, 0.2], { t: 0.4 }); return; }
     if (m.k === 'swell') { playAt('soft', m.x, m.y, 0.8, 0.5); playAt('pop', m.x, m.y, 0.4, 0.5); return; }
     if (m.k === 'heal') { const c = G.w.biome === 'living' ? [0.95, 0.45, 0.5] : G.w.biome === 'fungal' ? [0.5, 0.9, 0.7] : [0.75, 0.68, 0.6]; for (let k = 0; k < 5; k++) part(m.x + (Math.random() - 0.5) * 10, m.y + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 14, -6 - Math.random() * 14, c, { t: 0.5 + Math.random() * 0.6, g: -6, s: 2 }); if (Math.random() < 0.3) playAt('soft', m.x, m.y, 0.18, 0.6); return; } // rock growing back
     if (m.k === 'puff') { for (let k = 0; k < 50; k++) { const a = Math.random() * 6.283, v = 40 + Math.random() * 190; part(m.x, m.y - 8, Math.cos(a) * v, Math.sin(a) * v - 30, k % 4 ? [0.6, 0.8, 0.32] : [0.9, 1, 0.55], { t: 0.8 + Math.random() * 1.2, g: 20, s: k % 3 ? 2 : 3, gl: k % 4 === 0 }); } playAt('pop', m.x, m.y, 1, 0.45); playAt('slime', m.x, m.y, 0.7, 0.7); return; }
@@ -2419,6 +2427,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const T = G.near = G.over ? null : ghostThing();
     if (T && input.pressed('use') && G.t > G.menuT) { if (T.id === 'screen') { hub.toggle(); sfx('click', 0.4); } else net.send({ t: 'use', s: T.id }); }
     if (input.pressed('hub') && !sat) { hub.toggle(); sfx('click', 0.4); }
+    if (G.callC && !sat) { if (input.pressed('aye')) castCall(0); else if (input.pressed('nay')) castCall(1); } // (a ghost has a hand in a vote too: the keys the vote shows did nothing for the dead)
     G.kickT = Math.max(0, G.kickT - dt);
     if (end && input.pressed('kick') && G.kickT <= 0 && !G.over) { G.kickT = 0.32; net.send({ t: 'kick', x: r1(B.x), y: r1(B.y - 10), f: B.face, ax: 0 }); play('punch', 0.4, 1.6); }
   }
@@ -2429,7 +2438,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
   // the medic has raised me where I am (or, in rock, on the bridge)
   function raised(by) {
     if (!G.dead || ghostsEnd()) return; const B = G.me, here = !isBlocked(G.w, B.x, B.y) && B.y < HPX;
-    G.fell = null; respawn(here ? { x: B.x, y: B.y } : null); G.suit = RAISE_SUIT; feed(`${by} raised you`); sfx('ding', 0.5, 1.3);
+    G.fell = null; respawn(here ? { x: B.x, y: B.y } : null); G.suit = RAISE_SUIT; feed(`${esc(by)} raised you`); sfx('ding', 0.5, 1.3);
   }
   const bridgeSpot = seat => { const p = RIG.rigPx(G.rig); return { x: p.x + 66 + (seat % 7) * 12, y: p.y + F1 }; };
   function respawn(at = null) {
@@ -2472,12 +2481,12 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
 
   // ---------- start: everyone builds the same world from the seed ----------
   G.start = ({ seed, msg }) => {
-    showResults.close && showResults.close(); document.querySelectorAll('.kr-say').forEach(e => e.remove()); camp.close();
+    showResults.close && showResults.close(); G.epiEnd && G.epiEnd(); wallEl.hidden = true; document.querySelectorAll('.kr-say').forEach(e => e.remove()); camp.close();
     let m = msg || {};
     // (solo) a saved descent picked on the front page
-    if (G.pending) { const S = G.pending; G.pending = null; seed = S.seed; m = S; G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); G.saved = S; }
+    if (G.pending) { const S = G.pending; G.pending = null; seed = S.seed; m = { ...S, dp: S.deep }; /* (a save calls it `deep`, a start message `dp`: continuing alone put a Deeper descent back to Normal, in the save and on the wall too) */ G.carry = { seed: S.seed, layer: S.layer, rig: S.rig }; G.tally = JSON.parse(JSON.stringify(S.tally || {})); G.saved = S; }
     const layers = Math.max(1, Math.min(16, (m.layers | 0) || LAYERS)), layer = Math.max(0, Math.min(layers - 1, m.layer | 0));
-    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && MEALS[m.buff] ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos), tut: cleanTut(m.tut), rl: cleanRelics(m.rl), deep: cleanDeep(m.dp ?? (net.host && !layer && !TEST ? deepPick() : 0)), traits: Array.isArray(m.tr) ? cleanTraits(m.tr) : TEST ? [] : [...traitsOf(seed >>> 0), ...nastyOf(seed >>> 0, cleanDeep(m.dp ?? (net.host && !layer ? deepPick() : 0)))], past: m.past !== undefined ? cleanEntry(m.past) : net.host && !layer && !TEST ? pickPast(readWall()) : null }; // (traits come from the seed; only a test hands them over)
+    G.run = { seed: seed >>> 0, layer, layers, buff: typeof m.buff === 'string' && Object.hasOwn(MEALS, m.buff) ? m.buff : '', depth: Math.max(0, Math.round(+m.depth || 0)), mood: clampMood(m.mood), logs: cleanLogs(m.logs), mod: cleanMod(m.mod), diary: cleanDiary(m.diary), flags: cleanFlags(m.flags), sk: cleanSkills(m.sk), ms: cleanMastery(m.ms), combos: cleanCombos(m.combos), tut: cleanTut(m.tut), rl: cleanRelics(m.rl), deep: cleanDeep(m.dp ?? (net.host && !layer && !TEST ? deepPick() : 0)), traits: Array.isArray(m.tr) ? cleanTraits(m.tr) : TEST ? [] : [...traitsOf(seed >>> 0), ...nastyOf(seed >>> 0, cleanDeep(m.dp ?? (net.host && !layer ? deepPick() : 0)))], past: m.past !== undefined ? noCards(cleanEntry(m.past)) : net.host && !layer && !TEST ? pickPast(readWall()) : null }; // (traits come from the seed; only a test hands them over)
     if (!layer && m.mood == null && G.run.traits.includes('wrathful')) G.run.mood = DEEP.wrath; // (a Wrathful planet starts the descent angry)
     if (net.host && !layer && G.run.deep && m.dp == null) net.broadcast({ t: 'deep', dp: G.run.deep, tr: G.run.traits, mood: G.run.mood }, { self: false }); // (the kit's start carries only the seed: the crew hears how deep this one goes)
     G.planetSaid = false; G.plT = 0; G.quakeT = null; G.quakeWarned = false; G.quakes = 0; G.tutC = {}; G.shiftGone = 0; G.hubTold = false; G.reading = []; shiftEl._k = null;
@@ -2570,14 +2579,16 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     net.broadcast({ t: 'start', seed: S.seed, layer: S.layer, layers: S.layers, dp: S.deep || 0, buff: S.buff, depth: S.depth, mood: S.mood, logs: S.logs, mod: S.mod, diary: S.diary, flags: S.flags, sk: S.sk, ms: S.ms, combos: S.combos, rl: S.rl, past: S.past });
   }
   // the Wall of Crews (wall.js): every crew this browser went down with, newest first
-  const wallEl = div('kr-wall'); wallEl.hidden = true;
+  const wallEl = div('kr-wall'); wallEl.hidden = true; wallEl.addEventListener('nk-back', () => openWall(false));
   function openWall(on) {
-    wallEl.hidden = !on; if (!on) return;
+    const was = !wallEl.hidden; wallEl.hidden = !on;
+    if (!on) { const under = ['nk-room', 'nk-home'].map(id => document.getElementById(id)).find(e => e && !e.classList.contains('hide')); if (was && !G.running && under) input.menu(under); return; } // (a controller gets the page underneath back)
     const W = readWall();
     wallEl.innerHTML = `<div class="kr-wall-box"><b>THE WALL OF CREWS</b><small>Every crew that went down from this browser</small><div class="kr-wall-list">${W.length ? W.map(e => `<div class="kr-wall-row${e.won ? '' : ' lost'}"><div class="kr-wall-top"><span>${esc(e.end)}</span><em>${e.depth} m · layer ${e.layer + 1} of ${e.layers}${e.at ? ' · ' + esc(e.at) : ''}</em></div><div class="kr-wall-planet">${esc(e.planet)}</div><div class="kr-wall-crew">${e.crew.map(c => esc(c.who ? `${c.who} (${c.name})` : c.name)).join(', ')}</div>${e.best ? `<i>"${esc(e.best)}"</i>` : ''}${e.cards.length ? `<div class="kr-wall-cards">${e.cards.map(c => `<figure><img src="${c.u}" alt="The crew at camp"><figcaption>Camp night after layer ${c.l + 1}</figcaption></figure>`).join('')}</div>` : ''}</div>`).join('') : '<p>No crew has gone down yet. Kick some rocks.</p>'}</div><button class="kr-wall-close">Close</button></div>`;
-    wallEl.querySelector('.kr-wall-close').onclick = () => openWall(false);
+    const x = wallEl.querySelector('.kr-wall-close'); x.onclick = () => openWall(false); x.setAttribute('data-default', '');
+    if (!G.running) input.menu(wallEl); // (a controller's buttons went to the front page under the wall: nothing could close it, and A started a game beneath it)
   }
-  G.readWall = readWall; G.openWall = openWall; G.setPast = e => { if (net.host) G.run.past = cleanEntry(e); }; G.pastLayer = () => pastLayer(G.run); // (test hooks)
+  G.readWall = readWall; G.openWall = openWall; G.setPast = e => { if (net.host) G.run.past = noCards(cleanEntry(e)); }; G.pastLayer = () => pastLayer(G.run); // (test hooks)
   // Deeper (deeper.js): how deep this browser's host means to go, as far as its Wall of Crews allows
   const deepPick = () => { if (TEST) return 0; const n = parseInt(localStorage.getItem('kr-deep') || '0', 10); return Math.max(0, Math.min(deepOpen(readWall()), Number.isFinite(n) ? n : 0)); };
   // the front page and the room: carry on with the descent this browser has saved, or load one from a file
@@ -2586,7 +2597,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const mk = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
     const cont = mk('button', 'kr-continue'), csolo = mk('button', 'kr-continue'), load = mk('button', 'kr-loadsave', 'Load a save file'), wallB = mk('button', 'kr-loadsave', 'The Wall of Crews'), file = mk('input', ''), row = mk('div', 'nk-row kr-saves');
     wallB.id = 'kr-wallbtn'; wallB.onclick = () => openWall(true);
-    const deepB = mk('button', 'kr-loadsave'); deepB.id = 'kr-deepbtn'; const paintDeep = () => { const open = deepOpen(readWall()); deepB.hidden = !open || !net.host; deepB.textContent = `Descent: ${deepPick() ? DEEP_NAME[deepPick()] : 'Normal'}`; }; deepB.onclick = () => { const open = deepOpen(readWall()); localStorage.setItem('kr-deep', String((deepPick() + 1) % (open + 1))); paintDeep(); sfx('click', 0.4); }; // (Deeper: once a crew from here has reached an ending)
+    const deepB = mk('button', 'kr-loadsave'); deepB.id = 'kr-deepbtn'; const paintDeep = () => { const open = deepOpen(readWall()); deepB.hidden = !open; /* (it stands on the front page, where nobody is a host yet: it was never on the screen) */ deepB.textContent = `Descent: ${deepPick() ? DEEP_NAME[deepPick()] : 'Normal'}`; }; deepB.onclick = () => { const open = deepOpen(readWall()); localStorage.setItem('kr-deep', String((deepPick() + 1) % (open + 1))); paintDeep(); sfx('click', 0.4); }; // (Deeper: once a crew from here has reached an ending)
     file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true; cont.id = 'kr-continue'; csolo.id = 'kr-continue-solo';
     start.parentNode.after(cont); row.append(csolo, load, wallB, deepB, file); solo.closest('.nk-row').after(row);
     const paint = () => { paintDeep(); const S = readSave(), what = S ? `<small>${esc(describe(S))}</small>` : ''; cont.hidden = !S || !net.host; csolo.hidden = !S; cont.innerHTML = 'Continue the descent' + what; csolo.innerHTML = 'Continue solo' + what; };
@@ -2595,6 +2606,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     load.onclick = () => file.click();
     file.onchange = async () => { const S = await loadFile(file.files[0]); file.value = ''; if (S) writeSave(S); load.textContent = S ? 'Save loaded' : 'That is not a Kick Rocks save'; paint(); setTimeout(() => { load.textContent = 'Load a save file'; }, 2500); };
     paint(); net.on('roster', paint); G.paintSaves = paint;
+    { const room = document.getElementById('nk-room'); if (room && window.MutationObserver) new MutationObserver(paint).observe(room, { attributes: true, attributeFilter: ['class'] }); } // (a host alone in a new room: no roster comes until a friend joins, and Continue stayed hidden until then)
   };
   G.stop = () => { camp.close(); closeLog(); if (G.briefOpen) openBrief(false); shiftEl.hidden = true; capEl.hidden = true; G.intro = null; dropEl.hidden = true; G.paintSaves && G.paintSaves(); G.running = false; document.body.classList.remove('nk-ingame'); input.showTouch(false); hub.show(false); beltEl.hidden = true; buildEl.hidden = true; lockerEl.hidden = true; G.lockerOpen = false; castEl.hidden = true; G.castOpen = false; barkEl.innerHTML = ''; G.barks.length = 0; tags.innerHTML = ''; if (music) music.pause(); };
 
@@ -2605,15 +2617,15 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     d.innerHTML = `<div><p class="e">${esc(E.name)}</p><p class="l">${esc(E.line)}</p><p class="c">${crew.join(' · ')}</p><h2>THE END</h2><p class="m">KICK ROCKS · a Nunchuck Studios game<br>Music: Pascal Belisle (Warped Caves by Luis Zuno). Sounds and font: Kenney.</p></div>`;
     document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('on')); G.epi = d;
     return new Promise(res => {
-      const t0 = performance.now(), done = () => { if (!d.isConnected) return; d.remove(); G.epi = null; removeEventListener('keydown', key); res(); };
-      const key = () => { if (performance.now() - t0 > 1500) done(); };
+      const t0 = performance.now(), done = () => { if (!d.isConnected) return; d.remove(); G.epi = null; G.epiEnd = null; removeEventListener('keydown', key); res(); };
+      const key = e => { if (e && e.repeat) return; if (performance.now() - t0 > 1500) done(); }; G.epiEnd = done; // (a key that was held down all along is not a press: its repeats closed the page a second and a half in)
       addEventListener('keydown', key); d.addEventListener('pointerdown', key); setTimeout(done, TEST ? 3000 : 14000);
       let held = true; const poll = () => { if (!d.isConnected) return; const now = input.down('use') || input.down('jump') || input.down('dig'); if (performance.now() - t0 > 1500 && now && !held) return done(); held = now; setTimeout(poll, 50); }; poll(); // (a controller's button: let go, then pressed again)
     });
   }
   G.epilogue = e => epilogue(e); // (test hook: the last page by itself)
   async function endDig(m) {
-    if (G.ended === G.w.seed) return; G.ended = G.w.seed; G.over = true; hub.toggle(false);
+    if (G.ended === G.w.seed) return; G.ended = G.w.seed; G.over = true; hub.toggle(false); const w0 = G.w; // (w0: the host can start again while a friend still reads the ending. Their old results then came up over the new game, with Leave as the only button)
     // this crew goes up on the Wall of Crews, in every crewmate's own browser
     { const E0 = ENDINGS[m.e] || ENDINGS.crack; addToWall({ at: new Date().toISOString().slice(0, 10), planet: planetLine(G.run.seed, G.run.traits), crew: [...G.players.values()].map(P => ({ name: P.name, who: G.cast[P.id] ? whoOf(P.id).name : '' })), depth: depthNow(), layer: G.run.layer, layers: G.run.layers, end: m.lost ? 'The Rig was lost' : E0.name, won: !m.lost, deep: G.run.deep || 0, best: bestMoment(G.run.diary), cards: G.cards || [] }); }
     play('boom', 1); G.shake = 2;
@@ -2622,9 +2634,10 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
       const P = G.players.get(m.by), S = P && (P.id === net.myId ? G.me : P.s);
       const b = document.createElement('div'); b.className = 'kr-say'; b.textContent = 'Kick rocks, bubba.'; document.body.appendChild(b); G.sayAt = { el: b, id: m.by, x: S ? S.x : G.me.x, y: S ? S.y : G.me.y };
     }
-    await new Promise(r => setTimeout(r, 2600));
+    await new Promise(r => setTimeout(r, 2600)); if (G.w !== w0) return;
     input.unlockPointer();
     if (!m.lost && (!TEST || G.epiOn)) await epilogue(m.e); // (the story's last page, before the numbers)
+    if (G.w !== w0) return;
     const R = G.rig, depth = depthNow();
     // the heart is cracked: that descent is over, and so is its save. A Rig lost below the first layer goes back to its last camp night
     if (net.host && !m.lost) { clearSave(); G.saved = null; }
@@ -3229,7 +3242,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     const HR = HOOK_RANGE * G.my.hook;
     for (let d = 8; d <= HR && !got; d += 3) {
       const x = cx + dx * d, y = cy + dy * d;
-      for (const E of G.ents.values()) { if (E.k === 'foam') continue; if (Math.hypot(E.x - x, E.y - y) < KIND[E.k].r + 4) { got = { e: E.id, x: E.x, y: E.y }; break; } }
+      for (const E of G.ents.values()) { if (E.k === 'foam' || E.k === 'spore' || E.k === 'ember') continue; /* (a cloud is 54 px of nothing to hold on to: a miner inside one could not hook the rock to get out) */ if (Math.hypot(E.x - x, E.y - y) < KIND[E.k].r + 4) { got = { e: E.id, x: E.x, y: E.y }; break; } }
       if (!got) for (const P of G.players.values()) { const s = P.s; if (P.id === net.myId || !s || s.d) continue; if (Math.abs(s.x - x) < 7 && Math.abs(s.y - 13 - y) < 14) { got = { p: P.id, x: s.x, y: s.y - 13 }; break; } }
       if (!got && bodyPx(G.w, x, y)) got = { rock: 1, x, y };
     }
@@ -3252,7 +3265,7 @@ export function createGame({ renderer, net, input, quality, hud, settings }) {
     if (d > HOOK_RANGE * G.my.hook + 60) { G.hook = null; return; }
     if (d <= H.len) return;
     const ux = ddx / d, uy = ddy / d, y0 = B.y; let went = false;
-    for (let st = Math.min(d - H.len, 10); st >= 1 && !went; st *= 0.5) { // as far as there is room for: the whole pull, or half of it, or a quarter
+    for (let st = Math.min(d - H.len, 10), first = true; (first || st >= 1) && !went; st *= 0.5, first = false) { // as far as there is room for: the whole pull, or half of it, or a quarter (the first try whatever its size: at 60 frames a second a hanging miner is a quarter of a pixel past the rope each frame, nothing was tried for less than a whole one, and the rope paid out by itself until the hook let go)
       const nx = B.x + ux * st, ny = B.y + uy * st;
       if (!isBlocked(w, nx, ny)) { B.x = nx; B.y = ny; went = true; } else if (Math.abs(uy * st) >= 0.5 && !isBlocked(w, B.x, ny)) { B.y = ny; went = true; } else if (Math.abs(ux * st) >= 0.5 && !isBlocked(w, nx, B.y)) { B.x = nx; went = true; }
     }

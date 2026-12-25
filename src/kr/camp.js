@@ -113,15 +113,30 @@ export function createCamp(o) {
     $('.kr-camp-saved').textContent = S.saved ? 'Saved on the host’s machine' : 'Not saved';
     // the crew's vote: two ways to go, a dot for every hand up, a star on the foreman's (it breaks a tie)
     const V = S.vote, cv = S.cv || {}, fore = S.crew.find(c => c.id === S.fore);
-    $('.kr-cv').innerHTML = !V ? '' : `<h4>Crew vote: ${esc(V.title)} <small>most hands wins${fore ? `, ${esc(fore.who ? crewById(fore.who).name : fore.name)} breaks a tie` : ''}</small></h4><p>${esc(o.say(V.text))}</p><div class="kr-cv-o">` + V.opts.map((q, i) => { const who = S.crew.filter(c => cv[c.id] === i); return `<button data-cv="${i}" class="${cv[me] === i ? 'on' : ''}"><b>${esc(q.name)}</b><small>${esc(o.say(q.does))}</small><span>${who.map(c => `<i style="background:${hex(c.color)}"${c.id === S.fore ? ' class="f"' : ''}></i>`).join('')}</span></button>`; }).join('') + '</div>';
-    $('.kr-meals').innerHTML = S.meals.map((id, i) => { const M = mealOf(id), who = S.crew.filter(c => votes[c.id] === i); return `<button data-meal="${i}" class="${mine === i ? 'on' : ''}"><b>${esc(M.name)}</b><small>${esc(M.does)}</small><span>${who.map(c => `<i style="background:${hex(c.color)}"></i>`).join('')}</span></button>`; }).join('');
+    put($('.kr-cv'), !V ? '' : `<h4>Crew vote: ${esc(V.title)} <small>most hands wins${fore ? `, ${esc(fore.who ? crewById(fore.who).name : fore.name)} breaks a tie` : ''}</small></h4><p>${esc(o.say(V.text))}</p><div class="kr-cv-o">` + V.opts.map((q, i) => { const who = S.crew.filter(c => cv[c.id] === i); return `<button data-cv="${i}" class="${cv[me] === i ? 'on' : ''}"><b>${esc(q.name)}</b><small>${esc(o.say(q.does))}</small><span>${who.map(c => `<i style="background:${hex(c.color)}"${c.id === S.fore ? ' class="f"' : ''}></i>`).join('')}</span></button>`; }).join('') + '</div>');
+    put($('.kr-meals'), S.meals.map((id, i) => { const M = mealOf(id), who = S.crew.filter(c => votes[c.id] === i); return `<button data-meal="${i}" class="${mine === i ? 'on' : ''}"><b>${esc(M.name)}</b><small>${esc(M.does)}</small><span>${who.map(c => `<i style="background:${hex(c.color)}"></i>`).join('')}</span></button>`; }).join(''));
     const used = S.said.filter(q => q.id === me).length;
-    $('.kr-toasts').innerHTML = TOASTS.map((tx, i) => `<button data-toast="${i}"${used >= 2 ? ' disabled' : ''}>${esc(o.say(tx))}</button>`).join('');
+    put($('.kr-toasts'), TOASTS.map((tx, i) => `<button data-toast="${i}"${used >= 2 ? ' disabled' : ''}>${esc(o.say(tx))}</button>`).join(''));
     const rb = $('.kr-ready'); rb.textContent = ready.includes(me) ? 'Not ready' : 'Ready'; rb.classList.toggle('on', ready.includes(me));
     $('.kr-go').hidden = !host; $('.kr-keep').hidden = !host;
     $('.kr-camp-who').textContent = `${ready.length} of ${S.crew.length} ready` + (host ? '' : ' · the host drills on');
     const pts = o.points ? o.points() : 0, sb = $('.kr-skbtn'); sb.textContent = pts ? `Skills: ${pts} point${pts === 1 ? '' : 's'} to spend` : 'Skills'; sb.classList.toggle('on', pts > 0);
-    if (o.input && !(o.busy && o.busy())) o.input.menu(root); // (busy: the skills screen is open on top, and the buttons are its)
+    // (busy: the skills screen is open on top, and the buttons are its. Only when the menu is not the table's already: handing it over again forgets which button a controller stands on)
+    if (o.input && !(o.busy && o.busy()) && o.input._menu !== root) o.input.menu(root);
+  }
+  // Somebody votes, toasts or readies up all the time, and every change is painted. A button stays the same element and
+  // only what changed in it is written: built anew each time, a controller's ring jumped back to Ready (so A pressed
+  // Ready, not the dinner it stood on) and a finger already down on a button lost its tap.
+  function put(box, html) { if (box._h === html) return; box._h = html; const t = box.cloneNode(false); t.innerHTML = html; same(box, t); }
+  function same(a, b) {
+    const n = a.children.length; let fit = n > 0 && n === b.children.length; for (let i = 0; fit && i < n; i++) fit = a.children[i].tagName === b.children[i].tagName;
+    if (!fit) { if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; return; }
+    for (let i = 0; i < n; i++) {
+      const x = a.children[i], y = b.children[i], foc = x.classList.contains('nk-foc');
+      for (const at of [...x.attributes]) if (!y.hasAttribute(at.name)) x.removeAttribute(at.name);
+      for (const at of [...y.attributes]) if (x.getAttribute(at.name) !== at.value) x.setAttribute(at.name, at.value);
+      if (foc) x.classList.add('nk-foc'); same(x, y);
+    }
   }
   return {
     get open() { return !!root; }, get state() { return S; },

@@ -30,7 +30,8 @@ export function bestMoment(diary) {
 // ---------- your old crews come back: the newest crew on the host's wall that lost its Rig lies wrecked in a new descent ----------
 // The host picks it as a descent starts (pickPast) and it rides in every start message after that, so every machine
 // builds the wreck into the same layer (pastLayer: where that crew went down, never the first, at most the last).
-export const pickPast = wall => (Array.isArray(wall) ? wall : []).find(e => e && !e.won) || null;
+// (without its postcards: nothing draws them, and three pictures rode in every start message and every save)
+export const pickPast = wall => { const e = (Array.isArray(wall) ? wall : []).find(e => e && !e.won); return e ? { ...e, cards: [] } : null; };
 export const pastLayer = run => run && run.past && run.layers >= 2 ? Math.max(1, Math.min(run.layers - 1, run.past.layer)) : -1;
 // what their recorder says, in their own names
 export function pastLines(P) {

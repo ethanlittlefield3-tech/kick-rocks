@@ -94,7 +94,7 @@ export function createTools(c) {
       case 'hook': { // the hook caught a loose thing or a crewmate: it comes to the miner. (Caught in rock, the miner goes to it by themselves: that is only told so that it counts)
         if (m.rock) return true;
         if (m.p != null) { const o = c.pos(m.p); if (!o || m.p === from) return; const dx = cx - o.x, dy = cy - (o.y - 13), d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return; c.shove(m.p, dx / d * 320 * sk.yank, Math.min(-120, dy / d * 320 * sk.yank - 110)); c.fx({ k: 'hook', x: r1(o.x), y: r1(o.y - 13), by: from }); return true; }
-        const E = c.ents.get(m.e); if (!E || E.k === 'queen' || c.still(E)) return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return;
+        const E = c.ents.get(m.e); if (!E || E.k === 'queen' || E.k === 'spore' || E.k === 'ember' || c.still(E)) return; const dx = cx - E.x, dy = cy - E.y, d = Math.hypot(dx, dy); if (d > HOOK_RANGE * sk.hook + 40 || d < 4) return;
         // (combo: a boulder a crewmate kicked no more than three seconds ago comes round faster and hits twice as hard)
         const swing = E.k === 'boulder' && E.kickBy != null && E.kickBy !== from && c.now() - E.kickT < 3 && c.combo('swing', E.kickBy, from, E.x, E.y); if (swing) { E.swing = 1; E.kickBy = null; }
         const sp = (E.k === 'boulder' ? 250 : 340) * sk.yank * (swing ? 1.5 : 1); E.vx = dx / d * sp; E.vy = dy / d * sp - 100; E.stuck = 0; E.kicked = from; if (c.isCrit(E)) { E.st = 2; E.t = 1.2 * sk.yank; }
@@ -174,7 +174,7 @@ export function createTools(c) {
     // foam with nothing to hold on to falls apart
     if (n) caveIn(w, x0 - 2, y0 - 2, x1 + 2, y1 + 2, null);
     // anything alive in it is stuck for a while
-    for (const E of c.ents.values()) if (c.isCrit(E) && far(E, px, py) < r + E.r + 4) { if (E.k === 'queen') { c.queenFoam(E); continue; } E.foam = 7 * sk.foamHold; E.foamBy = by; E.duck = 0; E.vx = E.vy = 0; } // (foamBy, duck: a crewmate who hurts it now has a sitting duck)
+    for (const E of c.ents.values()) if (c.isCrit(E) && far(E, px, py) < r + E.r + 4) { if (E.k === 'queen') { c.queenFoam(E); continue; } if (E.k === 'anti' && E.on != null) { E.on = null; E.st = 1; c.latch(); } /* (one riding a miner lets go: it hung where it was while its miner stayed slowed, and jumped back on afterwards) */ E.foam = 7 * sk.foamHold; E.foamBy = by; E.duck = 0; E.vx = E.vy = 0; } // (foamBy, duck: a crewmate who hurts it now has a sitting duck)
     c.fx({ k: 'foam', x: r1(px), y: r1(py), n });
   };
   // ---- a chunk fired from the launcher: while it's still fast it hurts what it hits ----

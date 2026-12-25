@@ -3,7 +3,6 @@ import { CONFIG, TEST } from './kit/config.js';
 import { Net } from './kit/net.js';
 import { createInput } from './kit/input.js';
 import { createRenderer, createQuality, statsMeter } from './kit/quality.js';
-import { createPhysics } from './kit/physics.js';
 import { createLobby } from './kit/lobby.js';
 import { createCouch } from './kit/couch.js';
 import { splash } from './kit/splash.js';
@@ -38,7 +37,7 @@ addEventListener('resize', fit);
 
 // pause: Esc or the Menu button. The match keeps running for everyone else.
 const pause = document.getElementById('nk-pause');
-const setPause = on => { pause.classList.toggle('hide', !on); input.menu(on ? pause : null); input.enabled = !on; input.showTouch(!on); if (on) input.unlockPointer(); };
+const setPause = on => { pause.classList.toggle('hide', !on); input.menu(on ? pause : null); input.enabled = !on; input.showTouch(!on); if (on) input.unlockPointer(); else input.hush(); };
 document.getElementById('nk-resume').onclick = () => { setPause(false); if (input.wantLock) input.lockPointer(); };
 document.getElementById('nk-psettings').onclick = () => settings.open(pause);
 document.getElementById('nk-quit').onclick = () => { net.leave(); location.href = location.pathname; };
@@ -48,8 +47,8 @@ addEventListener('keydown', e => { if (e.code === 'Escape' && !pause.classList.c
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && game && game.running && input.device === 'kbm') setPause(true); });
 
 (async () => {
-  const [physics] = await Promise.all([createPhysics(), splash()]);
-  game = createGame({ renderer, physics, net, input, quality, hud, settings, couch });
+  await splash(); // (the kit's physics engine is not loaded: KICK ROCKS has grains of its own, and Rapier was 4 of this page's 5.3 MB)
+  game = createGame({ renderer, net, input, quality, hud, settings, couch });
   game.onQuality(quality.level, quality.L(), true); game.onSettings(settings.get()); fit();
   const hint = document.getElementById('nk-hud');
   const lobby = createLobby({ net, input, settings, onStart: opts => { game.start(opts); fit(); hint.classList.remove('hide'); hud.show(true); }, onLeave: why => { if (!game.running) return; if (!why) { location.href = location.pathname; return; } lostScreen(why); } });
@@ -62,7 +61,7 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
     d.querySelector('p').textContent = why; d.querySelector('button').onclick = () => { location.href = location.pathname; };
     d.addEventListener('nk-back', () => d.querySelector('button').click()); document.body.appendChild(d); input.menu(d);
   }
-  window.KIT = { net, couch, game, input, quality, physics, lobby, settings, hud, CONFIG }; // for the console and the headless tests
+  window.KIT = { net, couch, game, input, quality, lobby, settings, hud, CONFIG }; // for the console and the headless tests
   // the prompts change with the device in use: keys, controller buttons or touch labels
   const hints = () => { hint.innerHTML = gameHints(input); hint.classList.toggle('hide', !hint.innerHTML || !game.running); };
   input.onDevice(hints); hints();

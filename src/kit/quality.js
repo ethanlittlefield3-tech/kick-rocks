@@ -17,9 +17,9 @@ const KEY = 'nk-quality';
 export function createQuality(renderer, { onChange } = {}) {
   const Q = {
     pick: localStorage.getItem(KEY) || 'auto', level: '', fps: 60, onChange,
-    _t: 0, _n: 0, _down: false, _up: 0,
+    _t: 0, _n: 0, _long: 0, _slow: 0, _down: false, _up: 0,
   };
-  Q.set = pick => { Q.pick = pick; localStorage.setItem(KEY, pick); Q.apply(pick === 'auto' ? (IS_MOBILE ? 'low' : 'med') : pick); Q._down = false; Q._up = 0; };
+  Q.set = pick => { Q.pick = pick; localStorage.setItem(KEY, pick); Q.apply(pick === 'auto' ? (IS_MOBILE ? 'low' : 'med') : pick); Q._down = false; Q._up = 0; Q._slow = 0; };
   Q.apply = level => {
     if (Q.level === level) return; Q.level = level; const L = LEVELS[level];
     renderer.setPixelRatio(Math.min(devicePixelRatio, L.pr));
@@ -29,11 +29,13 @@ export function createQuality(renderer, { onChange } = {}) {
   Q.L = () => LEVELS[Q.level];
   // call once a frame while a match runs
   Q.tick = (dt, inMatch = true) => {
-    Q._t += dt; Q._n++; if (Q._t < 4) return;
-    Q.fps = Q._n / Q._t; Q._t = 0; Q._n = 0; if (Q.pick !== 'auto' || !inMatch) return;
-    if (Q.fps < 45 && Q.level !== 'low') { Q._down = true; Q._up = 0; Q.apply(Q.level === 'high' ? 'med' : 'low'); }
-    else if (!Q._down && Q.level !== 'high' && Q.fps > 58) { if (++Q._up >= 3) { Q._up = 0; Q.apply(Q.level === 'low' ? 'med' : 'high'); } }
-    else Q._up = 0;
+    Q._t += dt; Q._n++; if (dt > Q._long) Q._long = dt; if (Q._t < 4) return;
+    // A hitch is not a slow machine: a layer being built, or a look at another tab, is one frame of up to two seconds, and
+    // it used to step the picture down for good. The window's longest frame is left out, and it takes two slow windows in a row.
+    const n = Q._n, t = Q._t, long = Q._long; Q.fps = n > 10 ? (n - 1) / (t - long) : n / t; Q._t = 0; Q._n = 0; Q._long = 0; if (Q.pick !== 'auto' || !inMatch) return;
+    if (Q.fps < 45 && Q.level !== 'low') { Q._up = 0; if (++Q._slow < 2) return; Q._slow = 0; Q._down = true; Q.apply(Q.level === 'high' ? 'med' : 'low'); }
+    else if (!Q._down && Q.level !== 'high' && Q.fps > 58) { Q._slow = 0; if (++Q._up >= 3) { Q._up = 0; Q.apply(Q.level === 'low' ? 'med' : 'high'); } }
+    else { Q._up = 0; if (Q.fps >= 45) Q._slow = 0; }
   };
   Q.set(Q.pick);
   return Q;

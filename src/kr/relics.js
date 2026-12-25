@@ -27,7 +27,7 @@ export function relicOf(seed, layer) {
 // who holds what: one of the seven's id to a relic's id. Read back from a save or a message, so checked
 export function cleanRelics(v) {
   const o = {}; if (!v || typeof v !== 'object') return o; const seen = new Set();
-  for (const c of ['dutch', 'mo', 'pip', 'juno', 'doc', 'boom', 'ada']) { const r = v[c]; if (typeof r === 'string' && RELICS[r] && !seen.has(r)) { o[c] = r; seen.add(r); } }
+  for (const c of ['dutch', 'mo', 'pip', 'juno', 'doc', 'boom', 'ada']) { const r = v[c]; if (typeof r === 'string' && Object.hasOwn(RELICS, r) && !seen.has(r)) { o[c] = r; seen.add(r); } }
   return o;
 }
 // a relic's numbers on a character's own (statsOf calls this last)
